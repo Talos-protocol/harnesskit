@@ -1,0 +1,150 @@
+@import "tailwindcss";
+
+/*
+ * HarnessKit design tokens.
+ * The site is intentionally dark-only: the palette is the brand.
+ */
+:root {
+  color-scheme: dark;
+
+  --background: #080808;
+  --foreground: #fafafa;
+  --card: #0c0c0c;
+  --muted: #111111;
+  --muted-foreground: #a1a1aa; /* 7.6:1 on background */
+  --subtle-foreground: #85858f; /* 5.4:1 on background — smallest legible tier */
+  --border: #262626;
+  --border-strong: #3a3a3f;
+  --terminal: #86efac;
+  --ring: #fafafa;
+  --radius: 0px;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-terminal: var(--terminal);
+  --color-ring: var(--ring);
+  --color-primary: var(--foreground);
+  --color-primary-foreground: var(--background);
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --radius-sm: var(--radius);
+  --radius-md: var(--radius);
+  --radius-lg: var(--radius);
+
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer base {
+  *,
+  ::before,
+  ::after {
+    border-color: var(--border);
+  }
+
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 5rem;
+  }
+
+  body {
+    background: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    overflow-x: clip;
+    font-feature-settings: "ss01", "cv11";
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: var(--terminal);
+    color: var(--background);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+}
+
+@layer components {
+  /* Shared page frame: content column with blueprint side rails on md+ */
+  .frame {
+    width: 100%;
+    max-width: 1200px;
+    margin-inline: auto;
+  }
+
+  @media (width >= 48rem) {
+    .frame {
+      width: calc(100% - 3rem);
+    }
+  }
+}
+
+/* Technical line grid, used behind the hero and closing CTA */
+@utility bg-grid {
+  background-image:
+    linear-gradient(to right, var(--border) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--border) 1px, transparent 1px);
+  background-size: 56px 56px;
+  background-position: center top;
+}
+
+/* Dot-matrix fill, used inside diagram panels */
+@utility bg-dots {
+  background-image: radial-gradient(circle, #2a2a2e 1px, transparent 1.2px);
+  background-size: 16px 16px;
+}
+
+/* Hatched placeholder, used for pending benchmark values */
+@utility bg-hatch {
+  background-image: repeating-linear-gradient(
+    135deg,
+    var(--border-strong) 0 1px,
+    transparent 1px 6px
+  );
+}
+
+@utility mask-radial-fade {
+  mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, #000 20%, transparent 75%);
+}
+
+@utility mask-bottom-fade {
+  mask-image: linear-gradient(to bottom, #000 40%, transparent);
+}
+
+@keyframes blink {
+  0%,
+  50% {
+    opacity: 1;
+  }
+  50.01%,
+  100% {
+    opacity: 0;
+  }
+}
+
+@utility animate-blink {
+  animation: blink 1.1s infinite;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
