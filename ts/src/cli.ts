@@ -12,7 +12,9 @@ import type { Profile } from "./harnesses/common.ts";
  *   harnesskit run coding --repo <dir> --task "<text>" [--model anthropic:claude-opus-5-5]
  *                         [--reviewer <model>] [--profile standard] [--run-id <id>]
  *                         [--cassette <file> --cassette-mode record|replay]
- *   harnesskit run triage --issue <issue.json> --tracker <tracker.json> --repo <dir> [...]
+ *   harnesskit run triage --issue <issue.json> --tracker <tracker.json> --repo <dir> [--observability <fixture.json>]
+ *   harnesskit run research --question "<text>" --sources <corpus.json> [--workdir <dir>]
+ *   harnesskit run multi --repo <dir> --goal "<text>"
  *
  * Re-running the same command with the same --run-id resumes a crashed or
  * interrupted run from its journal.
@@ -23,6 +25,9 @@ const { values: v } = parseArgs({
   options: {
     repo: { type: "string", default: "." },
     task: { type: "string" },
+    goal: { type: "string" },
+    question: { type: "string" },
+    sources: { type: "string" },
     "task-file": { type: "string" },
     issue: { type: "string" },
     tracker: { type: "string" },
@@ -47,7 +52,7 @@ function adapterFor(model: string): ModelAdapter {
 }
 
 if (cmd !== "run" || !harness) {
-  console.error("usage: harnesskit run <coding|triage> [options]");
+  console.error("usage: harnesskit run <coding|triage|research|multi> [options]");
   process.exit(2);
 }
 
@@ -81,6 +86,35 @@ if (harness === "coding") {
     ...(v["run-id"] ? { runId: v["run-id"] } : {}),
   });
   report(out.outcome, out.reason, out.runDir, out.decision ? `decision: ${JSON.stringify(out.decision)}` : "");
+} else if (harness === "research") {
+  const { runResearchAgent } = await import("./harnesses/research/index.ts");
+  const { FixtureSources } = await import("./harnesses/research/sources.ts");
+  if (!v.question || !v.sources) throw new Error("--question and --sources are required (live web search providers are not built yet)");
+  const out = await runResearchAgent({
+    workdir: resolve(v.repo!),
+    question: v.question,
+    sources: new FixtureSources(resolve(v.sources)),
+    models: { main: v.model!, worker: v.worker! },
+    adapter: adapterFor(v.model!),
+    workerAdapter: adapterFor(v.worker!),
+    profile: v.profile as Profile,
+    ...(v["run-id"] ? { runId: v["run-id"] } : {}),
+  });
+  if (out.report) console.log(out.report);
+  report(out.outcome, out.reason, out.runDir, "");
+} else if (harness === "multi") {
+  const { runMultiAgent } = await import("./harnesses/multi/index.ts");
+  if (!v.goal) throw new Error("--goal is required");
+  const out = await runMultiAgent({
+    repo: resolve(v.repo!),
+    goal: v.goal,
+    models: { main: v.model!, reviewer: v.reviewer! },
+    adapter: adapterFor(v.model!),
+    workerAdapter: adapterFor(v.worker!),
+    taskProfile: v.profile as Profile,
+    ...(v["run-id"] ? { runId: v["run-id"] } : {}),
+  });
+  report(out.outcome, out.reason, out.runDir, out.integrationBranch ? `integration branch: ${out.integrationBranch}` : "");
 } else {
   console.error(`unknown harness ${harness}`);
   process.exit(2);
