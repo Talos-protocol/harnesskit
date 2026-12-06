@@ -1,0 +1,76 @@
+{
+  "name": "budget-steps",
+  "system": "You are a conformance test agent. Use tools when asked.",
+  "model": "scripted:conformance",
+  "max_output_tokens": 1024,
+  "user": "Loop forever.",
+  "tools": [
+    "echo"
+  ],
+  "max_steps": 2,
+  "script": [
+    {
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool_call",
+            "id": "c1",
+            "name": "echo",
+            "input": {
+              "text": "one"
+            }
+          }
+        ]
+      },
+      "stop": "tool_use",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "model": "scripted:conformance"
+    },
+    {
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool_call",
+            "id": "c2",
+            "name": "echo",
+            "input": {
+              "text": "two"
+            }
+          }
+        ]
+      },
+      "stop": "tool_use",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "model": "scripted:conformance"
+    },
+    {
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool_call",
+            "id": "c3",
+            "name": "echo",
+            "input": {
+              "text": "three"
+            }
+          }
+        ]
+      },
+      "stop": "tool_use",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "model": "scripted:conformance"
+    }
+  ]
+}

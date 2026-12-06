@@ -1,0 +1,20 @@
+{"data":{"budgets":{"max_steps":5},"model":"scripted:conformance","name":"errors"},"seq":0,"type":"run.started"}
+{"data":{"phase":"main","step":0},"seq":1,"type":"step.started"}
+{"data":{"phase":"main","request_hash":"c10b96bf9dff67cb4200253c3fddd4430775a467f2aa895d7300b06be6a6387c","step":0},"seq":2,"type":"model.request"}
+{"data":{"effect":"pure","input_hash":"c10b96bf9dff67cb4200253c3fddd4430775a467f2aa895d7300b06be6a6387c","key":"conformance:0","name":"model.call"},"seq":3,"type":"activity.started"}
+{"data":{"key":"conformance:0","result":{"message":{"parts":[{"id":"c1","input":{},"name":"fail","type":"tool_call"},{"id":"c2","input":{"x":1},"name":"nope","type":"tool_call"},{"id":"c3","input":{"a":1},"name":"add","type":"tool_call"}],"role":"assistant"},"model":"scripted:conformance","stop":"tool_use","usage":{"input_tokens":10,"output_tokens":5}}},"seq":4,"type":"activity.completed"}
+{"data":{"model":"scripted:conformance","parts":[{"id":"c1","input":{},"name":"fail","type":"tool_call"},{"id":"c2","input":{"x":1},"name":"nope","type":"tool_call"},{"id":"c3","input":{"a":1},"name":"add","type":"tool_call"}],"phase":"main","step":0,"stop":"tool_use","usage":{"input_tokens":10,"output_tokens":5}},"seq":5,"type":"model.response"}
+{"data":{"call_id":"c1","input":{},"name":"fail","phase":"main","step":0},"seq":6,"type":"tool.call"}
+{"data":{"effect":"pure","input_hash":"44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a","key":"conformance:1","name":"tool:fail"},"seq":7,"type":"activity.started"}
+{"data":{"key":"conformance:1","result":{"content":"boom","is_error":true}},"seq":8,"type":"activity.completed"}
+{"data":{"call_id":"c1","content":"boom","is_error":true,"phase":"main","step":0},"seq":9,"type":"tool.result"}
+{"data":{"call_id":"c2","input":{"x":1},"name":"nope","phase":"main","step":0},"seq":10,"type":"tool.call"}
+{"data":{"call_id":"c2","content":"Unknown tool: nope","is_error":true,"phase":"main","step":0},"seq":11,"type":"tool.result"}
+{"data":{"call_id":"c3","input":{"a":1},"name":"add","phase":"main","step":0},"seq":12,"type":"tool.call"}
+{"data":{"call_id":"c3","content":"Invalid input: missing required field(s): b","is_error":true,"phase":"main","step":0},"seq":13,"type":"tool.result"}
+{"data":{"phase":"main","step":1},"seq":14,"type":"step.started"}
+{"data":{"phase":"main","request_hash":"23ca21f3023b0bb6d0a71f57e745408a16dc905829685d4cfc6ca1af952e4583","step":1},"seq":15,"type":"model.request"}
+{"data":{"effect":"pure","input_hash":"23ca21f3023b0bb6d0a71f57e745408a16dc905829685d4cfc6ca1af952e4583","key":"conformance:2","name":"model.call"},"seq":16,"type":"activity.started"}
+{"data":{"key":"conformance:2","result":{"message":{"parts":[{"text":"Those failed.","type":"text"}],"role":"assistant"},"model":"scripted:conformance","stop":"end_turn","usage":{"input_tokens":10,"output_tokens":5}}},"seq":17,"type":"activity.completed"}
+{"data":{"model":"scripted:conformance","parts":[{"text":"Those failed.","type":"text"}],"phase":"main","step":1,"stop":"end_turn","usage":{"input_tokens":10,"output_tokens":5}},"seq":18,"type":"model.response"}
+{"data":{"outcome":"end_turn","steps":2,"usage":{"input_tokens":20,"output_tokens":10}},"seq":19,"type":"run.finished"}

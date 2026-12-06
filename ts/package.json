@@ -1,0 +1,22 @@
+{
+  "name": "@harnesskit/ts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "HarnessKit TypeScript reference implementation",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test --test-reporter=spec 'test/**/*.test.ts'",
+    "conformance": "node src/conformance/cli.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "5.9.3"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0"
+  }
+}

@@ -1,0 +1,20 @@
+{"data":{"budgets":{"max_steps":5},"model":"scripted:conformance","name":"basic-tools"},"seq":0,"type":"run.started"}
+{"data":{"phase":"main","step":0},"seq":1,"type":"step.started"}
+{"data":{"phase":"main","request_hash":"ad317de6a46d09f1d0da5322d61dac34760c2e5f267a6a953c9ffb3830e3c629","step":0},"seq":2,"type":"model.request"}
+{"data":{"effect":"pure","input_hash":"ad317de6a46d09f1d0da5322d61dac34760c2e5f267a6a953c9ffb3830e3c629","key":"conformance:0","name":"model.call"},"seq":3,"type":"activity.started"}
+{"data":{"key":"conformance:0","result":{"message":{"parts":[{"text":"Let me compute.","type":"text"},{"id":"c1","input":{"a":2,"b":3},"name":"add","type":"tool_call"},{"id":"c2","input":{"text":"hi"},"name":"echo","type":"tool_call"}],"role":"assistant"},"model":"scripted:conformance","stop":"tool_use","usage":{"input_tokens":10,"output_tokens":5}}},"seq":4,"type":"activity.completed"}
+{"data":{"model":"scripted:conformance","parts":[{"text":"Let me compute.","type":"text"},{"id":"c1","input":{"a":2,"b":3},"name":"add","type":"tool_call"},{"id":"c2","input":{"text":"hi"},"name":"echo","type":"tool_call"}],"phase":"main","step":0,"stop":"tool_use","usage":{"input_tokens":10,"output_tokens":5}},"seq":5,"type":"model.response"}
+{"data":{"call_id":"c1","input":{"a":2,"b":3},"name":"add","phase":"main","step":0},"seq":6,"type":"tool.call"}
+{"data":{"effect":"pure","input_hash":"206f7b5543e6f2ef39bf334988fd7097b725caeed16588cd9d785480f2f0f8f6","key":"conformance:1","name":"tool:add"},"seq":7,"type":"activity.started"}
+{"data":{"key":"conformance:1","result":{"content":"5","is_error":false}},"seq":8,"type":"activity.completed"}
+{"data":{"call_id":"c1","content":"5","is_error":false,"phase":"main","step":0},"seq":9,"type":"tool.result"}
+{"data":{"call_id":"c2","input":{"text":"hi"},"name":"echo","phase":"main","step":0},"seq":10,"type":"tool.call"}
+{"data":{"effect":"pure","input_hash":"e7b995efa755c5ff3b84d2188b58cb4ae916a59470eb3761df8a814f11763500","key":"conformance:2","name":"tool:echo"},"seq":11,"type":"activity.started"}
+{"data":{"key":"conformance:2","result":{"content":"hi","is_error":false}},"seq":12,"type":"activity.completed"}
+{"data":{"call_id":"c2","content":"hi","is_error":false,"phase":"main","step":0},"seq":13,"type":"tool.result"}
+{"data":{"phase":"main","step":1},"seq":14,"type":"step.started"}
+{"data":{"phase":"main","request_hash":"df90fe920b1699e5469ccf0133bc8956d3e6ad52598fad750228933861f0caed","step":1},"seq":15,"type":"model.request"}
+{"data":{"effect":"pure","input_hash":"df90fe920b1699e5469ccf0133bc8956d3e6ad52598fad750228933861f0caed","key":"conformance:3","name":"model.call"},"seq":16,"type":"activity.started"}
+{"data":{"key":"conformance:3","result":{"message":{"parts":[{"text":"2+3 = 5 and the echo said hi.","type":"text"}],"role":"assistant"},"model":"scripted:conformance","stop":"end_turn","usage":{"input_tokens":10,"output_tokens":5}}},"seq":17,"type":"activity.completed"}
+{"data":{"model":"scripted:conformance","parts":[{"text":"2+3 = 5 and the echo said hi.","type":"text"}],"phase":"main","step":1,"stop":"end_turn","usage":{"input_tokens":10,"output_tokens":5}},"seq":18,"type":"model.response"}
+{"data":{"outcome":"end_turn","steps":2,"usage":{"input_tokens":20,"output_tokens":10}},"seq":19,"type":"run.finished"}

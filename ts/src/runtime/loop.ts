@@ -1,0 +1,149 @@
+import { hash } from "../core/jcs.ts";
+import type { Effort, Message, ModelAdapter, ModelRef, Part, StepRequest, StepResult, ToolCallPart, ToolResultPart, Usage } from "../core/types.ts";
+import { Crash, type DurableContext } from "../durable/context.ts";
+import { DEFAULT_MAX_RESULT_CHARS, effectOf, truncateCodePoints, type Tool, type ToolOutput } from "./tool.ts";
+
+/**
+ * The runtime loop (design doc 02 §1). Deterministic given the journal:
+ * every model call and tool execution is a durable activity.
+ *
+ * Conformance-critical: Python and Rust implement this function so that the
+ * emitted event sequence is identical byte-for-byte after canonicalization.
+ */
+
+export type BeforeToolDecision = { deny?: string };
+export type Hooks = {
+  beforeTool?: (call: ToolCallPart) => BeforeToolDecision | Promise<BeforeToolDecision>;
+};
+
+export type Budgets = { max_steps: number; max_tokens?: number };
+
+export type LoopConfig = {
+  model: ModelRef;
+  adapter: ModelAdapter;
+  system: string;
+  messages: Message[];
+  tools: Tool[];
+  budgets: Budgets;
+  max_output_tokens: number;
+  effort?: Effort;
+  hooks?: Hooks;
+  /** Phase label written into step events, so trajectories show where a step ran. */
+  phase?: string;
+};
+
+export type LoopOutcome = "end_turn" | "submitted" | "budget_exhausted" | "refusal" | "max_tokens";
+
+export type LoopResult = {
+  outcome: LoopOutcome;
+  messages: Message[];
+  submitted?: { name: string; input: unknown };
+  final_text: string;
+  steps: number;
+  usage: Usage;
+};
+
+export async function runLoop(ctx: DurableContext, cfg: LoopConfig): Promise<LoopResult> {
+  const messages: Message[] = [...cfg.messages];
+  const tools = new Map(cfg.tools.map((t) => [t.spec.name, t]));
+  const specs = [...cfg.tools].map((t) => t.spec).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  const usage: Usage = { input_tokens: 0, output_tokens: 0 };
+  const phase = cfg.phase ?? "main";
+  let finalText = "";
+
+  for (let step = 0; step < cfg.budgets.max_steps; step++) {
+    ctx.emit("step.started", { phase, step });
+    const req: StepRequest = {
+      model: cfg.model,
+      system: cfg.system,
+      messages,
+      tools: specs,
+      tool_choice: "auto",
+      max_output_tokens: cfg.max_output_tokens,
+      ...(cfg.effort ? { reasoning: { effort: cfg.effort } } : {}),
+    };
+    const requestHash = hash(req);
+    ctx.emit("model.request", { phase, step, request_hash: requestHash });
+    const result = await ctx.activity<StepResult>("model.call", req, () => cfg.adapter.step(req), { effect: "pure" });
+    ctx.emit("model.response", { phase, step, stop: result.stop, usage: result.usage, parts: result.message.parts, model: result.model });
+
+    usage.input_tokens += result.usage.input_tokens;
+    usage.output_tokens += result.usage.output_tokens;
+    messages.push(result.message);
+    finalText = result.message.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("");
+
+    if (result.stop === "refusal") return done("refusal", step + 1);
+    const calls = result.message.parts.filter((p): p is ToolCallPart => p.type === "tool_call");
+    if (calls.length === 0) {
+      if (result.stop === "max_tokens") return done("max_tokens", step + 1);
+      return done("end_turn", step + 1);
+    }
+
+    const resultParts: Part[] = [];
+    let submitted: { name: string; input: unknown } | undefined;
+    for (const call of calls) {
+      ctx.emit("tool.call", { phase, step, call_id: call.id, name: call.name, input: call.input });
+      const out = await executeTool(ctx, tools.get(call.name), call, cfg.hooks);
+      const max = tools.get(call.name)?.spec.max_result_chars ?? DEFAULT_MAX_RESULT_CHARS;
+      const content = truncateCodePoints(out.content, max);
+      const isError = out.is_error === true;
+      ctx.emit("tool.result", { phase, step, call_id: call.id, is_error: isError, content });
+      const part: ToolResultPart = { type: "tool_result", call_id: call.id, content: [{ type: "text", text: content }], is_error: isError };
+      resultParts.push(part);
+      if (!isError && tools.get(call.name)?.terminal && !submitted) submitted = { name: call.name, input: call.input };
+    }
+    messages.push({ role: "tool", parts: resultParts });
+
+    if (submitted) return { ...done("submitted", step + 1), submitted };
+    if (cfg.budgets.max_tokens !== undefined && usage.input_tokens + usage.output_tokens > cfg.budgets.max_tokens) {
+      ctx.emit("budget.exceeded", { phase, kind: "tokens", used: usage.input_tokens + usage.output_tokens, limit: cfg.budgets.max_tokens });
+      return done("budget_exhausted", step + 1);
+    }
+  }
+  ctx.emit("budget.exceeded", { phase, kind: "steps", used: cfg.budgets.max_steps, limit: cfg.budgets.max_steps });
+  return done("budget_exhausted", cfg.budgets.max_steps);
+
+  function done(outcome: LoopOutcome, steps: number): LoopResult {
+    return { outcome, messages, final_text: finalText, steps, usage: { ...usage } };
+  }
+}
+
+async function executeTool(ctx: DurableContext, tool: Tool | undefined, call: ToolCallPart, hooks: Hooks | undefined): Promise<ToolOutput> {
+  if (!tool) return { content: `Unknown tool: ${call.name}`, is_error: true };
+  const decision = hooks?.beforeTool ? await hooks.beforeTool(call) : {};
+  if (decision.deny !== undefined) return { content: `Denied: ${decision.deny}`, is_error: true };
+  const missing = requiredMissing(tool.spec.input_schema, call.input);
+  if (missing.length > 0) return { content: `Invalid input: missing required field(s): ${missing.join(", ")}`, is_error: true };
+
+  return ctx.activity<ToolOutput>(
+    `tool:${call.name}`,
+    call.input,
+    async (key) => {
+      try {
+        const out = await tool.run(call.input, { key });
+        return { content: out.content, is_error: out.is_error === true };
+      } catch (err) {
+        if (err instanceof Crash) throw err; // process death is not a tool error
+        // Tool errors go back to the model as actionable results, not exceptions (02 §4).
+        return { content: `Error: ${err instanceof Error ? err.message : String(err)}`, is_error: true };
+      }
+    },
+    {
+      effect: effectOf(tool.spec),
+      ...(tool.reconcile
+        ? {
+            reconcile: async (k: string) => {
+              const o = await tool.reconcile!(k);
+              return o && { content: o.content, is_error: o.is_error === true };
+            },
+          }
+        : {}),
+    },
+  );
+}
+
+function requiredMissing(schema: Record<string, unknown>, input: unknown): string[] {
+  const required = Array.isArray(schema["required"]) ? (schema["required"] as string[]) : [];
+  if (typeof input !== "object" || input === null) return required;
+  return required.filter((k) => !(k in (input as Record<string, unknown>)));
+}

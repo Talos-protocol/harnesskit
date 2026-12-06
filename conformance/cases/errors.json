@@ -1,0 +1,66 @@
+{
+  "name": "errors",
+  "system": "You are a conformance test agent. Use tools when asked.",
+  "model": "scripted:conformance",
+  "max_output_tokens": 1024,
+  "user": "Try some tools.",
+  "tools": [
+    "add",
+    "fail"
+  ],
+  "max_steps": 5,
+  "script": [
+    {
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "tool_call",
+            "id": "c1",
+            "name": "fail",
+            "input": {}
+          },
+          {
+            "type": "tool_call",
+            "id": "c2",
+            "name": "nope",
+            "input": {
+              "x": 1
+            }
+          },
+          {
+            "type": "tool_call",
+            "id": "c3",
+            "name": "add",
+            "input": {
+              "a": 1
+            }
+          }
+        ]
+      },
+      "stop": "tool_use",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "model": "scripted:conformance"
+    },
+    {
+      "message": {
+        "role": "assistant",
+        "parts": [
+          {
+            "type": "text",
+            "text": "Those failed."
+          }
+        ]
+      },
+      "stop": "end_turn",
+      "usage": {
+        "input_tokens": 10,
+        "output_tokens": 5
+      },
+      "model": "scripted:conformance"
+    }
+  ]
+}
