@@ -1,0 +1,131 @@
+# HarnessKit — Architecture Overview
+
+Status: **Draft for review** · Spec version: `harnesskit/0.1` · Date: 2026-12-06
+
+HarnessKit is a library of source-owned, model-agnostic agent-harness components and complete harness architectures, implemented natively in **TypeScript, Python and Rust**, each proven by reproducible evals.
+
+This set of documents defines the architecture before any code is written.
+
+| Doc | Covers |
+|---|---|
+| **00 — Overview** (this file) | Goals, layers, glossary, design principles, decision log |
+| [01 — Spec & Protocol](01-spec-and-protocol.md) | The language-neutral contract: messages, tools, events, capabilities, harness process protocol |
+| [02 — Runtime](02-runtime.md) | The execution loop: state machine, hooks, budgets, errors, checkpoints, context pipeline |
+| [03 — Model Adapters](03-model-adapters.md) | Model agnosticism: adapter contract, capability model, provider mappings, record/replay |
+| [04 — Primitives](04-primitives.md) | The eight component categories: interfaces, variants, trade-offs |
+| [05 — Harnesses](05-harnesses/README.md) | Shared anatomy + one architecture doc per harness: [Coding Agent](05-harnesses/coding-agent.md), [Bug Triage](05-harnesses/bug-triage.md), [Deep Research](05-harnesses/deep-research.md), [Multi-Agent](05-harnesses/multi-agent.md) |
+| [06 — Evals](06-evals.md) | Four eval layers, task suites, graders, runner, statistics |
+| [07 — Repository & Distribution](07-repo-and-distribution.md) | Monorepo, codegen, registry, CLI, CI, release |
+| [08 — Elite Patterns](08-elite-patterns.md) | The 17 cross-cutting techniques behind the elite profiles, each with evidence and a proof obligation |
+| [09 — Practitioner Skills](09-practitioner-skills.md) | Techniques adopted from Matt Pocock's and Lauren Tan's (poteto) agent skills, and where each lands |
+| [10 — Layers & Guarantees](10-layers-and-guarantees.md) | Every layer (L1–L9, X1–X3), how a run flows through them, the promise ledger, reproducibility levels R0–R3 |
+| [11 — Environments](11-environments.md) | EnvSpec, env.lock, builder, sandbox drivers, determinism controls, run manifests, Bug Triage repro capsules |
+| [12 — Durable Execution](12-durable-execution.md) | Journal, replay-safe orchestration, side-effect classes, executors, leases, timers and approvals, versioning, crash-injection conformance |
+| [13 — Memory](13-memory.md) | Tiers M0–M5, write and read paths, versioned snapshots, blackboard, per-agent use, poisoning and privacy controls, memory evals |
+
+---
+
+## 1. Goals
+
+1. **Source-owned.** Everything with an opinion (loops, prompts, policies, harnesses) is copied into the user's repository and is theirs to edit. No mandatory hosted runtime.
+2. **Model-agnostic without lowest-common-denominator.** Harnesses run on any supported provider, while still using each model's best features through capability detection.
+3. **Three first-class languages.** TypeScript, Python and Rust implementations are idiomatic in their language and **behaviourally identical**, proven by a shared conformance suite.
+4. **Evidence over claims.** Every harness ships with an eval suite. Published numbers are reproducible from a single command, with raw trajectories.
+5. **Observable by default.** Every run produces an append-only trajectory that can be inspected, replayed, resumed and graded.
+
+## 2. Non-goals
+
+- A hosted agent platform, dashboard, or proprietary execution layer.
+- A framework that hides prompts. Every prompt is a plain file in the user's repo.
+- Supporting every provider feature in the shared types. Provider-only features are reached through typed escape hatches, not the core model.
+- Bindings over a shared native core (see ADR-001).
+
+## 3. Layered architecture
+
+```
+┌──────────────────────────────────────────────────────────────────────────┐
+│ HARNESSES         coding · bug-triage · deep-research · multi-agent      │  copied into user repo
+├──────────────────────────────────────────────────────────────────────────┤
+│ PRIMITIVES        context · memory · execution · routing · tools ·       │  copied into user repo
+│                   security · reliability · evaluation                    │
+├──────────────────────────────────────────────────────────────────────────┤
+│ RUNTIME           loop state machine · hooks · budgets · checkpoints ·   │  copied into user repo
+│                   context pipeline · tool executor                       │
+├──────────────────────────────────────────────────────────────────────────┤
+│ ADAPTERS          anthropic · openai · google · openai-compatible ·      │  copied into user repo
+│                   cassette (record/replay)                               │
+├──────────────────────────────────────────────────────────────────────────┤
+│ CORE (dependency) generated spec types · canonical JSON · trajectory     │  thin package per language
+│                   writer/reader · harness protocol server                │  (npm / PyPI / crates.io)
+└──────────────────────────────────────────────────────────────────────────┘
+        ▲ generated from                         ▲ verified by
+   spec/ (JSON Schema, protocol docs)      conformance/ + evals/  (shared, language-neutral)
+```
+
+Dependencies only point downward. A primitive never imports a harness; an adapter never imports a primitive.
+
+## 4. Glossary
+
+| Term | Meaning |
+|---|---|
+| **Harness** | A composition of runtime + primitives + prompts + config that takes a task to a verified outcome. |
+| **Primitive** | A single registry component implementing one interface (e.g. a context policy, a memory store). |
+| **Runtime / loop** | The execution engine that alternates model steps and tool execution. |
+| **Adapter** | Binding from the normalized spec to one model provider's API. |
+| **Step** | One model call plus the tool calls it requests. |
+| **Run** | One execution of a harness on one task. |
+| **Trajectory** | The append-only event log of a run (JSONL). The source of truth for replay, resume and grading. |
+| **Segment** | A contiguous, append-only stretch of conversation. Context resets start a new segment rather than editing an old one. |
+| **Capability** | A feature flag describing what a specific model supports (parallel tools, structured output, reasoning mode...). |
+| **Cassette** | Recorded model responses keyed by the canonical hash of the normalized request. Shared across languages. |
+| **Grader** | A function that scores a run's outcome (tests pass, exact match, rubric judgement...). |
+| **Task suite** | A versioned set of eval tasks with fixtures, graders and dev/test splits. |
+
+## 5. Design principles
+
+Derived from published harness-engineering guidance (references in §7) and from the product promise.
+
+1. **Simplest thing that works.** Use deterministic code (a workflow) wherever the path is known; use a model-directed loop only where it is not. Every harness documents which parts are which.
+2. **Ground truth every step.** The loop only advances on environmental feedback: tool results, test output, verifier verdicts. Never on the model's own claim of success.
+3. **Tools are an interface for the model.** Few, consolidated, namespaced tools; token-efficient results; actionable errors; mistake-proof arguments (absolute paths, explicit IDs).
+4. **Context is a budget.** The smallest set of high-signal tokens. Prefer just-in-time retrieval by handle over pre-loading; reset with structured notes rather than unbounded growth.
+5. **History is append-only.** Providers increasingly bind reasoning state to the exact conversation that produced it. The runtime never rewrites past turns; context changes go through sanctioned operations (02 §6).
+6. **Verify before done.** A harness finishes on a verifier's verdict, not on `end_turn`. Long tasks keep an external, structured record of what is done (feature lists, progress files) so a fresh context cannot declare premature victory.
+7. **Everything is replayable.** Any run can be re-executed deterministically from its cassette; any test that needs a model uses a cassette.
+8. **No hidden behaviour.** Prompts are files, defaults are visible in config, and every model and tool interaction appears in the trajectory.
+
+## 6. Decision log (ADRs)
+
+| # | Decision | Rationale | Consequence |
+|---|---|---|---|
+| ADR-001 | **Native implementation per language, spec-first.** No shared native core with bindings. | Users must own readable, editable source in their own language. Bindings break that promise. | Three codebases. Drift is controlled by generated types (07), a shared conformance suite (06) and shared cassettes (03). |
+| ADR-002 | **The trajectory is the source of truth** (event-sourced runs). | One artefact powers observability, resume, replay, grading and published benchmark traces. | Every runtime action must emit an event; state is derivable from events. |
+| ADR-003 | **Append-only conversation history** with explicit segments. | Required by providers that bind reasoning to conversation history; also makes runs auditable. | Context management uses provider-native compaction/clearing or segment resets; never in-place edits. |
+| ADR-004 | **Capability-based model abstraction** + opaque passthrough + typed `provider_options`. | Avoids lowest-common-denominator types while staying portable. | A maintained capability table per model; harnesses declare required capabilities. |
+| ADR-005 | **Harness process protocol** (JSONL over stdio) for evals. | One eval runner grades all three languages identically. | Each language ships a protocol server in core. |
+| ADR-006 | **Workflows before agents.** | Deterministic paths are cheaper, faster and more reliable. | Harness docs mark each stage as `code` or `model`. |
+| ADR-007 | **Cassettes for all automated tests**; live model calls only in eval layers 3–4. | Free, deterministic CI; cross-language parity checks. | Requests must canonicalise identically in all languages (RFC 8785 JSON). |
+| ADR-008 | **Thin dependency, thick copy.** Only spec types, canonical JSON, trajectory IO and protocol server are a package; everything else is copied. | Stable plumbing stays upgradeable; opinions stay owned. | Core must be small and rarely change; it is versioned with the spec. |
+| ADR-009 | **CLI written in Rust**, distributed via npm, PyPI and crates.io. | Single binary, identical behaviour for all three ecosystems. | Registry logic lives in one place. |
+| ADR-010 | **Every harness ships `fast` / `standard` / `elite` profiles** over the same interfaces. | Quality and cost trade off differently per use case; the site publishes the curve. | Patterns must be individually switchable; evals run per profile. |
+| ADR-011 | **A pattern earns default status only by winning its ablation** (08 proof obligations). | "Engineering over guesswork": published techniques motivate patterns, our evals decide. | Every pattern ships with its ablation in the harness eval plan. |
+| ADR-012 | **Compute only where verification can use it.** Coverage patterns (more candidates) are enabled only together with a selection pattern. | Accuracy = coverage × selection; unselectable candidates are waste. | Elite profiles always pair E1/E2 with verifier-led selection. |
+
+## 7. References
+
+- Anthropic, *Building effective agents* (Dec 2024): workflow patterns (prompt chaining, routing, parallelization, orchestrator-workers, evaluator-optimizer), agents as tool-using loops with environmental feedback, stopping conditions, agent-computer interface design.
+- Anthropic, *Writing effective tools for agents* (Sep 2025): tools as contracts, consolidation, namespacing, concise/detailed response formats, token-efficient outputs, eval-driven tool iteration.
+- Anthropic, *Effective context engineering for AI agents* (Sep 2025): attention budget, just-in-time retrieval, compaction, structured note-taking, sub-agents returning condensed summaries.
+- Anthropic, *Effective harnesses for long-running agents* (Nov 2025): initializer vs. worker sessions, JSON feature lists, progress files, git checkpoints, end-to-end self-verification, the premature-victory failure mode.
+- Anthropic, *How we built our multi-agent research system* (Jun 2025): lead + parallel sub-agents, delegation briefs, effort-scaling rules, citation step, small early eval sets, end-state evaluation.
+- Xia et al., *Agentless* (2024); Yang et al., *SWE-agent* (2024); Ehrlich et al., *CodeMonkeys* (2025): hierarchical localization, agent-computer interfaces, reproduction-test validation, test-time compute scaling with selection.
+- Matt Pocock, `mattpocock/skills` and Lauren Tan (poteto), `poteto/noodle` + related repos: alignment interviews, vertical slices, feedback-loop-first debugging, lens-separated cross-model review, worktree isolation, structural learning (see 09).
+- Model Context Protocol (tool annotations, transport) and Agent2Agent protocol for inter-agent messaging.
+
+## 8. Open questions for review
+
+1. **Python async only, or sync wrappers too?** Proposal: async core, thin sync facade generated per public entry point.
+2. **Minimum Rust async runtime.** Proposal: tokio only for v0.
+3. **Where embeddings live** (semantic memory, dedupe). Proposal: an `Embedder` interface with provider adapters, kept out of the core.
+4. **First non-Anthropic provider.** Proposal: OpenAI (Responses API), then the OpenAI-compatible adapter for open-weight models, then Google.
+5. **Licence.** Undecided; must be settled before the first public release.
