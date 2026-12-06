@@ -14,6 +14,7 @@ Open-source infrastructure for building reliable AI agent harnesses: composable,
 | `ts/` | TypeScript reference implementation |
 | `python/` | Python implementation |
 | `rust/` | Rust implementation |
+| `site/` | Landing page (Next.js) |
 
 ## Development
 
