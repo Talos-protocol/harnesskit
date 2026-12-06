@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://harnesskit.dev/spec/0.1/tools.schema.json",
+  "title": "HarnessKit tools",
+  "$defs": {
+    "ToolSpec": { "type": "object", "required": ["name", "description", "input_schema", "annotations", "permission"], "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,63}$" },
+        "description": { "type": "string", "minLength": 1 },
+        "input_schema": { "type": "object" },
+        "annotations": { "type": "object", "required": ["read_only", "destructive", "idempotent", "open_world"], "additionalProperties": false,
+          "properties": { "read_only": { "type": "boolean" }, "destructive": { "type": "boolean" }, "idempotent": { "type": "boolean" },
+            "open_world": { "type": "boolean" }, "parallel_safe": { "type": "boolean" } } },
+        "permission": { "enum": ["read", "write", "dangerous"] },
+        "effect": { "enum": ["pure", "sandbox", "idempotent_external", "external"],
+          "description": "Side-effect class used by durable execution (design doc 12 §4)." },
+        "timeout_ms": { "type": "integer", "minimum": 1 },
+        "max_result_chars": { "type": "integer", "minimum": 1 } } }
+  }
+}

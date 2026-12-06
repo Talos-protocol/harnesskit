@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://harnesskit.dev/spec/0.1/capabilities.schema.json",
+  "title": "Model capabilities",
+  "type": "object",
+  "required": ["context_window", "max_output_tokens", "tools", "structured_output", "reasoning"],
+  "properties": {
+    "context_window": { "type": "integer" },
+    "max_output_tokens": { "type": "integer" },
+    "tools": { "type": "object", "properties": { "parallel_calls": { "type": "boolean" }, "strict_schemas": { "type": "boolean" }, "forced_choice": { "type": "boolean" } } },
+    "structured_output": { "type": "boolean" },
+    "reasoning": { "type": "object", "properties": {
+      "mode": { "enum": ["none", "budget", "adaptive", "always_on"] },
+      "returns": { "enum": ["none", "summary", "opaque_required"] },
+      "effort_levels": { "type": "array", "items": { "type": "string" } } } },
+    "pricing": { "type": "object", "properties": { "input_per_mtok": { "type": "number" }, "output_per_mtok": { "type": "number" }, "as_of": { "type": "string" } } }
+  }
+}

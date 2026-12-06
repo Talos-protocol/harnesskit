@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://harnesskit.dev/spec/0.1/events.schema.json",
+  "title": "HarnessKit trajectory / journal event",
+  "type": "object",
+  "required": ["v", "run_id", "seq", "ts", "type", "data"],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "const": "harnesskit/0.1" },
+    "run_id": { "type": "string" },
+    "seq": { "type": "integer", "minimum": 0 },
+    "ts": { "type": "string", "description": "RFC 3339. Excluded from conformance comparison." },
+    "type": { "enum": [
+      "run.started", "run.finished", "run.suspended", "run.resumed",
+      "phase.started", "phase.finished", "segment.started", "step.started",
+      "model.request", "model.response", "model.retry", "model.fallback",
+      "tool.call", "tool.result",
+      "activity.started", "activity.completed", "activity.failed",
+      "approval.requested", "approval.resolved", "signal.received",
+      "timer.set", "timer.fired",
+      "context.applied", "memory.read", "memory.write",
+      "checkpoint.saved", "verify.result",
+      "budget.warning", "budget.exceeded",
+      "agent.delegated", "agent.returned",
+      "case.updated", "error"
+    ] },
+    "span": { "type": "object", "properties": { "id": { "type": "string" }, "parent": { "type": "string" } } },
+    "data": { "type": "object" }
+  }
+}
