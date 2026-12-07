@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { ModelAdapter } from "../../../ts/src/core/types.ts";
+import type { SourceProvider } from "../../../ts/src/recipes/research/sources.ts";
 import type { CommandContext, CommandSpec, FlagSpec } from "../lib/command.ts";
 import { DEFAULT_MODELS, loadConfig, MODEL_REF, type HarnessKitConfig } from "../lib/config.ts";
 import { ensureDriverAvailable, makeSandbox, resolveEnvironment } from "../lib/environment.ts";
@@ -23,7 +24,7 @@ export const RUN_FLAGS: FlagSpec[] = [
   { name: "tracker", type: "string", valueName: "file", description: "triage: local issue tracker JSON." },
   { name: "observability", type: "string", valueName: "file", description: "triage: observability fixture (metrics, logs, changes)." },
   { name: "question", type: "string", valueName: "text", description: "research: the question." },
-  { name: "sources", type: "string", valueName: "file", description: "research: source corpus JSON (live web search is not built yet)." },
+  { name: "sources", type: "string", valueName: "file", description: "research: source corpus JSON. Without it: live web search (a key in BRAVE_API_KEY, TAVILY_API_KEY, EXA_API_KEY or SEARXNG_URL; order from harnesskit.json search.order)." },
   { name: "goal", type: "string", valueName: "text", description: "multi: the goal to decompose." },
   { name: "model", type: "string", valueName: "ref", description: "Main model (default: harnesskit.json models.main, else anthropic:claude-opus-5-5)." },
   { name: "reviewer", type: "string", valueName: "ref", description: "Reviewer model (default: models.reviewer, else anthropic:claude-sonnet-5-5)." },
@@ -38,6 +39,25 @@ export const RUN_FLAGS: FlagSpec[] = [
   { name: "verbose", type: "boolean", description: "Also show model text, case-file updates and every activity." },
   { name: "crash-after", type: "string", valueName: "n", description: "Testing: simulate a crash after n journal appends (exits 75).", hidden: true },
 ];
+
+/**
+ * `run research` without --sources: the research recipe's web provider, with
+ * harnesskit.json `search.order` (else HARNESSKIT_WEB_SEARCH, else provider
+ * priority). Host mode (no key) has no host to hand in results here, so it is
+ * a usage error that names the keys.
+ */
+export async function webSources(config: HarnessKitConfig | undefined, env: Record<string, string | undefined>): Promise<{ provider: SourceProvider; label: string }> {
+  const { WebSourceProvider, SEARCH_PROVIDERS } = await import("../../../ts/src/recipes/research/web.ts");
+  const provider = new WebSourceProvider({ env, ...(config?.search?.order ? { searchOrder: config.search.order } : {}) });
+  const st = provider.searchStatus();
+  if (st.mode === "host") {
+    throw usageError(
+      "harnesskit run research needs --sources, or a web search key for live search.",
+      `Set one of ${SEARCH_PROVIDERS.map((p) => p.env).join(", ")} (order them with "search": {"order": [...]} in harnesskit.json), or pass a corpus JSON with --sources.`,
+    );
+  }
+  return { provider, label: `web search: ${st.chain.filter((id) => id !== "host").join(" → ")}` };
+}
 
 export const run: CommandSpec = {
   name: "run",
@@ -57,6 +77,7 @@ export const run: CommandSpec = {
     { description: "Record model I/O, then replay the run offline", command: 'harnesskit run coding --task "..." --cassette fix.cassette --cassette-mode record' },
     { description: "Triage an issue against a local tracker", command: "harnesskit run triage --repo . --issue issue.json --tracker tracker.json --observability obs.json" },
     { description: "Answer a question from a source corpus", command: 'harnesskit run research --question "..." --sources corpus.json' },
+    { description: "Answer a question from the live web (needs a search key, e.g. BRAVE_API_KEY)", command: 'harnesskit run research --question "..."' },
     { description: "Split a goal across several coding agents", command: 'harnesskit run multi --repo . --goal "add CSV and JSON exporters"' },
   ],
   run: (ctx) => executeRun(ctx, ctx.args[0] as HarnessName, ctx.flags as Record<string, string | boolean | undefined>),
@@ -243,12 +264,20 @@ async function prepare(ctx: CommandContext, harness: HarnessName, flags: Record<
     const workdir = repo;
     const question = s(flags, "question");
     const sources = s(flags, "sources");
-    if (!question || !sources) throw usageError("harnesskit run research needs --question and --sources.", "Live web search providers are not built yet; pass a corpus JSON with --sources.");
-    const sourcesPath = resolve(ctx.cwd, sources);
-    if (!existsSync(sourcesPath)) throw new CliError(`--sources corpus not found: ${sourcesPath}`, { code: "file_missing" });
+    if (!question) throw usageError("harnesskit run research needs --question.", 'Example: harnesskit run research --question "..." --sources corpus.json');
+    let provider: SourceProvider;
+    let sourcesLabel: string;
+    if (sources) {
+      const sourcesPath = resolve(ctx.cwd, sources);
+      if (!existsSync(sourcesPath)) throw new CliError(`--sources corpus not found: ${sourcesPath}`, { code: "file_missing" });
+      const { FixtureSources } = await import("../../../ts/src/harnesses/research/sources.ts");
+      provider = new FixtureSources(sourcesPath);
+      sourcesLabel = displayPath(sourcesPath, ctx.cwd);
+    } else {
+      ({ provider, label: sourcesLabel } = await webSources(config, process.env));
+    }
     mkdirSync(workdir, { recursive: true });
     const mod = await import("../../../ts/src/harnesses/research/index.ts");
-    const { FixtureSources } = await import("../../../ts/src/harnesses/research/sources.ts");
     const runId = runIdFlag ?? mod.defaultRunId({ question });
     const main = await adapter(models.main);
     const worker = await adapter(models.worker);
@@ -256,9 +285,9 @@ async function prepare(ctx: CommandContext, harness: HarnessName, flags: Record<
       runId,
       models,
       baseDir: workdir,
-      rows: [["workdir", displayPath(workdir, ctx.cwd)], ["question", truncate(oneLine(question), 90)], ["sources", displayPath(sourcesPath, ctx.cwd)], ["models", `main ${models.main} · worker ${models.worker}`], ...hostOnly, ...cassetteRow],
+      rows: [["workdir", displayPath(workdir, ctx.cwd)], ["question", truncate(oneLine(question), 90)], ["sources", sourcesLabel], ["models", `main ${models.main} · worker ${models.worker}`], ...hostOnly, ...cassetteRow],
       start: async () => {
-        const out = await mod.runResearchAgent({ workdir, question, sources: new FixtureSources(sourcesPath), models: { main: models.main, worker: models.worker }, adapter: main, workerAdapter: worker, profile, runId, ...crash });
+        const out = await mod.runResearchAgent({ workdir, question, sources: provider, models: { main: models.main, worker: models.worker }, adapter: main, workerAdapter: worker, profile, runId, ...crash });
         let report: string | undefined;
         if (out.report) {
           report = join(out.runDir, "report.md");
