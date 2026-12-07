@@ -349,10 +349,20 @@ export const multi: Scenario = {
 
 export const SCENARIOS: Record<string, Scenario> = { coding, triage, research, multi };
 
-/** Journal events with volatile parts (timestamps, commit hashes, run dirs) removed. */
+/** Keys whose numeric values are wall-clock timings: they differ between identical runs. */
+const TIMING_KEY = /(?:At|_at|Ms|_ms|^ms$|duration|elapsed|latency)$/i;
+
+/** Replace volatile parts structurally: commit hashes and run dirs inside strings, timings by key. */
+function scrub(v: unknown, key = ""): unknown {
+  if (typeof v === "string") return v.replace(/\b[0-9a-f]{7,40}\b/g, "<sha>").replace(/\/[^"\s]*\/hk-eval-durable-[^/"\s]+/g, "<dir>");
+  if (typeof v === "number") return TIMING_KEY.test(key) ? 0 : v;
+  if (Array.isArray(v)) return v.map((x) => scrub(x, key));
+  if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, scrub(x, k)]));
+  return v;
+}
+
+/** Journal events with volatile parts (timestamps, timings, commit hashes, run dirs) removed. */
 export function normalizedTrajectory(journal: string): string {
   const events = new FileJournalStore(journal).load();
-  return hash(
-    events.map((e) => ({ type: e.type, data: JSON.parse(JSON.stringify(e.data).replace(/\b[0-9a-f]{7,40}\b/g, "<sha>").replace(/\/[^"\s]*\/hk-eval-durable-[^/"\s]+/g, "<dir>")) })),
-  );
+  return hash(events.map((e) => ({ type: e.type, data: scrub(e.data) })));
 }

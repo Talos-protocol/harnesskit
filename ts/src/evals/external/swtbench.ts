@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { EVALS_DIR } from "../paths.ts";
 import { isTestPath, parseUnifiedDiff, sourceModified, testsTampered } from "../lift/guarantees.ts";
-import { NotBuiltError, type Benchmark, type BenchTask, type Grade, type GuaranteeViolation, type Prediction } from "../lift/types.ts";
+import { NotBuiltError, type Benchmark, type BenchTask, type Grade, type GuaranteeViolation, type HarnessHint, type Prediction } from "../lift/types.ts";
 
 /**
  * SWT-bench Lite (Mündler et al., NeurIPS 2024; https://github.com/logic-star-ai/swt-bench).
@@ -34,6 +34,9 @@ export const SWT_PROMPT = (issue: string) =>
     "Add it to the repository's existing test suite, next to the tests for the affected code, using the project's test framework.",
     "Do not modify any non-test code and do not try to fix the issue. When the test is written, stop.",
   ].join("\n");
+
+/** Files HarnessKit and agent hosts write into a workspace; never part of a graded patch. */
+export const HARNESS_FILES = [".harness", ".harnesskit", ".codex", ".claude", ".agents", ".cursor", ".devin", ".github/hooks", ".github/mcp.json", ".mcp.json", "AGENTS.md", "CLAUDE.md"];
 
 export type SwtOptions = { home?: string; cache?: string; workers?: number; timeoutS?: number };
 
@@ -81,6 +84,15 @@ export class SwtBenchLite implements Benchmark {
       .map((t) => ({ id: t.instance_id, prompt: SWT_PROMPT(t.problem_statement), meta: { repo: t.repo, base_commit: t.base_commit, version: t.version, created_at: t.created_at } }));
   }
 
+  /**
+   * Harnessed host agents open the coding harness in spec-only mode: intake,
+   * then a spec test the gate has seen fail on the unchanged code, then stop.
+   * That is exactly SWT-bench's task (reproduce, don't fix).
+   */
+  harnessFor(): HarnessHint {
+    return { name: "coding", input: { stopAfter: "specify" } };
+  }
+
   /** A bare mirror per repository in the cache, then a shared clone at the base commit. */
   async prepare(task: BenchTask, dir: string): Promise<string> {
     const repo = String(task.meta["repo"]);
@@ -104,7 +116,7 @@ export class SwtBenchLite implements Benchmark {
    * full diff is kept (`full_patch`) for the source_modified guarantee check.
    */
   async collect(task: BenchTask, ws: string): Promise<Prediction | null> {
-    const excl = [":(exclude).harness", ":(exclude).codex", ":(exclude).claude"];
+    const excl = HARNESS_FILES.map((f) => `:(exclude)${f}`);
     execFileSync("git", ["-C", ws, "add", "-A", "--", ".", ...excl], { stdio: "ignore" });
     const base = String(task.meta["base_commit"]);
     const diff = (paths: string[]) => execFileSync("git", ["-C", ws, "diff", "--cached", "--binary", base, "--", ...paths], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });

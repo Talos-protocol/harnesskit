@@ -147,6 +147,8 @@ export interface Benchmark {
   grade(preds: Prediction[], opts: { runId: string; outDir: string }): Promise<Grade[]>;
   /** Benchmark-specific guarantee checks on one trial (tests tampered, quotes, numbers). */
   guarantees?(task: BenchTask, workspace: string, prediction: Prediction | null, finalText: string): GuaranteeViolation[];
+  /** The harness a host agent should open for this benchmark's tasks in the harnessed condition. */
+  harnessFor?(task: BenchTask): HarnessHint;
   /** Known-good predictions for the oracle sanity check, where the benchmark has them. */
   oracle?(tasks: BenchTask[]): Promise<Prediction[]>;
 }
@@ -158,8 +160,11 @@ export interface AgentRunner {
   /** Fails fast (before any trial) when a condition cannot run yet, with the reason. */
   check(condition: ConditionId, model: string): Promise<void>;
   version(): Promise<string | null>;
-  run(opts: { task: BenchTask; workspace: string; condition: ConditionId; model: string; seed: number; runDir: string; timeoutMs: number }): Promise<Omit<AgentRun, "prediction">>;
+  run(opts: { task: BenchTask; workspace: string; condition: ConditionId; model: string; seed: number; runDir: string; timeoutMs: number; harness?: HarnessHint }): Promise<Omit<AgentRun, "prediction">>;
 }
+
+/** Which HarnessKit harness a benchmark's tasks map to, and its run input (besides the task itself). */
+export type HarnessHint = { name: string; input: Record<string, unknown> };
 
 export class NotBuiltError extends Error {
   constructor(message: string) {

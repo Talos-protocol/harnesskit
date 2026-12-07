@@ -207,3 +207,17 @@ test("backstop: a test rewrite the shell parser cannot see fails the gate and is
   assert.equal(execSync("git show HEAD~1:test/add.test.js", { cwd: repo, encoding: "utf8" }), ADD_TEST, "the committed test is the spec version");
   rmSync(repo, { recursive: true, force: true });
 });
+
+test("stopAfter: specify ends the run once the failing spec is accepted: no fix, no commit (SWT-style reproduction)", async () => {
+  const repo = fixtureRepo();
+  const s = scripts();
+  const out = await runCodingAgent({ repo, task: TASK, models, adapter: new PhaseScriptAdapter({ intake: s.intake!, specify: s.specify! }), runId: "spec-only", stopAfter: "specify" });
+  assert.equal(out.outcome, "success", out.reason);
+  assert.equal(out.commits.length, 0, "nothing is committed");
+  assert.match(readFileSync(join(repo, "src/math.js"), "utf8"), /return a - b;/, "the bug is left in place");
+  assert.match(readFileSync(join(repo, "test/add.test.js"), "utf8"), /add returns the sum/, "the reproducing test is in the work tree");
+  const events = new FileJournalStore(join(repo, ".harness/runs/spec-only/journal.jsonl")).load();
+  const phases = events.filter((e) => e.type === "phase.started").map((e) => e.data["phase"]);
+  assert.deepEqual([...new Set(phases)], ["intake", "specify"]);
+  assert.ok(events.some((e) => e.type === "verify.result" && e.data["gate"] === "spec" && e.data["pass"] === true));
+});

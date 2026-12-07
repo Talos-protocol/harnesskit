@@ -73,6 +73,8 @@ export type CodingInput = {
   commit?: boolean;
   /** See CodingConfig.gitHooks. */
   gitHooks?: "run" | "skip";
+  /** See CodingConfig.stopAfter. */
+  stopAfter?: "specify";
 };
 
 export type CodingConfig = {
@@ -90,6 +92,13 @@ export type CodingConfig = {
   reviewRounds?: number;
   crashAfterAppends?: number;
   commit?: boolean;
+  /**
+   * `"specify"`: stop once the executable spec is accepted (its gate saw the
+   * test fail on the unchanged code), leaving the failing test in the work
+   * tree: no localize, fix, review or commit. For reproduction tasks (write a
+   * test that reproduces an issue), e.g. SWT-bench.
+   */
+  stopAfter?: "specify";
   /**
    * The repository's git hooks on the harness's own commits. `"run"` (default)
    * runs them like a developer's commit would; a failing hook goes back to the
@@ -512,7 +521,7 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
         ].join("\n\n");
       },
       // P3 Specify comes first for bugs (E13: feedback loop before hypotheses).
-      next: (s, intake: Intake) => (intake.task_type === "bugfix" ? "specify" : toLocalize(s)),
+      next: (s, intake: Intake) => (intake.task_type === "bugfix" || s.input.stopAfter === "specify" ? "specify" : toLocalize(s)),
     },
 
     // P3 Specify: an executable check before anything is fixed or built.
@@ -534,7 +543,7 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
         s.state.spec = spec;
         s.case.set("spec", spec);
       },
-      next: (s) => (s.state.intake!.task_type === "bugfix" ? toLocalize(s) : "protect"),
+      next: (s) => (s.input.stopAfter === "specify" ? DONE : s.state.intake!.task_type === "bugfix" ? toLocalize(s) : "protect"),
     },
 
     // P2 Localize (read-only)
@@ -757,6 +766,7 @@ export async function runCodingAgent(cfg: CodingConfig): Promise<CodingOutcome> 
     ...(cfg.reviewRounds !== undefined ? { reviewRounds: cfg.reviewRounds } : {}),
     ...(cfg.commit !== undefined ? { commit: cfg.commit } : {}),
     ...(cfg.gitHooks !== undefined ? { gitHooks: cfg.gitHooks } : {}),
+    ...(cfg.stopAfter !== undefined ? { stopAfter: cfg.stopAfter } : {}),
   };
   let session: HarnessSession<CodingInput, CodingCase, CodingState> | undefined;
   const result = (outcome: CodingOutcome["outcome"], reason?: string): CodingOutcome => {

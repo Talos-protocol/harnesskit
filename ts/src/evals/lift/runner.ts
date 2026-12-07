@@ -190,7 +190,7 @@ export async function runExperiment(opts: LiftRunOptions): Promise<LiftResults> 
         mkdirSync(runDir, { recursive: true });
         say(`${task.id} · ${cell.agent.id}/${cell.condition} · ${cell.model} · trial ${trial}`);
         const ws = await bench.prepare(task, runDir);
-        const run = await cell.runner.run({ task, workspace: ws, condition: cell.condition, model: cell.model, seed, runDir: join(runDir, "agent"), timeoutMs: opts.timeoutMs ?? 60 * 60 * 1000 });
+        const run = await cell.runner.run({ task, workspace: ws, condition: cell.condition, model: cell.model, seed, runDir: join(runDir, "agent"), timeoutMs: opts.timeoutMs ?? 60 * 60 * 1000, ...(bench.harnessFor ? { harness: bench.harnessFor(task) } : {}) });
         const prediction = await bench.collect(task, ws, run.final_text).catch(() => null);
         const violations = bench.guarantees?.(task, ws, prediction, run.final_text) ?? [];
         // Keep the trajectories next to the run (durable journals in <ws>/.harness, benchmark

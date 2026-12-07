@@ -1,17 +1,23 @@
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { repoRel } from "../../paths.ts";
-import { NotBuiltError, type AgentRunner, type CliName, type ConditionId, type Usage } from "../types.ts";
+import { FileJournalStore } from "../../../durable/journal.ts";
+import { applyChanges, planInit } from "../../../hosts/index.ts";
+import { REPO_ROOT, repoRel } from "../../paths.ts";
+import { NotBuiltError, type AgentRunner, type CliName, type ConditionId, type GateEvent, type HarnessHint, type Usage } from "../types.ts";
 
 /**
  * Agent kind (b): headless CLI agents.
  *
  *   bare       the CLI alone in the task workspace, with the user's own config,
  *              MCP servers and rules switched off where the CLI allows it.
- *   harnessed  the same CLI with the HarnessKit MCP server configured. The MCP
- *              server is built in a later wave, so this path is a stub that
- *              throws "MCP server not built yet"; `harnessArgs` is the seam.
+ *   harnessed  the same CLI with HarnessKit installed in the task workspace the
+ *              way `harnesskit init --agent <cli>` installs it for a user:
+ *              the MCP server, the pre-tool hook, the compiled skills and the
+ *              AGENTS.md block. The prompt adds one line naming the harness to
+ *              open (as a user would ask). Gate verdicts come from the harness
+ *              journal in the workspace. Codex only for now; claude and agy
+ *              keep the stub until they are installed where benchmarks run.
  *
  * Every run writes the raw event stream (stdout) and stderr into the trial's
  * run dir; those files are the trajectory. Token counts are parsed from the
@@ -24,7 +30,7 @@ export type CliSpec = {
   versionArgs: string[];
   /** Arguments for a bare, non-interactive run. */
   bareArgs(o: { prompt: string; model: string; workspace: string; runDir: string }): string[];
-  /** Arguments that add the HarnessKit MCP server (later wave). */
+  /** Arguments that add the HarnessKit MCP server; inserted before the prompt. */
   harnessArgs(o: { workspace: string; runDir: string }): string[];
   /** Usage and final message from the captured stdout. */
   parse(stdout: string): { usage: Usage; final_text: string };
@@ -53,6 +59,38 @@ const mcpNotBuilt = (cli: string) => (): string[] => {
   throw new NotBuiltError(`${cli} harnessed: MCP server not built yet (the HarnessKit MCP server lands in a later wave; until then only the bare condition can run)`);
 };
 
+/** This checkout's CLI entry: what the harnessed condition installs as the MCP server and hook. */
+const HARNESSKIT_CLI = join(REPO_ROOT, "cli", "src", "index.ts");
+
+/** The one line a user would add: which harness to open, with its input. */
+export function harnessPrompt(prompt: string, h: HarnessHint): string {
+  const input = JSON.stringify({ task: "<the task above, verbatim>", ...h.input });
+  return `${prompt}\n\nUse HarnessKit for this task: call hk_open with {"harness":${JSON.stringify(h.name)},"input":${input}} (put the full task text in "task"), then follow hk_status and the harness's skills until the run succeeds.`;
+}
+
+/** Install HarnessKit for `cli` in the workspace, as `harnesskit init --agent` does for a user. */
+function installHarness(workspace: string, cli: CliName, h: HarnessHint): void {
+  const host = cli === "claude" ? "claude-code" : cli === "agy" ? "antigravity" : "codex";
+  const plan = planInit({ root: workspace, hosts: [host], harnesses: [h.name], launcher: { command: process.execPath, args: [HARNESSKIT_CLI] } });
+  applyChanges(workspace, plan.changes);
+}
+
+/** Gate verdicts from the harness journals in the workspace, in order. */
+function gateEvents(workspace: string): GateEvent[] {
+  const runs = join(workspace, ".harness", "runs");
+  if (!existsSync(runs)) return [];
+  const out: GateEvent[] = [];
+  for (const id of readdirSync(runs).sort()) {
+    const j = join(runs, id, "journal.jsonl");
+    if (!existsSync(j)) continue;
+    for (const e of new FileJournalStore(j).load()) {
+      if (e.type !== "verify.result" || typeof e.data["gate"] !== "string") continue;
+      out.push({ phase: String(e.data["phase"] ?? ""), gate: e.data["gate"] as string, blocked: e.data["pass"] !== true });
+    }
+  }
+  return out;
+}
+
 export const CLIS: Record<CliName, CliSpec> = {
   codex: {
     name: "codex",
@@ -76,7 +114,17 @@ export const CLIS: Record<CliName, CliSpec> = {
       join(runDir, "last-message.txt"),
       prompt,
     ],
-    harnessArgs: mcpNotBuilt("codex"),
+    harnessArgs: ({ workspace }) => [
+      // Task workspaces are not trusted Codex projects, so the MCP server comes in as -c overrides
+      // and project hooks need the trust bypass. The server runs from this checkout.
+      "-c",
+      `mcp_servers.harnesskit.command=${JSON.stringify(process.execPath)}`,
+      "-c",
+      `mcp_servers.harnesskit.args=${JSON.stringify([HARNESSKIT_CLI, "serve", "--stdio", "--root", workspace])}`,
+      "-c",
+      "mcp_servers.harnesskit.startup_timeout_sec=60",
+      "--dangerously-bypass-hook-trust",
+    ],
     parse(stdout) {
       // codex exec --json: {"type":"turn.completed","usage":{"input_tokens","cached_input_tokens","output_tokens"}}
       let input = 0, output = 0, cached = 0, seen = false;
@@ -154,9 +202,17 @@ export class CliAgent implements AgentRunner {
   async run(opts: Parameters<AgentRunner["run"]>[0]) {
     mkdirSync(opts.runDir, { recursive: true });
     const model = this.spec.model(opts.model);
-    const args = [...this.spec.bareArgs({ prompt: opts.task.prompt, model, workspace: opts.workspace, runDir: opts.runDir }), ...this.extra];
-    if (opts.condition === "harnessed") args.push(...this.spec.harnessArgs({ workspace: opts.workspace, runDir: opts.runDir }));
-    else if (opts.condition !== "bare") throw new NotBuiltError(`${opts.condition} not supported for CLI agents yet`);
+    const harnessed = opts.condition === "harnessed";
+    if (!harnessed && opts.condition !== "bare") throw new NotBuiltError(`${opts.condition} not supported for CLI agents yet`);
+    if (harnessed && !opts.harness) throw new NotBuiltError(`harnessed: the benchmark names no harness for its tasks (Benchmark.harnessFor)`);
+    const prompt = harnessed ? harnessPrompt(opts.task.prompt, opts.harness!) : opts.task.prompt;
+    const args = [...this.spec.bareArgs({ prompt, model, workspace: opts.workspace, runDir: opts.runDir }), ...this.extra];
+    if (harnessed) {
+      const extra = this.spec.harnessArgs({ workspace: opts.workspace, runDir: opts.runDir });
+      installHarness(opts.workspace, this.spec.name, opts.harness!);
+      // Options go before the prompt, which is the last argument.
+      args.splice(args.lastIndexOf(prompt), 0, ...extra);
+    }
     const started = performance.now();
     const { code, stdout, stderr, timedOut } = await runProcess(this.spec.bin, args, opts.workspace, opts.timeoutMs);
     const outPath = join(opts.runDir, "events.jsonl");
@@ -172,7 +228,7 @@ export class CliAgent implements AgentRunner {
       ...(code !== 0 ? { error: `${this.spec.bin} exited ${code}${timedOut ? " (timeout)" : ""}: ${stderr.slice(-500)}` } : {}),
       final_text: parsed.final_text,
       trajectory: [repoRel(outPath), repoRel(errPath)],
-      gate_events: [],
+      gate_events: harnessed ? gateEvents(opts.workspace) : [],
       agent_version: await this.version(),
     };
   }
