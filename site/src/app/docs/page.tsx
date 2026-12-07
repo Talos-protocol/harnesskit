@@ -83,20 +83,21 @@ export default function Page() {
         lang="console"
         title="harnesskit add coding-harness (output trimmed)"
         code={`$ harnesskit add coding-harness
-✓ Resolved coding-harness + 7 dependencies (core-types, jcs, durable, runtime, sandbox, code-tools, harness-common)
+✓ Resolved coding-harness + 8 dependencies (core-types, jcs, durable, runtime, sandbox, env-probe, code-tools, harness-common)
 
   + harness/core/types.ts
   + harness/durable/context.ts
   + harness/runtime/loop.ts
+  + harness/env/probe.ts
   …
   + harness/coding/index.ts
 
-✓ Added 12 files to harness/`}
+✓ Added 16 files to harness/`}
       />
       <P>
         Runs write their state into <C>.harness/runs/&lt;run-id&gt;/</C> inside the repository they work on: the journal
-        (<C>journal.jsonl</C>), the case file (<C>case.json</C>) and the saved invocation. You can read, replay and resume them with{" "}
-        <C>harnesskit runs</C>.
+        (<C>journal.jsonl</C>), the case file (<C>case.json</C>), the saved invocation and a fingerprint of the environment the run started
+        in (<C>env.json</C>). You can read, replay and resume them with <C>harnesskit runs</C>.
       </P>
 
       <H2 id="what-exists">What exists today</H2>
@@ -115,13 +116,19 @@ export default function Page() {
         The protocol is provider-neutral by design, but the only provider adapter that exists is Anthropic&apos;s. The Python and Rust
         implementations cover the runtime and conformance, not the harnesses.
       </P>
+      <P>
+        HarnessKit runs wherever you run it and does not manage that environment. It records what it finds (toolchains, lockfile hashes,
+        commit, sandbox) in every run and repro capsule, and tells you when it changed. See{" "}
+        <A href="/docs/concepts/sandbox-and-environments">Sandbox and environments</A>.
+      </P>
 
       <H2 id="what-does-not">What does not exist yet</H2>
       <Planned title="Planned, not built">
         <p>
-          npm publishing and a hosted registry (today: run from a checkout); OpenAI, Google and OpenAI-compatible adapters; harness ports to
-          Python and Rust; the memory layer (M2–M5); checkpoints; the elite-profile machinery; live web search for research; the EnvSpec /
-          env.lock builder; live-model eval results, the LLM judge and the L4 model matrix.
+          npm publishing and a hosted registry (today: run from a checkout); OpenAI, Google and OpenAI-compatible adapters; a host-driven mode
+          in which your own agent (Claude Code, Codex, Cursor, Copilot and others) drives a harness through an MCP server; harness ports to
+          Python and Rust; the memory layer (M2–M5); checkpoints; the elite-profile machinery; live web search for research; the HTTP
+          recording proxy; live-model eval results, the LLM judge and the L4 model matrix; results on public benchmarks.
         </p>
       </Planned>
       <P>

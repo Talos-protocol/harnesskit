@@ -232,7 +232,18 @@ export default function Page() {
           [<C key="k">registry</C>, "string | null", <>A registry path (relative to this file) or an <C>http(s)</C> URL. <C>null</C> falls through to the next source in the resolution order below.</>],
           [<C key="k">models.main</C>, <C key="t">&lt;provider&gt;:&lt;model-id&gt;</C>, <>Default main model for <C>run</C>.</>],
           [<C key="k">models.reviewer</C>, <C key="t">&lt;provider&gt;:&lt;model-id&gt;</C>, "Default reviewer model (Coding Agent lens review)."],
-          [<C key="k">models.worker</C>, <C key="t">&lt;provider&gt;:&lt;model-id&gt;</C>, "Default worker model (cheaper sub-tasks such as duplicate adjudication and researchers)."],
+          [<C key="k">models.worker</C>, <C key="t">&lt;provider&gt;:&lt;model-id&gt;</C>, "Default worker model (cheaper sub-tasks such as duplicate adjudication, researchers and mechanical multi-agent tasks)."],
+          [
+            <C key="k">environment</C>,
+            <C key="t">&quot;local&quot; | &quot;docker&quot; | &quot;devcontainer&quot;</C>,
+            <>
+              Optional. Where <C>run</C> (coding, triage) and <C>repro run</C> execute commands. <C>local</C> (the default) is the hermetic local
+              sandbox; <C>docker</C> is the container sandbox with <C>image</C>; <C>devcontainer</C> reuses the <C>image</C> of{" "}
+              <C>.devcontainer/devcontainer.json</C>. HarnessKit never builds images. See{" "}
+              <A href="/docs/concepts/sandbox-and-environments#container">Your own image</A>.
+            </>,
+          ],
+          [<C key="k">image</C>, "string", <>Optional. The OCI image for <C>docker</C> (required there), or the image you built from a devcontainer that builds its own.</>],
         ]}
       />
       <Callout title="Providers">

@@ -74,7 +74,7 @@ harnesskit run coding --repo . --task "add(2, 3) returns -1; fix it" --cassette 
 ▲ HarnessKit · Coding Agent
   run       coding-99bc8c54f79d
   …
-   0.0s  ▲ run started coding 0.1.0 · profile standard · sandbox local
+   0.0s  ▲ run started coding 0.1.0 · profile standard · sandbox local · env 493ce3dfa7a2
    0.0s  ● intake
 ✗ Error: The coding run stopped with an error: CassetteMissError: cassette miss for request 3796fa1f…; closest recorded request differs at: messages
   hint: The failure is journaled (…/.harness/runs/coding-99bc8c54f79d/journal.jsonl), so resuming would replay it. Fix the cause, then start a fresh run with a new --run-id.`}
@@ -109,8 +109,8 @@ harnesskit run coding --repo . --task "add(2, 3) returns -1; fix it" --cassette 
       <H2 id="what-is-not-recorded">What is not recorded</H2>
       <P>
         Only model I/O. Tool results and test output come from the real workspace at replay time (for Deep Research, from the corpus file),
-        which is why the repository has to match. Recording external HTTP calls is planned with the environment work, not built; see{" "}
-        <A href="/docs/concepts/sandbox-and-environments#planned">Sandbox and environments</A>.
+        which is why the repository has to match. Recording external HTTP calls is planned, not built; see{" "}
+        <A href="/docs/concepts/sandbox-and-environments#not-managed">Sandbox and environments</A>.
       </P>
     </DocPage>
   );

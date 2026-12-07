@@ -20,7 +20,7 @@ const PRIMITIVES = [
   { icon: History, item: "durable", body: "Append-only journal and positional replay. A crashed run resumes without repeating work." },
   { icon: Repeat2, item: "runtime", body: "The agent loop: model steps, tool calls, budgets and hooks, every one a durable activity." },
   { icon: Workflow, item: "harness-common", body: "Phases that end in structured submissions, feedback after a failed gate, and the case file." },
-  { icon: ShieldCheck, item: "sandbox", body: "Path confinement and a hermetic environment, locally or in a container." },
+  { icon: ShieldCheck, item: "sandbox", body: "Path confinement and a hermetic environment, locally or in a container from your own image." },
   { icon: FileCode2, item: "code-tools", body: "Windowed views, capped search, unique-match edits with stale-write protection." },
   { icon: Braces, item: "jcs", body: "Canonical JSON and SHA-256, byte-identical in TypeScript, Python and Rust." },
   { icon: Plug, item: "anthropic-adapter", body: "Opaque thinking passthrough, server-side refusal fallbacks and effort." },

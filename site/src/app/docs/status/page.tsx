@@ -1,6 +1,6 @@
 import status from "@/data/status.json";
 import { DocPage } from "@/components/docs/doc-page";
-import { A, C, Callout, H2, P } from "@/components/docs/prose";
+import { A, C, Callout, H2, P, Planned } from "@/components/docs/prose";
 import { pageMetadata } from "@/lib/metadata";
 import { repoFile } from "@/lib/site";
 
@@ -8,24 +8,25 @@ export const metadata = pageMetadata({
   path: "/docs/status",
   title: "Status and roadmap",
   description:
-    "What is built in HarnessKit and what is planned, mirrored from the repository README's Status table and Not built yet list, with the design doc for each planned item.",
+    "What is built in HarnessKit, what is planned and what was dropped, mirrored from the repository README's Status table, Not built yet list and Dropped by design note, with the design doc for each planned item.",
 });
 
 const TOC = [
   { id: "built", title: "Built" },
   { id: "planned", title: "Planned" },
+  { id: "dropped", title: "Dropped" },
   { id: "reading", title: "How to read this" },
 ];
 
 /** Where each not-built item is designed. Keys are prefixes of the README phrases. */
 const DESIGN: [string, string][] = [
   ["harness ports", "docs/design/07-repo-and-distribution.md"],
-  ["OpenAI", "docs/design/03-model-adapters.md"],
+  ["OpenAI", "docs/design/14-agent-agnostic.md"],
   ["elite-profile", "docs/design/08-elite-patterns.md"],
   ["queue executor", "docs/design/12-durable-execution.md"],
   ["checkpoints", "docs/design/12-durable-execution.md"],
   ["memory layer", "docs/design/13-memory.md"],
-  ["EnvSpec", "docs/design/11-environments.md"],
+  ["HTTP recording proxy", "docs/design/11-environments.md"],
   ["live-model eval", "docs/design/06-evals.md"],
   ["npm publishing", "docs/design/07-repo-and-distribution.md"],
   ["live web search", "docs/design/05-harnesses/deep-research.md"],
@@ -45,7 +46,7 @@ export default function Page() {
       lead={
         <>
           <strong className="font-medium text-foreground">Early development. Not ready for production use.</strong> This page is the single
-          roadmap: it mirrors the Status section of the repository README, synced at build time.
+          roadmap: it mirrors the Status section of the repository README, synced by <C>pnpm sync-data</C> and checked by the site build.
         </>
       }
     >
@@ -97,9 +98,34 @@ export default function Page() {
         })}
       </ul>
 
+      <Planned title="Also designed: any host agent (ADR-014)">
+        <p>
+          A host-driven mode, in which your own agent (Claude Code, Codex, Cursor, Copilot, Antigravity and others) drives a harness through an
+          MCP server plus skills, is designed in{" "}
+          <A href={repoFile("docs/design/14-agent-agnostic.md")}>14-agent-agnostic.md</A>. None of it is built, and the README does not list it
+          yet.
+        </p>
+      </Planned>
+
+      <H2 id="dropped">Dropped</H2>
+      {status.dropped ? (
+        <div data-feature-status="dropped" className="my-5 border border-border px-4 py-3.5 text-[14.5px] leading-relaxed text-muted-foreground">
+          <p className="mb-1.5 font-mono text-[11px] tracking-[0.12em] text-foreground uppercase">
+            Dropped by design{status.dropped.label ? ` (${status.dropped.label})` : ""}
+          </p>
+          <p>{code(status.dropped.text)}</p>
+        </div>
+      ) : (
+        <P>Nothing has been dropped.</P>
+      )}
+      <P>
+        Dropped items are not deferred: they will not be built. <A href="/docs/concepts/sandbox-and-environments">Sandbox and environments</A>{" "}
+        explains what HarnessKit does instead.
+      </P>
+
       <H2 id="reading">How to read this</H2>
       <P>
-        &quot;Done&quot; means implemented and covered by tests or conformance, not production-hardened. Anything not on either list does not exist.
+        &quot;Done&quot; means implemented and covered by tests or conformance, not production-hardened. Anything not on these lists does not exist.
         Docs pages mark planned features with a dashed <strong>Planned</strong> box, and the site&apos;s own build fails if a page presents one of
         the items above as available.
       </P>
