@@ -1,13 +1,12 @@
 import { join } from "node:path";
 import { credentialFor, hasCredential, ModelRouter, parseModelRef, type AdapterOptions } from "../adapters/index.ts";
-import { defineHarness, type AgentPhase, type Harness, type HarnessSession, type Models } from "../kernel/index.ts";
+import type { Models } from "../kernel/index.ts";
 import { multiHarness, type MultiInput } from "../recipes/multi/index.ts";
-import { researchHarness, type ResearchInput } from "../recipes/research/index.ts";
-import { sourcesAddTool, WebSourceProvider, SEARCH_PROVIDERS, type Lookup, type WebFetch } from "../recipes/research/web.ts";
+import { researchHarness, restoreRunSources, type ResearchInput } from "../recipes/research/index.ts";
+import { WebSourceProvider, SEARCH_PROVIDERS, type Lookup, type WebFetch } from "../recipes/research/web.ts";
 import { detectGitHub, GitHubIssueTracker, type Exec, type ExecSync } from "../recipes/triage/github.ts";
 import { triageHarness, type Policy, type TriageInput } from "../recipes/triage/index.ts";
 import { LocalIssueTracker, type IssueTracker } from "../recipes/triage/tracker.ts";
-import type { Tool } from "../runtime/tool.ts";
 import { DEFAULT_MODELS } from "./config.ts";
 import type { HarnessEntry, PreparedRun, ResourceContext } from "./harnesses.ts";
 
@@ -96,63 +95,9 @@ export function triageEntry(deps: ServeDeps = {}): HarnessEntry {
 
 /* -------------------------------- research ------------------------------- */
 
-const NO_RESULTS = /^No results\./;
-
-/** web_search in host mode: an empty result tells the host how to supply sources. */
-function hostAwareSearch(tool: Tool, web: WebSourceProvider): Tool {
-  return {
-    ...tool,
-    async run(input, ctx) {
-      const out = await tool.run(input, ctx);
-      if (!out.is_error && NO_RESULTS.test(out.content) && web.searchStatus().mode === "host") {
-        return {
-          content: `No sources yet. This server has no search API key (${SEARCH_PROVIDERS.map((p) => p.env).join(", ")}). Search with your own web search tool, then call sources_add for each result you want to use; web_search then returns them.`,
-        };
-      }
-      return out;
-    },
-  };
-}
-
-/** The research recipe with `sources_add` in its research phase (the host hands in its own search results). */
-export function servedResearchHarness(): Harness {
-  const spec = researchHarness.spec;
-  const phase = spec.phases["research"] as AgentPhase;
-  return defineHarness({
-    ...spec,
-    phases: {
-      ...spec.phases,
-      research: {
-        ...phase,
-        tools: (s) => {
-          const base = phase.tools?.(s) ?? [];
-          const web = s.resource<unknown>("sources");
-          if (!(web instanceof WebSourceProvider)) return base;
-          return [...base.map((t) => (t.spec.name === "web_search" ? hostAwareSearch(t, web) : t)), sourcesAddTool(web)];
-        },
-      },
-    },
-  });
-}
-
-/** Rebuild the host-supplied pool from the journal: `sources_add` results replay without running. */
-function restoreHostSources(session: HarnessSession, web: WebSourceProvider): void {
-  const calls = new Map<string, { url?: unknown; snippet?: unknown }>();
-  for (const e of session.events()) {
-    const d = e.data as Record<string, unknown>;
-    if (e.type === "tool.call" && d["name"] === "sources_add") calls.set(String(d["call_id"]), (d["input"] ?? {}) as { url?: unknown; snippet?: unknown });
-    else if (e.type === "tool.result" && d["is_error"] === false && calls.has(String(d["call_id"]))) {
-      const input = calls.get(String(d["call_id"]))!;
-      const content = String(d["content"] ?? "");
-      if (typeof input.url !== "string" || !content.startsWith("Added: ")) continue;
-      web.host.add({ url: input.url, title: content.slice(7).split("\n")[0]!, snippet: typeof input.snippet === "string" ? input.snippet : "" });
-    }
-  }
-}
-
 export function researchEntry(deps: ServeDeps = {}): HarnessEntry {
   return {
-    harness: servedResearchHarness(),
+    harness: researchHarness,
     summary: "Deep Research: scope → plan → research waves → write, where every claim needs a verbatim quote the server re-reads from the source.",
     input: {
       type: "object",
@@ -183,7 +128,7 @@ export function researchEntry(deps: ServeDeps = {}): HarnessEntry {
         resources: { sources: web },
         ...(ctx.resumed ? {} : { input: ctx.input as ResearchInput }),
         notes,
-        ready: (session) => restoreHostSources(session, web),
+        ready: (session) => restoreRunSources(session, web),
       };
     },
   };

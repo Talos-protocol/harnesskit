@@ -7,7 +7,7 @@ import type { NodeState, Plan, PlanNode, PlanState, StepCatalog } from "../../or
 import { gates, tap, verifyEvidence, type Evidence } from "../../verify/index.ts";
 import type { MemoryMode } from "../../memory/index.ts";
 import { RECIPE_MEMORY_MODE } from "../platform.ts";
-import { sourceTools, type Document, type SourceProvider, type SourceType } from "./sources.ts";
+import { acceptsHostResults, researchTools, restoreHostSources, type Document, type SourceProvider, type SourceType } from "./sources.ts";
 
 /** The quote and citation checks moved to verify (gates `research.quotes`, `research.citations`); re-exported for existing imports. */
 export { citationProblems, contentTerms, normalizeForMatch, relevanceProblem, RELEVANCE_MIN_SHARED_TERMS, verifyEvidence, type Evidence } from "../../verify/index.ts";
@@ -125,6 +125,23 @@ export function defaultRunId(cfg: Pick<ResearchConfig, "question">): string {
 
 const limits = (s: S) => TIERS[s.state.tier];
 const sources = (s: S) => s.resource<SourceProvider>("sources");
+/** Does this run's provider take host-supplied results (`sources_add`)? False when the session has no provider (a read-only inspection). */
+const takesHostResults = (s: S) => {
+  try {
+    return acceptsHostResults(sources(s));
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Open a research session's provider for its run: put back the host-supplied
+ * sources the journal records (`sources_add` results replay without running).
+ * Call once after `HarnessSession.open` with the run's `sources` resource.
+ */
+export function restoreRunSources(session: Pick<HarnessSession, "events">, provider: SourceProvider): void {
+  restoreHostSources(session.events(), provider);
+}
 
 /* -------------------------------- routing --------------------------------- */
 
@@ -254,9 +271,12 @@ export const researchHarness = defineHarness<ResearchInput, ResearchCase, Resear
     // P2 Researchers: one entry per sub-question; code verifies every quote before a claim enters the graph.
     research: {
       role: "worker",
-      instructions: `${SHARED}\nPhase: research. You are one researcher. Answer only your sub-question, within its boundaries. Search broad, then narrow; read sources with web_fetch. For every finding give 1-3 VERBATIM quotes (copied exactly, 10-300 characters) from sources you fetched, with their URLs. Findings without exact quotes are discarded.`,
+      instructions: (s) =>
+        `${SHARED}\nPhase: research. You are one researcher. Answer only your sub-question, within its boundaries. Search broad, then narrow; read sources with web_fetch. For every finding give 1-3 VERBATIM quotes (copied exactly, 10-300 characters) from sources you fetched, with their URLs. Findings without exact quotes are discarded.` +
+        (takesHostResults(s) ? ` If you have your own web search tool, hand each useful result to sources_add (url, title, snippet): the server fetches it and web_search then returns it. When web_search finds nothing, that is the only way to get sources.` : ""),
       // Built once per session: the fetch cache is read from state, which holds the current entry's map.
-      tools: (s) => sourceTools(sources(s), { get: (url) => s.state.fetched.get(url), set: (url, d) => s.state.fetched.set(url, d) }),
+      // sources_add joins web_search and web_fetch when the provider takes host-supplied results.
+      tools: (s) => researchTools(sources(s), { get: (url) => s.state.fetched.get(url), set: (url, d) => s.state.fetched.set(url, d) }),
       submit: {
         name: "submit_findings",
         description: "Submit findings with verbatim quotes.",
@@ -424,6 +444,7 @@ export async function runResearchAgent(cfg: ResearchConfig): Promise<ResearchOut
       memoryMode: cfg.memoryMode ?? RECIPE_MEMORY_MODE,
       ...(cfg.crashAfterAppends !== undefined ? { crashAfterAppends: cfg.crashAfterAppends } : {}),
     });
+    restoreRunSources(session, cfg.sources);
     const end = await runEmbedded(session, {
       roles: {
         main: { model: cfg.models.main, adapter: cfg.adapter },
