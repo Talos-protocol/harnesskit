@@ -1,6 +1,11 @@
 /**
  * HarnessKit memory (doc 16 §3.6): project notes, procedural playbooks and an
  * episodic index, behind a write gate, with journaled reads and frozen/off modes.
+ *
+ * Reads return promises: with a `DurableContext` each one is a `pure` activity
+ * named `memory.<op>`, so a replayed run gets the recorded result even if the
+ * files changed. Writes are synchronous and idempotent (content-addressed), so
+ * re-executing them on replay is harmless.
  */
 import { consolidate } from "./consolidate.ts";
 import { Bm25EpisodeStore, episodeId, type EpisodeStore, FtsEpisodeStore, fts5Available, normalizeEpisode } from "./episodic.ts";
@@ -9,6 +14,9 @@ import { loadNotes, readNote, renderIndex, searchNotes } from "./notes.ts";
 import { memoryPaths, type MemoryPaths } from "./paths.ts";
 import { applyDelta, fold, type FoldedBullet, playbookPath, rank, readDeltas } from "./playbook.ts";
 import { proposeNote, quarantineBullet } from "./proposals.ts";
+import { snapshotEpisodeStore, snapshotHash, storedEpisodes, takeSnapshot } from "./snapshot.ts";
+import { memoryTools, type MemoryToolOptions, type RawMemory } from "./tools.ts";
+import type { Tool } from "../runtime/tool.ts";
 import type {
   Bullet,
   BulletDelta,
@@ -25,6 +33,7 @@ import type {
 } from "./types.ts";
 
 export type * from "./types.ts";
+export type { MemoryToolOptions } from "./tools.ts";
 export { Bm25Index, tokenize } from "./bm25.ts";
 export { fts5Available } from "./episodic.ts";
 export { DEFAULT_ALLOWED_HOSTS, DEFAULT_LIMITS, gateBullet, gateNote, injectionFindings } from "./gate.ts";
@@ -34,6 +43,7 @@ export type ProjectMemory = {
   index(): Promise<string>;
   read(id: string): Promise<Note | undefined>;
   search(q: string, k?: number): Promise<NoteHit[]>;
+  /** Gate a note and file it as a proposal. Agents never write notes directly. */
   propose(note: NoteDraft, provenance: Provenance): ProposalResult;
 };
 
@@ -44,10 +54,12 @@ export type ProceduralMemory = {
   propose(delta: BulletDelta, provenance: Provenance): ProposalResult;
 };
 
+export type EpisodeRecordResult = { status: "recorded" | "duplicate" | "rejected" | "skipped"; id?: string; reasons: string[] };
+
 export type EpisodicMemory = {
   readonly backend: "fts5" | "bm25";
   /** Store a past run. Secrets are redacted; identical episodes are stored once. */
-  record(episode: Episode): { status: "recorded" | "duplicate" | "rejected" | "skipped"; id?: string; reasons: string[] };
+  record(episode: Episode): EpisodeRecordResult;
   search(q: string, k?: number): Promise<Episode[]>;
 };
 
@@ -58,16 +70,25 @@ export type Memory = {
   readonly project: ProjectMemory;
   readonly procedural: ProceduralMemory;
   readonly episodic: EpisodicMemory;
+  /**
+   * `sha256:<hex>` of the served memory. Frozen: the snapshot taken at open.
+   * Live: recomputed now (record it in the run manifest to pin a run). Off: `"off"`.
+   */
+  snapshot(): string;
   /** Offline: dedupe, promote (≥ 2 independent runs or a human), expire by TTL, report stale notes. */
   consolidate(): ConsolidationReport;
+  /** `memory.search` and `memory.note`; none when memory is off. */
+  tools(opts?: MemoryToolOptions): Tool[];
   /** Close the episodic database, if one was opened. */
   close(): void;
 };
 
 export class MemoryFrozenError extends Error {
+  readonly snapshot: string;
   constructor(op: string, snapshot: string) {
     super(`memory is frozen (snapshot ${snapshot}): ${op} rejected; open memory in "live" mode to write`);
     this.name = "MemoryFrozenError";
+    this.snapshot = snapshot;
   }
 }
 
@@ -75,26 +96,48 @@ export class MemoryFrozenError extends Error {
 type Source = {
   notes(): Note[];
   note(id: string): Note | undefined;
-  bullets(): Map<string, FoldedBullet>;
+  bullets(): Iterable<FoldedBullet>;
+  episodes(): EpisodeStore;
 };
 
-function liveSource(paths: MemoryPaths, harness: string): Source {
-  return {
-    notes: () => loadNotes(paths.root, paths.notes),
-    note: (id) => readNote(paths.root, paths.notes, id),
-    bullets: () => fold(readDeltas(playbookPath(paths.playbooks, harness))),
-  };
-}
-
+const EMPTY_REPORT = (): ConsolidationReport => ({ deduped: 0, promoted: [], expired: [], stale: [], pending: 0, quarantined: 0 });
 const DEFAULT_K = 5;
 const DEFAULT_TTL_DAYS = 30;
 
 export function openMemory(opts: MemoryOptions): Memory {
   const { root, harness, mode, ctx } = opts;
-  const paths = memoryPaths(root);
+  if (mode !== "live" && mode !== "frozen" && mode !== "off") throw new Error(`openMemory: unknown mode ${String(mode)}`);
+  const paths: MemoryPaths = memoryPaths(root);
   const clock = opts.clock ?? (() => new Date().toISOString());
   const gate: GateOptions = { redactor: opts.redactor, allowedHosts: opts.allowedHosts, limits: opts.limits };
-  const src = liveSource(paths, harness);
+  const backend: "fts5" | "bm25" = opts.episodic === "fts5" || opts.episodic === "bm25" ? opts.episodic : fts5Available() ? "fts5" : "bm25";
+  const off = mode === "off";
+
+  let store: EpisodeStore | undefined;
+  let src: Source;
+  let snapshotId: string | undefined;
+
+  if (mode === "frozen") {
+    const snap = takeSnapshot(paths, harness, backend);
+    if (opts.expectSnapshot !== undefined && opts.expectSnapshot !== snap.id) {
+      throw new Error(`memory snapshot mismatch: expected ${opts.expectSnapshot}, found ${snap.id}`);
+    }
+    snapshotId = snap.id;
+    // Callers get copies, so nothing they do can alter the snapshot.
+    src = {
+      notes: () => structuredClone(snap.notes),
+      note: (id) => structuredClone(snap.notes.find((n) => n.id === id)),
+      bullets: () => snap.bullets.values(),
+      episodes: () => (store ??= snapshotEpisodeStore(snap, backend)),
+    };
+  } else {
+    src = {
+      notes: () => loadNotes(paths.root, paths.notes),
+      note: (id) => readNote(paths.root, paths.notes, id),
+      bullets: () => fold(readDeltas(playbookPath(paths.playbooks, harness))).values(),
+      episodes: () => (store ??= backend === "fts5" ? new FtsEpisodeStore(paths.db) : new Bm25EpisodeStore(paths.episodesFallback)),
+    };
+  }
 
   /** Journal a read when a durable context is attached; replay returns the recorded result. */
   const journaled = async <T>(op: string, input: Record<string, unknown>, fn: () => T): Promise<T> => {
@@ -103,54 +146,71 @@ export function openMemory(opts: MemoryOptions): Memory {
     return (out ?? undefined) as T;
   };
 
-  const off = mode === "off";
+  /** Every write goes through here: off → skipped, frozen → throws. */
+  const write = <T>(op: string, skipped: T, fn: () => T): T => {
+    if (off) return skipped;
+    if (snapshotId !== undefined) throw new MemoryFrozenError(op, snapshotId);
+    return fn();
+  };
+  const skipped: ProposalResult = { status: "skipped", reasons: ["memory.off"] };
+
+  const raw: RawMemory = {
+    searchNotes: (q, k) => (off ? [] : searchNotes(src.notes(), q, k)),
+    readNote: (id) => (off ? undefined : src.note(id)),
+    searchEpisodes: (q, k) => (off ? [] : src.episodes().search(q, k)),
+    proposeNote: (note, provenance) => write("project.propose", skipped, () => proposeNote(paths, note, provenance, gate, clock())),
+    now: clock,
+  };
 
   const project: ProjectMemory = {
     index: () => journaled("index", {}, () => (off ? "" : renderIndex(src.notes()))),
-    read: (id) => journaled("read", { id }, () => (off ? undefined : src.note(id))),
-    search: (q, k = DEFAULT_K) => journaled("search", { q, k }, () => (off ? [] : searchNotes(src.notes(), q, k))),
-    propose: (note, provenance) => {
-      if (off) return { status: "skipped", reasons: ["memory.off"] };
-      return proposeNote(paths, note, provenance, gate, clock());
-    },
+    read: (id) => journaled("read", { id }, () => raw.readNote(id)),
+    search: (q, k = DEFAULT_K) => journaled("search", { q, k }, () => raw.searchNotes(q, k)),
+    propose: raw.proposeNote,
   };
 
   const procedural: ProceduralMemory = {
-    top: (phase, k = DEFAULT_K) => journaled("top", { phase, k }, () => (off ? [] : rank(src.bullets().values(), phase, k))),
-    propose: (delta, provenance) => {
-      if (off) return { status: "skipped", reasons: ["memory.off"] };
-      const v = gateBullet(delta, provenance, gate);
-      if (v.status === "reject") return { status: "rejected", reasons: v.reasons };
-      const now = clock();
-      if (v.status === "quarantine") return quarantineBullet(paths, harness, delta, provenance, v, now);
-      const r = applyDelta(playbookPath(paths.playbooks, harness), delta, provenance, now);
-      if (!r.applied && !r.reasons.includes("duplicate")) return { status: "rejected", reasons: r.reasons };
-      return { status: "proposed", id: r.id, reasons: r.reasons };
-    },
+    top: (phase, k = DEFAULT_K) => journaled("top", { phase, k }, () => (off ? [] : rank(src.bullets(), phase, k))),
+    propose: (delta, provenance) =>
+      write("procedural.propose", skipped, () => {
+        const v = gateBullet(delta, provenance, gate);
+        if (v.status === "reject") return { status: "rejected", reasons: v.reasons };
+        const now = clock();
+        if (v.status === "quarantine") return quarantineBullet(paths, harness, delta, provenance, v, now);
+        const r = applyDelta(playbookPath(paths.playbooks, harness), delta, provenance, now);
+        if (!r.applied && !r.reasons.includes("duplicate")) return { status: "rejected", reasons: r.reasons };
+        return { status: "proposed", id: r.id, reasons: r.reasons };
+      }),
   };
-
-  const backend: "fts5" | "bm25" =
-    opts.episodic === "fts5" || opts.episodic === "bm25" ? opts.episodic : fts5Available() ? "fts5" : "bm25";
-  let store: EpisodeStore | undefined;
-  const episodes = (): EpisodeStore =>
-    (store ??= backend === "fts5" ? new FtsEpisodeStore(paths.db) : new Bm25EpisodeStore(paths.episodesFallback));
 
   const episodic: EpisodicMemory = {
     backend,
-    record: (episode) => {
-      if (off) return { status: "skipped", reasons: ["memory.off"] };
-      const { episode: e, problems } = normalizeEpisode(episode, redactorOf(gate));
-      if (!e) return { status: "rejected", reasons: problems };
-      const id = episodeId(e);
-      return { status: episodes().add(e) ? "recorded" : "duplicate", id, reasons: [] };
+    record: (episode) =>
+      write<EpisodeRecordResult>("episodic.record", { status: "skipped", reasons: ["memory.off"] }, () => {
+        const { episode: e, problems } = normalizeEpisode(episode, redactorOf(gate));
+        if (!e) return { status: "rejected", reasons: problems };
+        return { status: src.episodes().add(e) ? "recorded" : "duplicate", id: episodeId(e), reasons: [] };
+      }),
+    search: (q, k = DEFAULT_K) => journaled("episodes.search", { q, k }, () => raw.searchEpisodes(q, k)),
+  };
+
+  return {
+    mode,
+    harness,
+    root,
+    project,
+    procedural,
+    episodic,
+    snapshot: () => {
+      if (off) return "off";
+      if (snapshotId !== undefined) return snapshotId;
+      return snapshotHash(paths, loadNotes(paths.root, paths.notes), storedEpisodes(paths, backend, store));
     },
-    search: (q, k = DEFAULT_K) => journaled("episodes.search", { q, k }, () => (off ? [] : episodes().search(q, k))),
+    consolidate: () => write("consolidate", EMPTY_REPORT(), () => consolidate(paths, clock(), opts.ttlDays ?? DEFAULT_TTL_DAYS)),
+    tools: (toolOpts) => (off ? [] : memoryTools(raw, toolOpts)),
+    close: () => {
+      store?.close();
+      store = undefined;
+    },
   };
-
-  const consolidateNow = (): ConsolidationReport => {
-    if (off) return { deduped: 0, promoted: [], expired: [], stale: [], pending: 0, quarantined: 0 };
-    return consolidate(paths, clock(), opts.ttlDays ?? DEFAULT_TTL_DAYS);
-  };
-
-  return { mode, harness, root, project, procedural, episodic, consolidate: consolidateNow, close: () => store?.close() };
 }
