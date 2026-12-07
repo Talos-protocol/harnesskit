@@ -23,7 +23,7 @@ HarnessKit is not only a set of harnesses. A harness that solves tasks but can't
 │                      checkpoints · executors · timers & signals · leases                 │
 ├────────────────────────────────────┬──────────────────────────────────────────────────────┤
 │ L6  MEMORY                         │ L7  ENVIRONMENTS                                     │
-│ tiers M0–M5 · write/read paths ·   │ EnvSpec · env.lock · builder · sandbox drivers ·     │
+│ tiers M0–M5 · write/read paths ·   │ probe · fingerprint · drift · sandbox drivers ·      │
 │ versioned snapshots · blackboard   │ snapshots · network/clock/data controls · capsules   │
 │                                 13 │                                                   11 │
 ├────────────────────────────────────┴──────────────────────────────────────────────────────┤
@@ -59,7 +59,7 @@ HarnessKit is not only a set of harnesses. A harness that solves tasks but can't
  L5  create run record + journal; acquire lease; write run manifest
    │
    ▼
- L7  resolve EnvSpec → env.lock (digest-pinned) → build or fetch cached image → start sandbox
+ L7  probe the environment → fingerprint to env.json (env_hash) → start sandbox (local, or the user's image)
    │
    ▼
  L6  open memory snapshot vN (read-only for this run) → retrieve relevant lessons, past issues
@@ -81,10 +81,10 @@ What we say on the site, what it means precisely, and what we explicitly do **no
 
 | Claim | We guarantee | We do not guarantee | Mechanism |
 |---|---|---|---|
-| **Reproducible runs** | Any finished run can be **replayed exactly** from its trajectory, cassettes and env.lock (repro level R1), with no network or model calls | That a *live* re-run with a model gives the same output; models are not deterministic | 11 §2, 03 §6 |
-| **Reproducible environments** | The environment of a run can be **rebuilt from its env.lock** to the same image digests (R2), as long as pinned artefacts remain available (we mirror them) | Reproducing environments built with the `local` driver, which uses the host machine | 11 |
+| **Reproducible runs** | Any finished run can be **replayed exactly** from its trajectory and cassettes (repro level R1), with no network or model calls; its environment fingerprint is recorded | That a *live* re-run with a model gives the same output; models are not deterministic | 11 §2, 03 §6 |
+| **Honest environments** | Every run and repro capsule **records an environment fingerprint** (`env_hash`), and any drift from it is **reported** by severity (code, toolchain, deps, platform) | Rebuilding or managing environments: the user owns toolchains, images and services; HarnessKit detects them (ADR-015) | 11 |
 | **Reproducible benchmarks** | Re-running a published suite with the published config reproduces the metrics **within the published confidence intervals** (R3) | Identical per-task results | 06, 11 §2 |
-| **Reproducible bugs (triage)** | A "reproduced" triage verdict ships with a **repro capsule** that fails the same way on any machine with a container runtime | Reproduction of every bug; production-only bugs are labelled "not reproduced" with re-runnable query evidence instead | 11 §5 |
+| **Reproducible bugs (triage)** | A "reproduced" triage verdict ships with a **repro capsule** that records the environment it failed in; re-running it reports drift and tells `fixed` apart from `env-drift` | Reproduction in an environment that drifted from the recorded one; production-only bugs are labelled "not reproduced" with re-runnable query evidence instead | 11 §8 |
 | **Durable execution** | A run survives process crashes, machine restarts and deploys, and resumes from its last completed activity without redoing completed work | Recovery if the journal storage itself is lost (back it up like any database) | 12 |
 | **Side effects happen once** | Idempotent and keyed side effects execute **at most once** after success is recorded; non-idempotent effects with unknown outcome are **reconciled, never blindly retried** | Exactly-once for external systems that offer neither idempotency keys nor a way to check state; those go to a human | 12 §4 |
 | **Long waits are free** | Runs waiting for approvals or timers hold no process and no sandbox, for days if needed | — | 12 §6 |
@@ -97,8 +97,8 @@ What we say on the site, what it means precisely, and what we explicitly do **no
 | Level | Name | What can be done | Requires |
 |---|---|---|---|
 | **R0** | Recorded | Inspect everything that happened | Trajectory + blobs + manifest |
-| **R1** | Replayable | Re-execute the run **exactly**, offline, in any of the three languages | R0 + model cassettes + HTTP cassettes + env.lock + memory snapshot ref |
-| **R2** | Re-executable | Rebuild the identical environment and re-run with live models | R1 + pinned artefacts still fetchable (mirror) |
+| **R1** | Replayable | Re-execute the run **exactly**, offline, in any of the three languages | R0 + model cassettes + HTTP cassettes + environment fingerprint + memory snapshot ref |
+| **R2** | Re-executable | Re-run with live models in an environment with the same `env_hash` (provided by the user; drift is reported) | R1 + a matching environment |
 | **R3** | Statistically reproducible | Re-run a suite and reproduce metrics within CIs | R2 + suite version + matrix + enough trials |
 
 Every run records its level in the manifest. Harness defaults: **all runs reach R1**; eval runs reach R3.
@@ -107,6 +107,6 @@ Every run records its level in the manifest. Harness defaults: **all runs reach 
 
 | Topic | Earlier | Now |
 |---|---|---|
-| Environments | `Sandbox` interface + snapshot/fork pattern | Full layer: EnvSpec, env.lock, builder, drivers, determinism controls, triage repro capsules (11) |
+| Environments | `Sandbox` interface + snapshot/fork pattern | Detection layer (ADR-015): probe, fingerprint, drift, drivers that reuse the user's image, determinism controls, triage repro capsules (11) |
 | Durability | Per-step checkpoints + trajectory | Full layer: journal semantics, replay-safe orchestration, side-effect classes, executors, leases, timers, signals, versioning, crash-injection conformance (12) |
 | Memory | Three store primitives + experience memory | Full layer: six tiers, write/read paths, versioned snapshots, poisoning and privacy controls, per-agent usage, memory evals (13) |

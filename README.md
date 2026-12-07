@@ -61,11 +61,14 @@ Defaults: `anthropic:claude-opus-5-5` main, `anthropic:claude-sonnet-5-5` review
 | Bug Triage | TS: fingerprint, enrichment, dedupe, repro capsule, on-demand observability, root cause, grounding gate, policy, actions |
 | Deep Research | TS: tiers, plan, waves + gap analysis, verbatim-quote claim graph, citation gate, report |
 | Multi-Agent | TS: DAG, worktree per task, git-derived results, merge queue, supervisor retry/drop, acceptance |
-| Container sandbox | Implemented, not yet exercised in CI (needs a Docker daemon) |
+| Container sandbox | Implemented, not yet exercised in CI (needs a Docker daemon); selected by `harnesskit.json` `"environment": "docker"` / `"devcontainer"` (your image; never built by HarnessKit) |
+| Environment detection | TS: probe + fingerprint (`env_hash`) in every run's `env.json` and every repro capsule, drift by severity, `env show` / `env diff`, `repro run` verdicts with `--at-recorded` (ADR-015) |
 | Live model runs | Adapter mapping unit-tested; no recorded live cassettes yet |
-| Product CLI (`cli/`) | init, add, list/search/view, diff, run with live progress, runs ls/show/resume/replay, repro run, eval, conformance, doctor, `help --json`. Runs from a checkout; not on npm yet |
-| Registry (`registry/`) | 14 TypeScript items with validated manifests (closure, cycles); served from a local checkout or any path/URL you pass |
+| Product CLI (`cli/`) | init, add, list/search/view, diff, run with live progress, runs ls/show/resume/replay, repro run, env show/diff, eval, conformance, doctor, `help --json`. Runs from a checkout; not on npm yet |
+| Registry (`registry/`) | 15 TypeScript items with validated manifests (closure, cycles); served from a local checkout or any path/URL you pass |
 | Evals (`evals/`) | TS runner; L2 component evals with measured numbers; L3 suites coding-tasks, triage-labelled, research-qa, orchestration-projects with oracle/null sanity runs. Live-model scores are pending (see `evals/results/latest.json`) |
 | Site verification (`site/harness/`) | build, links, claims, docs-vs-reality, a11y, responsive, console, meta |
 
-**Not built yet** (designed in `docs/design/`): harness ports to Python and Rust; OpenAI / Google / OpenAI-compatible adapters; elite-profile machinery (parallel candidates + selection, fork/backtrack, model lead-judgment); queue executor, leases, timers and approval signals; checkpoints; memory layer (M2–M5 write path, snapshots); EnvSpec / env.lock builder and HTTP recording proxy; live-model eval results, the LLM judge and the L4 model matrix; npm publishing and a hosted registry; live web search for research.
+**Not built yet** (designed in `docs/design/`): harness ports to Python and Rust; OpenAI / Google / OpenAI-compatible adapters; elite-profile machinery (parallel candidates + selection, fork/backtrack, model lead-judgment); queue executor, leases, timers and approval signals; checkpoints; memory layer (M2–M5 write path, snapshots); HTTP recording proxy; live-model eval results, the LLM judge and the L4 model matrix; npm publishing and a hosted registry; live web search for research.
+
+**Dropped by design** (ADR-015): the EnvSpec / env.lock builder, image builder and package mirror. HarnessKit detects environments; it does not manage them.
