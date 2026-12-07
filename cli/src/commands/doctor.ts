@@ -3,7 +3,7 @@ import { accessSync, constants, existsSync, mkdtempSync, rmSync } from "node:fs"
 import { dirname, join } from "node:path";
 import { probeEnvironment, type EnvRecord } from "../../../ts/src/env/probe.ts";
 import type { CommandContext, CommandSpec } from "../lib/command.ts";
-import { CONFIG_FILE, loadConfig } from "../lib/config.ts";
+import { CONFIG_FILE, DEFAULT_MODELS, loadConfig, type HarnessKitConfig } from "../lib/config.ts";
 import { capabilityLine, makeSandbox, resolveEnvironment, type EnvChoice } from "../lib/environment.ts";
 import { CliError } from "../lib/errors.ts";
 import { padEnd } from "../lib/output.ts";
@@ -66,16 +66,6 @@ export async function runChecks(ctx: CommandContext): Promise<Check[]> {
     checks.push({ id: "docker", label: "docker", status: up ? "ok" : "warn", required: false, detail: up ? `${dockerV}, daemon running` : `${dockerV}, daemon not reachable`, ...(up ? {} : { hint: "Start Docker to use the container sandbox." }) });
   }
 
-  const key = process.env["ANTHROPIC_API_KEY"];
-  checks.push({
-    id: "anthropic-api-key",
-    label: "ANTHROPIC_API_KEY",
-    status: key ? "ok" : "warn",
-    required: false,
-    detail: key ? "set" : "not set",
-    ...(key ? {} : { hint: "Needed for live runs; cassette replays run offline without it." }),
-  });
-
   // harnesskit.json
   let config = null;
   try {
@@ -88,6 +78,8 @@ export async function runChecks(ctx: CommandContext): Promise<Check[]> {
   } catch (err) {
     checks.push({ id: "config", label: CONFIG_FILE, status: "fail", required: true, detail: err instanceof CliError ? err.message.replace(`${CONFIG_FILE} `, "") : String(err), hint: "Fix it or recreate it with `harnesskit init --force`." });
   }
+
+  checks.push(...(await apiKeyChecks(config?.config)));
 
   // registry
   try {
@@ -114,6 +106,51 @@ export async function runChecks(ctx: CommandContext): Promise<Check[]> {
 
   const repo = findRepoRoot(ctx.cwd);
   if (repo) checks.push({ id: "checkout", label: "HarnessKit checkout", status: "ok", required: false, detail: displayPath(repo, ctx.cwd) });
+  return checks;
+}
+
+/**
+ * One key check per provider the configured models use (harnesskit.json models, or
+ * the defaults). Reports only whether a variable is set, never its value.
+ */
+export async function apiKeyChecks(config: HarnessKitConfig | undefined): Promise<Check[]> {
+  const { credentialFor } = await import("../../../ts/src/adapters/index.ts");
+  const models = config?.models ?? DEFAULT_MODELS;
+  const seen = new Map<string, { roles: string[]; ref: string }>();
+  const checks: Check[] = [];
+  for (const [role, ref] of Object.entries(models)) {
+    let key: string;
+    try {
+      key = (await credentialFor(ref, config?.openaiCompatible ? { openaiCompatible: config.openaiCompatible } : {})).key;
+    } catch (err) {
+      checks.push({ id: `model-${role}`, label: `models.${role}`, status: "fail", required: true, detail: err instanceof Error ? err.message : String(err), hint: "Fix the model ref in harnesskit.json (see cli/README.md)." });
+      continue;
+    }
+    const entry = seen.get(key) ?? { roles: [], ref };
+    entry.roles.push(role);
+    seen.set(key, entry);
+  }
+  for (const [key, { roles, ref }] of seen) {
+    const cred = await credentialFor(ref, config?.openaiCompatible ? { openaiCompatible: config.openaiCompatible } : {});
+    const set = cred.envVars.find((v) => !!process.env[v]);
+    const id = `${key.replace(/[^a-z0-9]+/g, "-")}-api-key`;
+    const label = cred.envVars.length ? cred.envVars.join(" / ") : `${key} key`;
+    const used = `for ${roles.join(", ")}`;
+    if (cred.envVars.length === 0) {
+      checks.push({ id, label, status: "ok", required: false, detail: `not needed (${key}) ${used}` });
+    } else if (set) {
+      checks.push({ id, label, status: "ok", required: false, detail: cred.envVars.length > 1 ? `set (${set}) ${used}` : `set ${used}` });
+    } else {
+      checks.push({
+        id,
+        label,
+        status: cred.optional ? "ok" : "warn",
+        required: false,
+        detail: cred.optional ? `not set; optional for ${key} ${used}` : `not set ${used}`,
+        ...(cred.optional ? {} : { hint: "Needed for live runs; cassette replays run offline without it." }),
+      });
+    }
+  }
   return checks;
 }
 

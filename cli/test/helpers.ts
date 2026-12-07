@@ -15,7 +15,7 @@ export type CliResult = { code: number; stdout: string; stderr: string };
 
 /** Run the CLI as a subprocess with colours, spinners and prompts off. */
 export function cli(args: string[], opts: { cwd?: string; env?: Record<string, string | undefined>; input?: string } = {}): CliResult {
-  const env: Record<string, string | undefined> = { ...process.env, NO_COLOR: "1", CI: "1", HARNESSKIT_REGISTRY: undefined, ANTHROPIC_API_KEY: undefined, FORCE_COLOR: undefined, npm_config_user_agent: undefined, ...opts.env };
+  const env: Record<string, string | undefined> = { ...process.env, NO_COLOR: "1", CI: "1", HARNESSKIT_REGISTRY: undefined, ANTHROPIC_API_KEY: undefined, ANTHROPIC_AUTH_TOKEN: undefined, OPENAI_API_KEY: undefined, GEMINI_API_KEY: undefined, GOOGLE_API_KEY: undefined, OPENROUTER_API_KEY: undefined,FORCE_COLOR: undefined, npm_config_user_agent: undefined, ...opts.env };
   for (const k of Object.keys(env)) if (env[k] === undefined) delete env[k];
   const r = spawnSync(process.execPath, [CLI, ...args], { cwd: opts.cwd ?? REPO, env: env as NodeJS.ProcessEnv, encoding: "utf8", input: opts.input ?? "", timeout: 120_000 });
   return { code: r.status ?? -1, stdout: r.stdout, stderr: r.stderr };

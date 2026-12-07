@@ -1,8 +1,8 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { AnthropicAdapter } from "./adapters/anthropic.ts";
 import { CassetteAdapter, type CassetteMode } from "./adapters/cassette.ts";
+import { ModelRouter, parseModelRef, type AdapterOptions } from "./adapters/index.ts";
 import type { ModelAdapter } from "./core/types.ts";
 import type { Profile } from "./harnesses/common.ts";
 
@@ -10,6 +10,7 @@ import type { Profile } from "./harnesses/common.ts";
  * harnesskit CLI (TypeScript reference).
  *
  *   harnesskit run coding --repo <dir> --task "<text>" [--model anthropic:claude-opus-5-5]
+ *                         (or openai:<id>, gemini:<id>, openai-compatible:<profile>/<id>)
  *                         [--reviewer <model>] [--profile standard] [--run-id <id>]
  *                         [--cassette <file> --cassette-mode record|replay]
  *   harnesskit run triage --issue <issue.json> --tracker <tracker.json> --repo <dir> [--observability <fixture.json>]
@@ -17,7 +18,8 @@ import type { Profile } from "./harnesses/common.ts";
  *   harnesskit run multi --repo <dir> --goal "<text>"
  *
  * Re-running the same command with the same --run-id resumes a crashed or
- * interrupted run from its journal.
+ * interrupted run from its journal. OpenAI-compatible profiles beyond the
+ * built-ins are read from `openaiCompatible` in ./harnesskit.json when present.
  */
 const [cmd, harness, ...rest] = process.argv.slice(2);
 const { values: v } = parseArgs({
@@ -43,12 +45,22 @@ const { values: v } = parseArgs({
   },
 });
 
-function adapterFor(model: string): ModelAdapter {
-  const provider = model.split(":")[0];
-  let inner: ModelAdapter | null;
-  if (provider === "anthropic") inner = v["cassette-mode"] === "replay" ? null : new AnthropicAdapter();
-  else throw new Error(`no adapter for provider "${provider}" yet (available: anthropic)`);
-  return v.cassette ? new CassetteAdapter(inner, resolve(v.cassette), v["cassette-mode"] as CassetteMode) : inner!;
+const adapterOpts: AdapterOptions = (() => {
+  const cfg = resolve("harnesskit.json");
+  if (!existsSync(cfg)) return {};
+  const profiles = (JSON.parse(readFileSync(cfg, "utf8")) as { openaiCompatible?: AdapterOptions["openaiCompatible"] }).openaiCompatible;
+  return profiles ? { openaiCompatible: profiles } : {};
+})();
+const replay = !!v.cassette && v["cassette-mode"] === "replay";
+const router = new ModelRouter(adapterOpts);
+// One cassette for the whole run, whatever mix of providers the roles use.
+const cassette = v.cassette ? new CassetteAdapter(replay ? null : router, resolve(v.cassette), v["cassette-mode"] as CassetteMode) : null;
+
+/** The adapter for a role's model. Live runs check the provider and its key here, before anything starts. */
+async function adapterFor(model: string): Promise<ModelAdapter> {
+  parseModelRef(model);
+  if (!replay) await router.prepare(model);
+  return cassette ?? router;
 }
 
 if (cmd !== "run" || !harness) {
@@ -64,8 +76,8 @@ if (harness === "coding") {
     repo: resolve(v.repo!),
     task,
     models: { main: v.model!, reviewer: v.reviewer! },
-    adapter: adapterFor(v.model!),
-    reviewerAdapter: adapterFor(v.reviewer!),
+    adapter: await adapterFor(v.model!),
+    reviewerAdapter: await adapterFor(v.reviewer!),
     profile: v.profile as Profile,
     commit: !v["no-commit"],
     ...(v["run-id"] ? { runId: v["run-id"] } : {}),
@@ -80,8 +92,8 @@ if (harness === "coding") {
     trackerPath: resolve(v.tracker),
     ...(v.observability ? { observabilityFixture: resolve(v.observability) } : {}),
     models: { main: v.model!, worker: v.worker! },
-    adapter: adapterFor(v.model!),
-    workerAdapter: adapterFor(v.worker!),
+    adapter: await adapterFor(v.model!),
+    workerAdapter: await adapterFor(v.worker!),
     profile: v.profile as Profile,
     ...(v["run-id"] ? { runId: v["run-id"] } : {}),
   });
@@ -95,8 +107,8 @@ if (harness === "coding") {
     question: v.question,
     sources: new FixtureSources(resolve(v.sources)),
     models: { main: v.model!, worker: v.worker! },
-    adapter: adapterFor(v.model!),
-    workerAdapter: adapterFor(v.worker!),
+    adapter: await adapterFor(v.model!),
+    workerAdapter: await adapterFor(v.worker!),
     profile: v.profile as Profile,
     ...(v["run-id"] ? { runId: v["run-id"] } : {}),
   });
@@ -109,8 +121,8 @@ if (harness === "coding") {
     repo: resolve(v.repo!),
     goal: v.goal,
     models: { main: v.model!, reviewer: v.reviewer!, worker: v.worker! },
-    adapter: adapterFor(v.model!),
-    workerAdapter: adapterFor(v.worker!),
+    adapter: await adapterFor(v.model!),
+    workerAdapter: await adapterFor(v.worker!),
     taskProfile: v.profile as Profile,
     ...(v["run-id"] ? { runId: v["run-id"] } : {}),
   });

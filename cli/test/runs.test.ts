@@ -141,9 +141,24 @@ test("run: missing inputs, API key and unknown providers fail before anything st
   assert.match(noKey.stderr, /--cassette-mode replay/);
   assert.doesNotMatch(noKey.stdout + noKey.stderr, /sk-/);
 
-  const provider = cli(["run", "coding", "--repo", target, "--task", "x", "--model", "openai:gpt-x"]);
+  const provider = cli(["run", "coding", "--repo", target, "--task", "x", "--model", "mistral:large"]);
   assert.equal(provider.code, 2);
-  assert.match(provider.stderr, /No adapter for provider "openai"/);
+  assert.match(provider.stderr, /No adapter for provider "mistral"/);
+
+  // Every built adapter checks its own key before the run starts, and never prints a value.
+  for (const [model, msg] of [
+    ["openai:gpt-6.2-sol", /OPENAI_API_KEY is not set/],
+    ["gemini:gemini-4-hydrogen", /GEMINI_API_KEY is not set.*GOOGLE_API_KEY also works/],
+    ["openai-compatible:openrouter/openai/gpt-6.2-sol", /OPENROUTER_API_KEY is not set/],
+  ] as const) {
+    const r = cli(["run", "coding", "--repo", target, "--task", "x", "--model", model, "--reviewer", model]);
+    assert.equal(r.code, 1, model);
+    assert.match(r.stderr, msg);
+    assert.match(r.stderr, /--cassette-mode replay/);
+  }
+  const profile = cli(["run", "coding", "--repo", target, "--task", "x", "--model", "openai-compatible:nowhere/m"]);
+  assert.equal(profile.code, 2);
+  assert.match(profile.stderr, /unknown OpenAI-compatible profile "nowhere"/);
 
   const notGit = tempDir("nogit");
   const ng = cli(["run", "coding", "--repo", notGit, "--task", "x"]);
