@@ -1,0 +1,110 @@
+name: evals-nightly
+
+# The full deterministic eval sweep, too slow for every PR:
+#   - every L2 component on its frozen test split and its dev split, with
+#     durable.crash_resume at EVERY journal position and side effect (500 points),
+#     gated against the committed evals/results/latest.json;
+#   - the L3 grader sanity runs (scripted oracle must score 100%, null model ~0%);
+#   - the deterministic test-split generators must still reproduce the frozen files.
+# No model is called and no key is needed.
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals-nightly
+  cancel-in-progress: false
+
+jobs:
+  components:
+    name: L2 components (full crash/resume sweep)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: ts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: ts/pnpm-lock.yaml
+      - run: git config --global user.email ci@harnesskit.invalid && git config --global user.name ci
+      - run: pnpm install --frozen-lockfile
+      - name: Full component sweep vs. latest.json
+        run: node src/evals/cli.ts check --out ../evals/results/runs/nightly-components
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: nightly-components
+          path: evals/results/runs/nightly-components/
+
+  sanity:
+    name: L3 grader sanity (oracle 100%, null ~0%)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: ts/pnpm-lock.yaml
+      - run: git config --global user.email ci@harnesskit.invalid && git config --global user.name ci
+      - run: pnpm install --frozen-lockfile
+      - name: Oracle and null runs on every suite
+        run: |
+          set -euo pipefail
+          for suite in coding-tasks triage-labelled research-qa orchestration-projects; do
+            node src/evals/cli.ts run "$suite" --sanity oracle --json > "/tmp/$suite-oracle.json"
+            node src/evals/cli.ts run "$suite" --sanity null --json > "/tmp/$suite-null.json"
+            node -e '
+              const [fo, fn, suite] = process.argv.slice(1);
+              const [o, n] = [fo, fn].map((f) => JSON.parse(require("fs").readFileSync(f, "utf8")).summary);
+              console.log(suite, "oracle", o.pass_rate, "null", n.pass_rate);
+              if (o.pass_rate !== 1 || o.harness_errors) { console.error("oracle sanity must be 100% with no harness errors"); process.exit(1); }
+              if (n.pass_rate > 0.05) { console.error("null sanity must be ~0%"); process.exit(1); }
+            ' "/tmp/$suite-oracle.json" "/tmp/$suite-null.json" "$suite"
+          done
+
+  generators:
+    name: Test-split generators reproduce FROZEN files
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Re-run the deterministic generators
+        run: |
+          set -euo pipefail
+          for g in guards code-edit multi-dag triage-grounding; do node "evals/components/sources/$g/generate.ts"; done
+          # multi-globs records the Python version it was labelled with; compare everything but that field.
+          cp evals/components/test/multi-globs.json /tmp/globs-frozen.json
+          node evals/components/sources/multi-globs/generate.ts
+          node -e '
+            const fs = require("fs");
+            const strip = (p) => { const j = JSON.parse(fs.readFileSync(p, "utf8")); delete j.oracle.python; return JSON.stringify(j); };
+            if (strip("/tmp/globs-frozen.json") !== strip("evals/components/test/multi-globs.json")) { console.error("multi-globs generator no longer reproduces the frozen split"); process.exit(1); }
+          '
+          cp /tmp/globs-frozen.json evals/components/test/multi-globs.json
+          git diff --exit-code -- evals/components/test/

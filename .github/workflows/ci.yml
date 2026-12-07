@@ -34,6 +34,37 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
 
+  evals:
+    name: Evals (L2 components vs. committed latest.json)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: ts/pnpm-lock.yaml
+      - run: git config --global user.email ci@harnesskit.invalid && git config --global user.name ci
+      - run: pnpm install --frozen-lockfile
+      # Every L2 component on its frozen test split and its dev split, plus
+      # durable.crash_resume at every 5th crash point (the full sweep runs nightly).
+      # Exit 3 = a metric fell below evals/results/latest.json; exit 5 = a frozen
+      # test fixture no longer matches evals/components/FROZEN.md.
+      - name: Component regression gate
+        run: node src/evals/cli.ts check --crash-stride 5 --out ../evals/results/runs/ci-check
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evals-check
+          path: evals/results/runs/ci-check/
+
   python:
     name: Python
     runs-on: ubuntu-latest
