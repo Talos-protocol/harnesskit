@@ -1,6 +1,6 @@
 import { changedPaths, globMatch, hasGlob, restoreProtected, workspacePath, type Gate, type GateResult, type ProtectedChange, type SessionContext } from "../kernel/index.ts";
 import { tail } from "../tools/code.ts";
-import { citationProblems } from "./citations.ts";
+import { citationProblems, numberProblems } from "./citations.ts";
 import { groundingFailures, type MetricClaim, type QueryRecord } from "./grounding.ts";
 import { verifyEvidence, type DocumentSource, type Evidence } from "./quotes.ts";
 import { changedFiles, scopeViolations, type ScopeText } from "./scope.ts";
@@ -30,6 +30,7 @@ export const GATE_IDS = {
   groundedNumbers: "grounding.numbers",
   quoteCheck: "research.quotes",
   citationsResolve: "research.citations",
+  numbersCited: "grounding.numbers",
 } as const;
 
 const pass = (evidence: Record<string, unknown>): GateResult => ({ pass: true, evidence });
@@ -284,8 +285,29 @@ function citationsResolve<P = any>(opts: CitationsResolveOptions<P>): Gate<any, 
   };
 }
 
+export type NumbersCitedOptions<P> = {
+  /** The report text with `[c1]`-style markers. */
+  report: From<P, string>;
+  /** The claims it may cite, with their text. */
+  claims: From<P, Iterable<{ id: string; text: string }>>;
+  /** Default `grounding.numbers`. */
+  id?: string;
+};
+
+/** `grounding.numbers` for a report: every number in a paragraph appears in a claim the paragraph cites. */
+function numbersCited<P = any>(opts: NumbersCitedOptions<P>): Gate<any, any, any, P> {
+  return {
+    id: opts.id ?? GATE_IDS.numbersCited,
+    async check(s, p) {
+      const problems = numberProblems(opts.report(s, p), new Map([...opts.claims(s, p)].map((c) => [c.id, c.text])));
+      if (problems.length === 0) return pass({ problems });
+      return fail(`Number check failed:\n- ${problems.join("\n- ")}\nUse only numbers that appear in the claims a paragraph cites (cite the claim that states the number), or drop the number. Submit again.`, { problems });
+    },
+  };
+}
+
 /** The shared gates. */
-export const gates = { testsPass, reproRed, diffScoped, protectedUnchanged, groundedNumbers, quoteCheck, citationsResolve };
+export const gates = { testsPass, reproRed, diffScoped, protectedUnchanged, groundedNumbers, quoteCheck, citationsResolve, numbersCited };
 
 /* --------------------------------- helpers --------------------------------- */
 

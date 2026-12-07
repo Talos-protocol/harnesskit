@@ -100,7 +100,7 @@ Lanes run top to bottom in execution order, like `git log --graph`. Glyphs: `○
 
 ```ts
 const result = await executePlan(plan, {
-  ctx,                       // DurableContext: the run's journal
+  ctx,                       // the run's journal: a DurableContext, or from a recipe { runId: s.runId, replaying: true, activity: s.step }
   catalog,
   input: { goal: "…" },
   concurrency: 4,
