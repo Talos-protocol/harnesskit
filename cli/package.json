@@ -1,0 +1,33 @@
+{
+  "name": "harnesskit",
+  "version": "0.1.0",
+  "description": "Copy source-owned agent-harness components into your project, and run, inspect and resume harness runs.",
+  "license": "UNLICENSED",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "harnesskit": "bin/harnesskit.js"
+  },
+  "files": [
+    "bin",
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "node --test --test-reporter=spec 'test/**/*.test.ts'",
+    "build": "node scripts/build.ts",
+    "build:registry": "node scripts/build-registry.ts",
+    "prepack": "node scripts/build.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "5.9.3"
+  }
+}

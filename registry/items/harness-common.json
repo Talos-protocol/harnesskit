@@ -1,0 +1,25 @@
+{
+  "$schema": "../schema/item.schema.json",
+  "name": "harness-common",
+  "type": "primitive",
+  "title": "Harness building blocks",
+  "description": "Phases with structured submissions, feedback continuation, the journaled case file and PhaseScriptAdapter for multi-phase tests.",
+  "status": "stable",
+  "files": [
+    {
+      "path": "harnesses/common.ts",
+      "target": "common.ts"
+    }
+  ],
+  "dependencies": [],
+  "devDependencies": [
+    "@types/node@^24"
+  ],
+  "registryDependencies": [
+    "core-types",
+    "jcs",
+    "durable",
+    "runtime"
+  ],
+  "docs": "docs/design/05-harnesses/README.md"
+}
