@@ -1,0 +1,94 @@
+{
+  "dag": {
+    "tasks": [
+      {
+        "id": "t1",
+        "title": "parseEnv",
+        "objective": "Add parseEnv(text) in src/env.js with a test.",
+        "depends_on": [],
+        "acceptance_command": "node --test test/env.test.js",
+        "area": [
+          "src/env.js",
+          "test/env.test.js"
+        ],
+        "do_not_modify": [],
+        "mechanical": false
+      },
+      {
+        "id": "t2",
+        "title": "requireKeys",
+        "objective": "Add requireKeys(config, keys) in src/require.js with a test.",
+        "depends_on": [],
+        "acceptance_command": "node --test test/require.test.js",
+        "area": [
+          "src/require.js",
+          "test/require.test.js"
+        ],
+        "do_not_modify": [],
+        "mechanical": false
+      }
+    ],
+    "global_acceptance": "node --test",
+    "assumptions": []
+  },
+  "children": {
+    "t1": {
+      "intake": {
+        "task_type": "feature",
+        "summary": "add parseEnv()",
+        "requirements": [
+          "add parseEnv()"
+        ],
+        "mentioned_files": [
+          "src/env.js"
+        ],
+        "difficulty": "low",
+        "intent": "add parseEnv()",
+        "assumptions": []
+      },
+      "spec": {
+        "files": {
+          "test/env.test.js": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { parseEnv } from \"../src/env.js\";\n\ntest(\"parseEnv\", () => assert.deepEqual(parseEnv(\"A=1\\n# c\\nB = 2\"), { A: \"1\", B: \"2\" }));\n"
+        },
+        "command": "node --test test/env.test.js"
+      },
+      "localization": [
+        {
+          "path": "src/env.js"
+        }
+      ],
+      "create": {
+        "src/env.js": "export function parseEnv(text) {\n  const out = {};\n  for (const raw of text.split(\"\\n\")) {\n    const line = raw.trim();\n    if (!line || line.startsWith(\"#\")) continue;\n    const i = line.indexOf(\"=\");\n    if (i < 0) continue;\n    out[line.slice(0, i).trim()] = line.slice(i + 1).trim();\n  }\n  return out;\n}\n"
+      }
+    },
+    "t2": {
+      "intake": {
+        "task_type": "feature",
+        "summary": "add requireKeys()",
+        "requirements": [
+          "add requireKeys()"
+        ],
+        "mentioned_files": [
+          "src/require.js"
+        ],
+        "difficulty": "low",
+        "intent": "add requireKeys()",
+        "assumptions": []
+      },
+      "spec": {
+        "files": {
+          "test/require.test.js": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { requireKeys } from \"../src/require.js\";\n\ntest(\"missing keys\", () => assert.throws(() => requireKeys({}, [\"X\"]), /X/));\n"
+        },
+        "command": "node --test test/require.test.js"
+      },
+      "localization": [
+        {
+          "path": "src/require.js"
+        }
+      ],
+      "create": {
+        "src/require.js": "export function requireKeys(config, keys) {\n  const missing = keys.filter((k) => !(k in config) || config[k] === \"\");\n  if (missing.length) throw new Error(`missing required keys: ${missing.join(\", \")}`);\n  return config;\n}\n"
+      }
+    }
+  }
+}

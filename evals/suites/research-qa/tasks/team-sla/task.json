@@ -1,0 +1,10 @@
+{
+  "id": "team-sla",
+  "split": "test",
+  "tags": [
+    "contradiction",
+    "primary-vs-marketing"
+  ],
+  "question": "What uptime does Northwind commit to on the Team plan, and what does the customer get if it is missed?",
+  "corpus": "../../corpus/northwind.json"
+}

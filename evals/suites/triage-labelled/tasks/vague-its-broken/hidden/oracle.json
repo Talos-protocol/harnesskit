@@ -1,0 +1,14 @@
+{
+  "decision": {
+    "category": "bug",
+    "state": "needs-info",
+    "severity": "s3",
+    "component": "unknown",
+    "confidence": {
+      "severity": 0.3,
+      "component": 0.1
+    },
+    "evidence": [],
+    "rationale": "No feature, steps, error or version given. Ask what fails, where, and since which version."
+  }
+}

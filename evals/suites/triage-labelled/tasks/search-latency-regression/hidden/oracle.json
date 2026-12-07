@@ -1,0 +1,75 @@
+{
+  "observe": {
+    "calls": [
+      {
+        "name": "obs_metrics_query",
+        "input": {
+          "metric": "api.search.latency_p95_ms"
+        }
+      },
+      {
+        "name": "obs_changes",
+        "input": {
+          "from": "2026-12-01T08:00:00Z",
+          "to": "2026-12-01T10:00:00Z"
+        }
+      },
+      {
+        "name": "obs_logs_search",
+        "input": {
+          "query": "slow query"
+        }
+      }
+    ],
+    "summary": "p95 rose from 212 ms to 1187 ms at 09:00; deploy v2.4.0 (api) at 08:55 added a per-result owner query.",
+    "onset": "2026-12-01T09:00:00Z",
+    "candidate_changes": [
+      "deploy v2.4.0 (api) at 08:55: search attaches owners"
+    ]
+  },
+  "root_cause": [
+    {
+      "summary": "N+1 query: search() fetches each result's owner in a loop",
+      "locations": [
+        "src/api/search.js:6-8"
+      ],
+      "mechanism": "one users query per hit, ~31 sequential queries per request",
+      "prediction": "latency scales with result count; reverting v2.4.0 restores ~210 ms",
+      "confidence": 0.6,
+      "evidence": [
+        "slow query log x31",
+        "change point 09:00 follows deploy at 08:55"
+      ]
+    }
+  ],
+  "decision": {
+    "category": "bug",
+    "state": "ready-for-human",
+    "severity": "s1",
+    "component": "api",
+    "owner": "@api-team",
+    "confidence": {
+      "severity": 0.85,
+      "component": 0.9,
+      "owner": 0.85
+    },
+    "impact": {
+      "summary": "Search p95 is over twice the SLO.",
+      "metrics": [
+        {
+          "name": "api.search.latency_p95_ms.current_mean",
+          "unit": "ms",
+          "from": {
+            "metric": "api.search.latency_p95_ms",
+            "field": "current_mean"
+          }
+        }
+      ]
+    },
+    "evidence": [
+      "latency change point at 09:00",
+      "deploy v2.4.0 at 08:55"
+    ],
+    "rationale": "SLO breach on a core endpoint; likely N+1 from v2.4.0. Needs a human: revert or batch the owner query."
+  }
+}

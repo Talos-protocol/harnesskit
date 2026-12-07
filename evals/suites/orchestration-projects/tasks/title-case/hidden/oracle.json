@@ -1,0 +1,98 @@
+{
+  "dag": {
+    "tasks": [
+      {
+        "id": "t1",
+        "title": "capitalize",
+        "objective": "Add capitalize(word) in src/case.js with a test.",
+        "depends_on": [],
+        "acceptance_command": "node --test test/case.test.js",
+        "area": [
+          "src/case.js",
+          "test/case.test.js"
+        ],
+        "do_not_modify": [],
+        "mechanical": false
+      },
+      {
+        "id": "t2",
+        "title": "titleCase",
+        "objective": "Add titleCase(sentence) in src/title.js built on capitalize, with a test.",
+        "depends_on": [
+          "t1"
+        ],
+        "acceptance_command": "node --test test/title.test.js",
+        "area": [
+          "src/title.js",
+          "test/title.test.js"
+        ],
+        "do_not_modify": [
+          "src/case.js"
+        ],
+        "mechanical": false
+      }
+    ],
+    "global_acceptance": "node --test",
+    "assumptions": []
+  },
+  "children": {
+    "t1": {
+      "intake": {
+        "task_type": "feature",
+        "summary": "add capitalize()",
+        "requirements": [
+          "add capitalize()"
+        ],
+        "mentioned_files": [
+          "src/case.js"
+        ],
+        "difficulty": "low",
+        "intent": "add capitalize()",
+        "assumptions": []
+      },
+      "spec": {
+        "files": {
+          "test/case.test.js": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { capitalize } from \"../src/case.js\";\n\ntest(\"capitalize\", () => assert.equal(capitalize(\"hello\"), \"Hello\"));\n"
+        },
+        "command": "node --test test/case.test.js"
+      },
+      "localization": [
+        {
+          "path": "src/case.js"
+        }
+      ],
+      "create": {
+        "src/case.js": "export function capitalize(word) {\n  return word.charAt(0).toUpperCase() + word.slice(1);\n}\n"
+      }
+    },
+    "t2": {
+      "intake": {
+        "task_type": "feature",
+        "summary": "add titleCase()",
+        "requirements": [
+          "add titleCase()"
+        ],
+        "mentioned_files": [
+          "src/title.js"
+        ],
+        "difficulty": "low",
+        "intent": "add titleCase()",
+        "assumptions": []
+      },
+      "spec": {
+        "files": {
+          "test/title.test.js": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { titleCase } from \"../src/title.js\";\n\ntest(\"titleCase\", () => assert.equal(titleCase(\"the quick fox\"), \"The Quick Fox\"));\n"
+        },
+        "command": "node --test test/title.test.js"
+      },
+      "localization": [
+        {
+          "path": "src/title.js"
+        }
+      ],
+      "create": {
+        "src/title.js": "import { capitalize } from \"./case.js\";\n\nexport function titleCase(sentence) {\n  return sentence.split(\" \").map(capitalize).join(\" \");\n}\n"
+      }
+    }
+  }
+}

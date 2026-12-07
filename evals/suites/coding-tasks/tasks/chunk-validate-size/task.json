@@ -1,0 +1,9 @@
+{
+  "id": "chunk-validate-size",
+  "split": "test",
+  "tags": [
+    "bugfix",
+    "validation"
+  ],
+  "task": "chunk(arr, size) in src/array.js silently returns [] for a size of 0 or a negative size, and produces garbage for sizes like 1.5 or NaN. Make it throw a RangeError whenever size is not a positive integer. Valid calls must behave exactly as before."
+}

@@ -1,0 +1,22 @@
+{
+  "required": [
+    {
+      "id": "duration",
+      "number": 47
+    },
+    {
+      "id": "cause",
+      "any": [
+        "expired TLS certificate",
+        "TLS certificate had expired",
+        "TLS certificate expired"
+      ]
+    }
+  ],
+  "forbidden": [
+    "caused by a dns",
+    "dns issue caused",
+    "lasted 2 hours",
+    "about 2 hours"
+  ]
+}

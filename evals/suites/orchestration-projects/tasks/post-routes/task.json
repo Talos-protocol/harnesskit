@@ -1,0 +1,9 @@
+{
+  "id": "post-routes",
+  "split": "test",
+  "tags": [
+    "mixed",
+    "three-tasks"
+  ],
+  "goal": "Add slugify(title) in src/slug.js (lowercase; runs of characters other than a-z and 0-9 become one hyphen; no leading or trailing hyphen), routeFor(title, id) in src/routes.js returning '/posts/<id>-<slug>' using slugify, and isValidId(id) in src/ids.js that is true only for positive integers."
+}

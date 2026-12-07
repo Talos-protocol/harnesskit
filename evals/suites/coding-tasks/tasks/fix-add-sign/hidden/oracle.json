@@ -1,0 +1,34 @@
+{
+  "intake": {
+    "task_type": "bugfix",
+    "summary": "add() subtracts instead of adding",
+    "requirements": [
+      "add(a, b) returns a + b"
+    ],
+    "mentioned_files": [
+      "src/math.js"
+    ],
+    "difficulty": "low",
+    "intent": "add() returns the arithmetic sum",
+    "assumptions": []
+  },
+  "spec": {
+    "files": {
+      "test/add.test.js": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { add } from \"../src/math.js\";\n\ntest(\"add(2, 3) is 5\", () => assert.equal(add(2, 3), 5));\n"
+    },
+    "command": "node --test test/add.test.js"
+  },
+  "localization": [
+    {
+      "path": "src/math.js",
+      "symbol": "add"
+    }
+  ],
+  "edits": [
+    {
+      "path": "src/math.js",
+      "old": "export function add(a, b) {\n  return a - b;",
+      "new": "export function add(a, b) {\n  return a + b;"
+    }
+  ]
+}

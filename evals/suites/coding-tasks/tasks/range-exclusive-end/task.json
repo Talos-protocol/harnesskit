@@ -1,0 +1,9 @@
+{
+  "id": "range-exclusive-end",
+  "split": "test",
+  "tags": [
+    "bugfix",
+    "edge-cases"
+  ],
+  "task": "range(0, 3) in src/range.js returns [0, 1, 2, 3], but the end is documented as exclusive, so it should return [0, 1, 2]. Negative steps must work too: range(3, 0, -1) should return [3, 2, 1] (today it returns []). range(a, b, 0) must throw a RangeError instead of looping."
+}

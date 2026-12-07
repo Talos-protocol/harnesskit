@@ -1,0 +1,9 @@
+{
+  "id": "slugify",
+  "split": "dev",
+  "tags": [
+    "feature",
+    "strings"
+  ],
+  "task": "Add and export slugify(text) from src/strings.js: lowercase the text, strip accents (\"é\" becomes \"e\"), replace every run of characters that are not a-z or 0-9 with a single hyphen, and trim leading and trailing hyphens. Example: slugify('  Héllo, World!  ') === 'hello-world'."
+}

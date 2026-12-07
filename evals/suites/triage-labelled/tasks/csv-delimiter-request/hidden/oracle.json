@@ -1,0 +1,18 @@
+{
+  "decision": {
+    "category": "enhancement",
+    "state": "ready-for-human",
+    "severity": "s3",
+    "component": "export",
+    "owner": "@reports-team",
+    "confidence": {
+      "severity": 0.8,
+      "component": 0.9,
+      "owner": 0.8
+    },
+    "evidence": [
+      "toCsv in src/export/csv.js hard-codes ','"
+    ],
+    "rationale": "Feature request with a clear scope; needs a product decision on the option name."
+  }
+}

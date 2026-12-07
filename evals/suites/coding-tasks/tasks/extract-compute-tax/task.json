@@ -1,0 +1,9 @@
+{
+  "id": "extract-compute-tax",
+  "split": "dev",
+  "tags": [
+    "refactor",
+    "two-files"
+  ],
+  "task": "Refactor: move the tax calculation out of invoiceTotal into an exported computeTax(subtotal, rate) in a new file src/tax.js (rounded to cents exactly as today), and make invoiceTotal in src/invoice.js use it. invoiceTotal's results must not change."
+}

@@ -137,15 +137,17 @@ export function codeTools(
     async run({ path, old, new: replacement }) {
       if (!sb.exists(path)) return { content: `No such file: ${path}. Use code_create for new files.`, is_error: true };
       const text = sb.readText(path);
-      const seen = tracker.get(path) ?? (opts.trustUnviewed?.() ? sha(text) : undefined);
-      if (seen === undefined) return { content: `View ${path} with code_view before editing it.`, is_error: true };
+      const viewed = tracker.get(path);
+      const trusted = viewed === undefined && opts.trustUnviewed?.() === true;
+      if (viewed === undefined && !trusted) return { content: `View ${path} with code_view before editing it.`, is_error: true };
       const count = text.split(old).length - 1;
-      if (seen !== sha(text)) {
-        // Idempotent re-apply after a crash: the edit is already there.
-        if (count === 0 && text.split(replacement).length - 1 === 1) return { content: `Edit already applied to ${path}.` };
-        return { content: `${path} changed since you last viewed it. View it again before editing.`, is_error: true };
+      if (viewed !== undefined && viewed !== sha(text)) return { content: `${path} changed since you last viewed it. View it again before editing.`, is_error: true };
+      if (count === 0) {
+        // Idempotent re-apply after a crash: the write happened but its completion was never journaled,
+        // so the resumed run re-executes this edit without a view in this process.
+        if (trusted && text.split(replacement).length - 1 === 1) return { content: `Edit already applied to ${path}.` };
+        return { content: `\`old\` was not found in ${path}. View the file and copy the exact text, including indentation.`, is_error: true };
       }
-      if (count === 0) return { content: `\`old\` was not found in ${path}. View the file and copy the exact text, including indentation.`, is_error: true };
       if (count > 1) return { content: `\`old\` occurs ${count} times in ${path}. Include more surrounding lines so it is unique.`, is_error: true };
       const updated = text.replace(old, () => replacement);
       sb.writeText(path, updated);

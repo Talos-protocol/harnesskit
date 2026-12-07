@@ -1,0 +1,62 @@
+{
+  "scope": {
+    "tier": "comparison",
+    "assumptions": [
+      "'Released' means general availability per the release notes"
+    ],
+    "boundaries": [
+      "No performance claims"
+    ]
+  },
+  "plan": [
+    {
+      "id": "s1",
+      "question": "When was Ingest 3.0 released?",
+      "boundaries": "not limits",
+      "angle": "primary release notes"
+    },
+    {
+      "id": "s2",
+      "question": "What is the 3.0 maximum event size?",
+      "boundaries": "not dates",
+      "angle": "primary release notes"
+    }
+  ],
+  "findings": {
+    "s1": {
+      "fetch": [
+        "https://docs.northwind.example/ingest/3.0/release-notes"
+      ],
+      "findings": [
+        {
+          "text": "Ingest 3.0 was released on 14 March 2026.",
+          "evidence": [
+            {
+              "url": "https://docs.northwind.example/ingest/3.0/release-notes",
+              "quote": "Northwind Ingest 3.0 was released on 14 March 2026."
+            }
+          ],
+          "confidence": 0.95
+        }
+      ]
+    },
+    "s2": {
+      "fetch": [
+        "https://docs.northwind.example/ingest/3.0/release-notes"
+      ],
+      "findings": [
+        {
+          "text": "The maximum event size in 3.0 is 1 MiB (256 KiB in 2.x).",
+          "evidence": [
+            {
+              "url": "https://docs.northwind.example/ingest/3.0/release-notes",
+              "quote": "The maximum event size is now 1 MiB, up from 256 KiB in Ingest 2.x."
+            }
+          ],
+          "confidence": 0.95
+        }
+      ]
+    }
+  },
+  "report": "Northwind Ingest 3.0 was released on 14 March 2026 [c1].\n\nIts maximum event size is 1 MiB, up from 256 KiB in Ingest 2.x [c2]."
+}

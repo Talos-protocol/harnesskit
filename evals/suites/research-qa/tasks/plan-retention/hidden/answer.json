@@ -1,0 +1,23 @@
+{
+  "required": [
+    {
+      "id": "free-retention",
+      "any": [
+        "7 days",
+        "7-day",
+        "seven days"
+      ]
+    },
+    {
+      "id": "team-retention",
+      "any": [
+        "90 days",
+        "90-day",
+        "ninety days"
+      ]
+    }
+  ],
+  "forbidden": [
+    "unlimited retention"
+  ]
+}

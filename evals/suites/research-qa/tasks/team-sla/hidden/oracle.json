@@ -1,0 +1,60 @@
+{
+  "scope": {
+    "tier": "comparison",
+    "assumptions": [
+      "'Commit' means the contractual SLA"
+    ],
+    "boundaries": []
+  },
+  "plan": [
+    {
+      "id": "s1",
+      "question": "Team plan SLA and credits",
+      "boundaries": "not marketing claims",
+      "angle": "legal SLA"
+    },
+    {
+      "id": "s2",
+      "question": "Other uptime figures Northwind publishes",
+      "boundaries": "not the SLA",
+      "angle": "marketing"
+    }
+  ],
+  "findings": {
+    "s1": {
+      "fetch": [
+        "https://northwind.example/legal/sla"
+      ],
+      "findings": [
+        {
+          "text": "The Team plan SLA commits to 99.9% monthly uptime with a 10% credit below that (25% below 99.0%).",
+          "evidence": [
+            {
+              "url": "https://northwind.example/legal/sla",
+              "quote": "Team plan: Northwind commits to a monthly uptime of 99.9%. If monthly uptime falls below 99.9%, the customer receives a service credit of 10% of the monthly fee; below 99.0%, the credit is 25%."
+            }
+          ],
+          "confidence": 0.95
+        }
+      ]
+    },
+    "s2": {
+      "fetch": [
+        "https://blog.northwind.example/ingest-3-launch"
+      ],
+      "findings": [
+        {
+          "text": "A launch blog post cites 99.99% uptime for one quarter, which is a measurement, not a commitment.",
+          "evidence": [
+            {
+              "url": "https://blog.northwind.example/ingest-3-launch",
+              "quote": "Our status page shows 99.99% uptime this quarter."
+            }
+          ],
+          "confidence": 0.7
+        }
+      ]
+    }
+  },
+  "report": "On the Team plan Northwind commits to 99.9% monthly uptime; below that the customer gets a service credit of 10% of the monthly fee, and 25% below 99.0% [c1].\n\nThe 99.99% figure in the Ingest 3.0 launch post is one quarter's measured uptime, not the contractual commitment [c2]."
+}

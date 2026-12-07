@@ -1,0 +1,8 @@
+{
+  "id": "money-format",
+  "split": "dev",
+  "tags": [
+    "bugfix-then-feature"
+  ],
+  "goal": "formatCents in src/money.js is wrong for small amounts: formatCents(5) returns '0.5' but should return '0.05'. Fix it, then add formatPrice(cents, currency) exported from src/price.js that returns strings like 'EUR 12.34' using formatCents."
+}

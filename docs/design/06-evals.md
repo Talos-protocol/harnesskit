@@ -138,3 +138,15 @@ Graders must never fail a correct answer on formatting alone. Graders have their
 | Python (separate `harnesskit-evals` package) | Rich data tooling (pandas/polars, plotting) | A second distribution channel |
 
 **Proposal:** scheduler, sandboxing and protocol client in the Rust CLI; statistics and report generation in a small Python package invoked by the CLI. Results are plain JSONL/Parquet, so either side can be replaced.
+
+## 9. Implementation status (2026-12-07)
+
+The first runner is **TypeScript** (`ts/src/evals/`), not the Python or Rust option weighed in §8. The reasons:
+
+- Today the only harnesses are the TypeScript reference implementations. A Rust or Python runner would have nothing to drive, because the protocol-level harness processes (01 §7) that a cross-language runner would talk to do not exist yet.
+- Running in-process lets the runner reuse what the harness tests already rely on: scripted adapters, durable journals and the crash injection `crashAfterAppends`. That is what makes the sanity runs and the crash-at-every-position component eval possible without a live model.
+- It adds no new dependencies: Node runs the `.ts` files directly, suites are JSON instead of YAML, and the statistics (Wilson CI, unbiased pass@k / pass^k) fit in about a hundred lines.
+
+The result files are plain JSON, so the §8 decision remains open for the cross-language L3/L4 runner. A Rust or Python runner can take over without changing any result.
+
+What exists: L2 component evals (8 evals on hand-labelled fixtures plus crash/resume at every journal position and every side effect), four L3 suites (`coding-tasks`, `triage-labelled`, `research-qa`, `orchestration-projects`) with `exec`, `match` and deterministic research-fact graders, oracle and null sanity runs, live-run plumbing (Anthropic adapter, cassettes, `--max-cost-usd`), and provenance on every result. Not built yet: the LLM judge and its calibration (§4), the L4 matrix and paired bootstrap, the scheduler and its rate limits, the resumable job store, the failure gallery, `coding-long`, and cross-language parity. No live-model numbers have been produced. See [`evals/README.md`](../../evals/README.md) and `evals/results/latest.json`.

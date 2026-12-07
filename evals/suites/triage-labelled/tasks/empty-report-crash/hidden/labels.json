@@ -1,0 +1,11 @@
+{
+  "labeller": "maintainer (single annotator)",
+  "expected": {
+    "category": "bug",
+    "severity": "s2",
+    "component": "export",
+    "state": "ready-for-agent",
+    "owner": "@reports-team",
+    "duplicate_of": null
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "scope": {
+    "tier": "comparison",
+    "assumptions": [
+      "Current list prices"
+    ],
+    "boundaries": []
+  },
+  "plan": [
+    {
+      "id": "s1",
+      "question": "Team plan price and overage",
+      "boundaries": "not other plans",
+      "angle": "primary pricing page"
+    },
+    {
+      "id": "s2",
+      "question": "Recent pricing changes",
+      "boundaries": "not plan features",
+      "angle": "announcements"
+    }
+  ],
+  "findings": {
+    "s1": {
+      "fetch": [
+        "https://northwind.example/pricing",
+        "https://best-tools.example/northwind-review"
+      ],
+      "findings": [
+        {
+          "text": "Team costs $49/month with 20 million events included; extra events cost $0.40 per million.",
+          "evidence": [
+            {
+              "url": "https://northwind.example/pricing",
+              "quote": "Team plan: $49 per month including 20 million events; additional events cost $0.40 per million."
+            }
+          ],
+          "confidence": 0.95
+        }
+      ]
+    },
+    "s2": {
+      "fetch": [
+        "https://blog.northwind.example/pricing-2026"
+      ],
+      "findings": [
+        {
+          "text": "The overage price dropped from $0.50 to $0.40 per million on 1 January 2026.",
+          "evidence": [
+            {
+              "url": "https://blog.northwind.example/pricing-2026",
+              "quote": "From 1 January 2026, additional events on the Team plan cost $0.40 per million, down from $0.50."
+            }
+          ],
+          "confidence": 0.85
+        }
+      ]
+    }
+  },
+  "report": "The Team plan costs $49 per month and includes 20 million events; additional events cost $0.40 per million [c1].\n\nThat overage price applies from 1 January 2026; it was $0.50 per million before [c2]."
+}

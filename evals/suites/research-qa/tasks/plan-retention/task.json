@@ -1,0 +1,9 @@
+{
+  "id": "plan-retention",
+  "split": "dev",
+  "tags": [
+    "comparison"
+  ],
+  "question": "How long does Northwind keep data on the Free and Team plans?",
+  "corpus": "../../corpus/northwind.json"
+}

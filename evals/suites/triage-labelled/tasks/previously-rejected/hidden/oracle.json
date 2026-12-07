@@ -1,0 +1,18 @@
+{
+  "duplicate_evidence": [
+    "same RangeError in buildRows for reports above 1M rows",
+    "#77 was closed as won't fix: use the bulk export API"
+  ],
+  "decision": {
+    "category": "enhancement",
+    "state": "needs-triage",
+    "severity": "s3",
+    "component": "export",
+    "confidence": {
+      "severity": 0.5,
+      "component": 0.5
+    },
+    "evidence": [],
+    "rationale": "unused: duplicate path"
+  }
+}

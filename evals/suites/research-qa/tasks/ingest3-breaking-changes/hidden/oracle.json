@@ -1,0 +1,70 @@
+{
+  "scope": {
+    "tier": "survey",
+    "assumptions": [
+      "Breaking means existing code stops working or is scheduled to"
+    ],
+    "boundaries": []
+  },
+  "plan": [
+    {
+      "id": "s1",
+      "question": "Deprecations and removals in 3.0",
+      "boundaries": "not limits",
+      "angle": "release notes"
+    },
+    {
+      "id": "s2",
+      "question": "SDK compatibility",
+      "boundaries": "not endpoints",
+      "angle": "SDK docs"
+    }
+  ],
+  "findings": {
+    "s1": {
+      "fetch": [
+        "https://docs.northwind.example/ingest/3.0/release-notes"
+      ],
+      "findings": [
+        {
+          "text": "/v1/collect is deprecated in 3.0 and will be removed in 4.0.",
+          "evidence": [
+            {
+              "url": "https://docs.northwind.example/ingest/3.0/release-notes",
+              "quote": "the legacy /v1/collect endpoint is deprecated and will be removed in Ingest 4.0."
+            }
+          ],
+          "confidence": 0.9
+        },
+        {
+          "text": "Python SDK 1.x is no longer supported in 3.0.",
+          "evidence": [
+            {
+              "url": "https://docs.northwind.example/ingest/3.0/release-notes",
+              "quote": "The Python SDK 1.x is no longer supported; upgrade to SDK 2.0 or later."
+            }
+          ],
+          "confidence": 0.9
+        }
+      ]
+    },
+    "s2": {
+      "fetch": [
+        "https://docs.northwind.example/sdk/python"
+      ],
+      "findings": [
+        {
+          "text": "SDK 2.0 needs Python 3.10 or later.",
+          "evidence": [
+            {
+              "url": "https://docs.northwind.example/sdk/python",
+              "quote": "Python SDK 2.0 requires Python 3.10 or later."
+            }
+          ],
+          "confidence": 0.9
+        }
+      ]
+    }
+  },
+  "report": "Ingest 3.0 deprecates the legacy /v1/collect endpoint, which will be removed in Ingest 4.0 [c1].\n\nPython SDK 1.x is no longer supported, so integrations must move to SDK 2.0 or later [c2], which requires Python 3.10 or later [c3]."
+}

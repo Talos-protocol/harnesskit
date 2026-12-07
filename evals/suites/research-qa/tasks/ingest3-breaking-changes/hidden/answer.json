@@ -1,0 +1,17 @@
+{
+  "required": [
+    {
+      "id": "collect-endpoint",
+      "any": [
+        "/v1/collect"
+      ]
+    },
+    {
+      "id": "python-sdk",
+      "any": [
+        "sdk 1.x",
+        "python sdk 1"
+      ]
+    }
+  ]
+}

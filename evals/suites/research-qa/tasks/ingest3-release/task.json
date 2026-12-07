@@ -1,0 +1,10 @@
+{
+  "id": "ingest3-release",
+  "split": "dev",
+  "tags": [
+    "lookup",
+    "two-facts"
+  ],
+  "question": "When was Northwind Ingest 3.0 released, and what is its maximum event size?",
+  "corpus": "../../corpus/northwind.json"
+}

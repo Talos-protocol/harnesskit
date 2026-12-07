@@ -1,0 +1,142 @@
+{
+  "dag": {
+    "tasks": [
+      {
+        "id": "t1",
+        "title": "tokenize",
+        "objective": "Add tokenize(expr) in src/tokenize.js with a test.",
+        "depends_on": [],
+        "acceptance_command": "node --test test/tokenize.test.js",
+        "area": [
+          "src/tokenize.js",
+          "test/tokenize.test.js"
+        ],
+        "do_not_modify": [],
+        "mechanical": false
+      },
+      {
+        "id": "t2",
+        "title": "evaluate",
+        "objective": "Add evaluate(tokens) in src/evaluate.js with a test.",
+        "depends_on": [],
+        "acceptance_command": "node --test test/evaluate.test.js",
+        "area": [
+          "src/evaluate.js",
+          "test/evaluate.test.js"
+        ],
+        "do_not_modify": [],
+        "mechanical": false
+      },
+      {
+        "id": "t3",
+        "title": "calc",
+        "objective": "Add calc(expr) in src/calc.js combining tokenize and evaluate, with a test.",
+        "depends_on": [
+          "t1",
+          "t2"
+        ],
+        "acceptance_command": "node --test test/calc.test.js",
+        "area": [
+          "src/calc.js",
+          "test/calc.test.js"
+        ],
+        "do_not_modify": [
+          "src/tokenize.js",
+          "src/evaluate.js"
+        ],
+        "mechanical": false
+      }
+    ],
+    "global_acceptance": "node --test",
+    "assumptions": []
+  },
+  "children": {
+    "t1": {
+      "intake": {
+        "task_type": "feature",
+        "summary": "add tokenize()",
+        "requirements": [
+          "add tokenize()"
+        ],
+        "mentioned_files": [
+          "src/tokenize.js"
+        ],
+        "difficulty": "low",
+        "intent": "add tokenize()",
+        "assumptions": []
+      },
+      "spec": {
+        "files": {
+          "test/tokenize.test.js": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { tokenize } from \"../src/tokenize.js\";\n\ntest(\"tokenize\", () => assert.deepEqual(tokenize(\"1 + 2*3\"), [1, \"+\", 2, \"*\", 3]));\n"
+        },
+        "command": "node --test test/tokenize.test.js"
+      },
+      "localization": [
+        {
+          "path": "src/tokenize.js"
+        }
+      ],
+      "create": {
+        "src/tokenize.js": "export function tokenize(expr) {\n  const tokens = [];\n  for (const m of expr.matchAll(/\\d+(?:\\.\\d+)?|[+\\-*/]/g)) tokens.push(/\\d/.test(m[0]) ? Number(m[0]) : m[0]);\n  return tokens;\n}\n"
+      }
+    },
+    "t2": {
+      "intake": {
+        "task_type": "feature",
+        "summary": "add evaluate()",
+        "requirements": [
+          "add evaluate()"
+        ],
+        "mentioned_files": [
+          "src/evaluate.js"
+        ],
+        "difficulty": "low",
+        "intent": "add evaluate()",
+        "assumptions": []
+      },
+      "spec": {
+        "files": {
+          "test/evaluate.test.js": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { evaluate } from \"../src/evaluate.js\";\n\ntest(\"precedence\", () => assert.equal(evaluate([1, \"+\", 2, \"*\", 3]), 7));\n"
+        },
+        "command": "node --test test/evaluate.test.js"
+      },
+      "localization": [
+        {
+          "path": "src/evaluate.js"
+        }
+      ],
+      "create": {
+        "src/evaluate.js": "export function evaluate(tokens) {\n  const terms = [];\n  let current = tokens[0];\n  for (let i = 1; i < tokens.length; i += 2) {\n    const op = tokens[i];\n    const n = tokens[i + 1];\n    if (op === \"*\") current *= n;\n    else if (op === \"/\") current /= n;\n    else {\n      terms.push(current, op);\n      current = n;\n    }\n  }\n  terms.push(current);\n  let result = terms[0];\n  for (let i = 1; i < terms.length; i += 2) result = terms[i] === \"+\" ? result + terms[i + 1] : result - terms[i + 1];\n  return result;\n}\n"
+      }
+    },
+    "t3": {
+      "intake": {
+        "task_type": "feature",
+        "summary": "add calc()",
+        "requirements": [
+          "add calc()"
+        ],
+        "mentioned_files": [
+          "src/calc.js"
+        ],
+        "difficulty": "low",
+        "intent": "add calc()",
+        "assumptions": []
+      },
+      "spec": {
+        "files": {
+          "test/calc.test.js": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { calc } from \"../src/calc.js\";\n\ntest(\"calc\", () => assert.equal(calc(\"2*3+4\"), 10));\n"
+        },
+        "command": "node --test test/calc.test.js"
+      },
+      "localization": [
+        {
+          "path": "src/calc.js"
+        }
+      ],
+      "create": {
+        "src/calc.js": "import { evaluate } from \"./evaluate.js\";\nimport { tokenize } from \"./tokenize.js\";\n\nexport function calc(expr) {\n  return evaluate(tokenize(expr));\n}\n"
+      }
+    }
+  }
+}

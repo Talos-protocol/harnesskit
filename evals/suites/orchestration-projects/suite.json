@@ -1,0 +1,22 @@
+{
+  "id": "orchestration-projects",
+  "version": "0.1.0",
+  "harness": "multi",
+  "description": "Small multi-file goals that decompose into 2-3 dependent or independent tasks. The supervisor plans a DAG, Coding Agents work in worktrees, results merge through the queue. Graded by hidden node:test suites run against the integration branch.",
+  "grader": {
+    "type": "exec",
+    "command": "node --test --test-reporter=tap \"__hidden__/*.test.js\"",
+    "ref": "integration branch"
+  },
+  "defaults": {
+    "task_profile": "standard"
+  },
+  "models": [
+    "anthropic:claude-opus-5-5",
+    "anthropic:claude-sonnet-5-5"
+  ],
+  "not_built": [
+    "cost relative to the single-agent (coding-tasks) baseline",
+    "parallel execution with area leases (v0 runs tasks sequentially)"
+  ]
+}

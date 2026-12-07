@@ -1,0 +1,9 @@
+{
+  "id": "lru-cache",
+  "split": "test",
+  "tags": [
+    "feature",
+    "class"
+  ],
+  "task": "Add an exported LRUCache class to src/cache.js. new LRUCache(capacity) takes a positive integer (anything else throws a RangeError). get(key) returns the value or undefined and makes the key most recently used. set(key, value) inserts or updates the key, makes it most recently used, and evicts the least recently used key when the cache holds more than capacity entries. A size getter returns the number of entries."
+}

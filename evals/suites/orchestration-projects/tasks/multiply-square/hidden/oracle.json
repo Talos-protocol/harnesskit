@@ -1,0 +1,98 @@
+{
+  "dag": {
+    "tasks": [
+      {
+        "id": "t1",
+        "title": "multiply",
+        "objective": "Add multiply(a, b) in src/ops.js with a test.",
+        "depends_on": [],
+        "acceptance_command": "node --test test/ops.test.js",
+        "area": [
+          "src/ops.js",
+          "test/ops.test.js"
+        ],
+        "do_not_modify": [],
+        "mechanical": false
+      },
+      {
+        "id": "t2",
+        "title": "square",
+        "objective": "Add square(x) in src/square.js using multiply from src/ops.js, with a test.",
+        "depends_on": [
+          "t1"
+        ],
+        "acceptance_command": "node --test test/square.test.js",
+        "area": [
+          "src/square.js",
+          "test/square.test.js"
+        ],
+        "do_not_modify": [
+          "src/ops.js"
+        ],
+        "mechanical": false
+      }
+    ],
+    "global_acceptance": "node --test",
+    "assumptions": []
+  },
+  "children": {
+    "t1": {
+      "intake": {
+        "task_type": "feature",
+        "summary": "add multiply()",
+        "requirements": [
+          "add multiply()"
+        ],
+        "mentioned_files": [
+          "src/ops.js"
+        ],
+        "difficulty": "low",
+        "intent": "add multiply()",
+        "assumptions": []
+      },
+      "spec": {
+        "files": {
+          "test/ops.test.js": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { multiply } from \"../src/ops.js\";\n\ntest(\"multiply\", () => assert.equal(multiply(3, 4), 12));\n"
+        },
+        "command": "node --test test/ops.test.js"
+      },
+      "localization": [
+        {
+          "path": "src/ops.js"
+        }
+      ],
+      "create": {
+        "src/ops.js": "export function multiply(a, b) {\n  return a * b;\n}\n"
+      }
+    },
+    "t2": {
+      "intake": {
+        "task_type": "feature",
+        "summary": "add square()",
+        "requirements": [
+          "add square()"
+        ],
+        "mentioned_files": [
+          "src/square.js"
+        ],
+        "difficulty": "low",
+        "intent": "add square()",
+        "assumptions": []
+      },
+      "spec": {
+        "files": {
+          "test/square.test.js": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { square } from \"../src/square.js\";\n\ntest(\"square\", () => assert.equal(square(5), 25));\n"
+        },
+        "command": "node --test test/square.test.js"
+      },
+      "localization": [
+        {
+          "path": "src/square.js"
+        }
+      ],
+      "create": {
+        "src/square.js": "import { multiply } from \"./ops.js\";\n\nexport function square(x) {\n  return multiply(x, x);\n}\n"
+      }
+    }
+  }
+}

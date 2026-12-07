@@ -1,0 +1,37 @@
+{
+  "intake": {
+    "task_type": "bugfix",
+    "summary": "chunk() accepts invalid sizes",
+    "requirements": [
+      "throw RangeError unless size is a positive integer",
+      "valid calls unchanged"
+    ],
+    "mentioned_files": [
+      "src/array.js"
+    ],
+    "difficulty": "low",
+    "intent": "invalid sizes fail loudly",
+    "assumptions": [
+      "Infinity is not a valid size"
+    ]
+  },
+  "spec": {
+    "files": {
+      "test/chunk-size.test.js": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { chunk } from \"../src/array.js\";\n\ntest(\"size 0 throws\", () => assert.throws(() => chunk([1], 0), RangeError));\ntest(\"size 1.5 throws\", () => assert.throws(() => chunk([1], 1.5), RangeError));\n"
+    },
+    "command": "node --test test/chunk-size.test.js"
+  },
+  "localization": [
+    {
+      "path": "src/array.js",
+      "symbol": "chunk"
+    }
+  ],
+  "edits": [
+    {
+      "path": "src/array.js",
+      "old": "  if (size <= 0) return [];",
+      "new": "  if (!Number.isInteger(size) || size <= 0) throw new RangeError(`size must be a positive integer, got ${size}`);"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "id": "research-qa",
+  "version": "0.1.0",
+  "harness": "research",
+  "description": "Questions over a recorded corpus about a fictional product (so answers must come from the sources, not prior knowledge), with primary docs, a vendor blog, a forum post, an SEO page with an injection, a contradiction and a version trap. Graded deterministically: required facts (substring or number) must appear in paragraphs that cite claims whose quotes re-verify against the corpus; the citation gate must pass; forbidden assertions must be absent.",
+  "grader": {
+    "type": "research-facts",
+    "judge": "not built"
+  },
+  "defaults": {
+    "profile": "standard",
+    "today": "2026-12-07"
+  },
+  "models": [
+    "anthropic:claude-opus-5-5",
+    "anthropic:claude-sonnet-5-5"
+  ],
+  "not_built": [
+    "LLM judge for answer quality and claim support (rubric, calibration set with human labels, Cohen's kappa >= 0.6); only deterministic fact + citation grading exists",
+    "live web search; the corpus is a fixture"
+  ]
+}
