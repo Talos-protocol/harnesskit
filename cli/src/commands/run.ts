@@ -33,6 +33,7 @@ export const RUN_FLAGS: FlagSpec[] = [
   { name: "cassette", type: "string", valueName: "file", description: "Record model I/O to, or replay it from, a cassette file." },
   { name: "cassette-mode", type: "string", valueName: "mode", description: "Cassette mode.", choices: ["live", "record", "replay"], default: "record" },
   { name: "no-commit", type: "boolean", description: "coding: leave the change uncommitted." },
+  { name: "skip-git-hooks", type: "boolean", description: "coding: commit without running the repository's git hooks (they run by default; failures go back to the model)." },
   { name: "image", type: "string", valueName: "image", description: "coding, triage: run commands in the container sandbox with this OCI image (overrides harnesskit.json \"environment\")." },
   { name: "verbose", type: "boolean", description: "Also show model text, case-file updates and every activity." },
   { name: "crash-after", type: "string", valueName: "n", description: "Testing: simulate a crash after n journal appends (exits 75).", hidden: true },
@@ -185,7 +186,7 @@ async function prepare(ctx: CommandContext, harness: HarnessName, flags: Record<
       baseDir: repo,
       rows: [["repo", displayPath(repo, ctx.cwd)], ["task", truncate(oneLine(task), 90)], ["models", `main ${models.main} · reviewer ${models.reviewer}`], ...env.rows, ...cassetteRow],
       start: async () => {
-        const out = await mod.runCodingAgent({ repo, task, models: { main: models.main, reviewer: models.reviewer }, adapter: main, reviewerAdapter: reviewer, profile, commit: flags["no-commit"] !== true, runId, ...env.sandbox, ...crash });
+        const out = await mod.runCodingAgent({ repo, task, models: { main: models.main, reviewer: models.reviewer }, adapter: main, reviewerAdapter: reviewer, profile, commit: flags["no-commit"] !== true, gitHooks: flags["skip-git-hooks"] === true ? "skip" : "run", runId, ...env.sandbox, ...crash });
         return { outcome: out.outcome, reason: out.reason, runId: out.runId, runDir: out.runDir, commits: out.commits };
       },
     };
@@ -285,7 +286,7 @@ async function prepare(ctx: CommandContext, harness: HarnessName, flags: Record<
     baseDir: repo,
     rows: [["repo", displayPath(repo, ctx.cwd)], ["goal", truncate(oneLine(goal), 90)], ["models", `main ${models.main} · reviewer ${models.reviewer} · worker ${models.worker}`], ...hostOnly, ...cassetteRow],
     start: async () => {
-      const out = await mod.runMultiAgent({ repo, goal, models: { main: models.main, reviewer: models.reviewer }, adapter: main, workerAdapter: worker, taskProfile: profile, runId, ...crash });
+      const out = await mod.runMultiAgent({ repo, goal, models: { main: models.main, reviewer: models.reviewer, worker: models.worker }, adapter: main, workerAdapter: worker, taskProfile: profile, runId, ...crash });
       return { outcome: out.outcome, reason: out.reason, runId: out.runId, runDir: out.runDir, integrationBranch: out.integrationBranch };
     },
   };

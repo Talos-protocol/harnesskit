@@ -108,7 +108,7 @@ if (harness === "coding") {
   const out = await runMultiAgent({
     repo: resolve(v.repo!),
     goal: v.goal,
-    models: { main: v.model!, reviewer: v.reviewer! },
+    models: { main: v.model!, reviewer: v.reviewer!, worker: v.worker! },
     adapter: adapterFor(v.model!),
     workerAdapter: adapterFor(v.worker!),
     taskProfile: v.profile as Profile,

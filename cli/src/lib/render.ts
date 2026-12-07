@@ -175,7 +175,10 @@ export class RunRenderer {
         const name = this.activities.get(String(d["key"])) ?? "";
         this.activities.delete(String(d["key"]));
         if (QUIET_ACTIVITIES.test(name)) break;
-        if (name.startsWith("git.commit") && typeof d["result"] === "string") out(`  ${c.dim("›")} commit ${c.yellow(d["result"].slice(0, 7))}`);
+        const res = d["result"] as { ok?: boolean; sha?: string; output?: string } | string | undefined;
+        const sha = typeof res === "string" ? res : res?.ok ? res.sha : undefined;
+        if (name.startsWith("git.commit") && sha) out(`  ${c.dim("›")} commit ${c.yellow(sha.slice(0, 7))}`);
+        else if (name.startsWith("git.commit") && typeof res === "object" && res?.ok === false) out(`  ${c.dim("›")} commit ${c.red("✗ git hook failed")} ${c.dim("· output sent back to the model")}`);
         else if (name === "capsule.write") out(`  ${c.dim("›")} repro capsule written`);
         else if (SHOWN_ACTIVITIES.test(name) || this.verbose) out(`  ${c.dim("›")} ${c.dim(name)}${d["reconciled"] ? c.dim(" (reconciled)") : ""}`);
         break;
