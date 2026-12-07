@@ -4,6 +4,7 @@ import { isMissing, loadCliSpec, loadNotBuilt, loadRegistryNames, type CliSpec }
 import type { Context, Finding } from "../lib/types.ts";
 import { htmlPages } from "../lib/types.ts";
 import { harnessDir, readJsonFile, truncate } from "../lib/util.ts";
+import { check as checkSyncedData } from "../../scripts/sync-data.ts";
 
 export interface Invocation {
   line: string;
@@ -176,6 +177,22 @@ export function docsCheck(ctx: Context): Finding[] {
         }
       }
     }
+  }
+
+  // 5. The site renders from copies in src/data/ (it deploys without ../), so
+  //    those copies must match their sources in this repository.
+  try {
+    const stale = checkSyncedData(ctx.repoRoot);
+    for (const s of stale)
+      findings.push({
+        level: "error",
+        rule: "data-stale",
+        message: `src/data/${s.file} ${s.problem === "missing" ? "is missing" : "differs from"} ${s.source}; run \`pnpm sync-data\``,
+        text: s.file,
+      });
+    if (stale.length === 0) findings.push({ level: "info", rule: "data-synced", message: "src/data/*.json matches its sources" });
+  } catch (err) {
+    findings.push({ level: "error", rule: "data-stale", message: `could not regenerate src/data: ${(err as Error).message}` });
   }
 
   return findings;
