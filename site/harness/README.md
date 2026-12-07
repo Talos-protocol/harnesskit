@@ -2,7 +2,7 @@
 
 `pnpm verify` decides when the site is done. It builds the site, starts it, crawls every page in Chromium and runs eight checks. Each check passes, fails or skips. Any failure makes the exit code non-zero.
 
-The harness exists before the docs and guides pages. A page counts as done when `pnpm verify` passes with it in place. The [baseline](#baseline-2026-12-07) below lists everything that fails today and is the to-do list for the docs workstream.
+A page counts as done when `pnpm verify` passes with it in place. [Status](#status-2026-12-07) below has the current results and what was fixed to get there from the original landing-page baseline.
 
 ## Running it
 
@@ -56,8 +56,8 @@ links       FAIL    22      9     2.1s   22 error(s), 9 warning(s)
 | `build` | `next build`. Reads the route list from `.next/app-path-routes-manifest.json`, or from the build output if that file is missing. | A build error or type error |
 | `links` | Crawls from `/` and from every route in `config.json` `expectedRoutes`. Every internal page is fetched for its status. Each 2xx HTML page is rendered and its links are followed. | A non-2xx response, a missing expected route, a `#fragment` with no matching id on its target page, or a placeholder href: `#`, empty, `TODO`/`TBD`, `javascript:`, anything in `placeholderHrefs`, or a hash-only link with no target. It warns when a nav link points at an in-page section while a route with the same name is expected (`#registry` vs `/registry`). External links are listed, and fetched only with `--external`. |
 | `claims` | The honesty rules in `claims.json`. See [Claims](#claims-claimsjson-and-data-claim-source). | Banned copy or markup, an unsourced metric, a claim that does not match its source, or a benchmark page without "pending" |
-| `docs` | Docs against reality. See [Docs vs reality](#docs-vs-reality). | An unknown `harnesskit` command or flag, a missing repo path, an unknown registry item, or a not-built feature presented as available |
-| `a11y` | axe-core with `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa` and `best-practice` on every crawled page. It runs once per colour scheme only if the site renders differently in light and dark. The site is dark-only today, so it runs once. | Serious and critical violations. Moderate and minor ones are warnings. |
+| `docs` | Docs against reality. See [Docs vs reality](#docs-vs-reality). | An unknown `harnesskit` command or flag, a missing repo path, an unknown registry item, a not-built feature presented as available, or `src/data/` out of sync with its sources |
+| `a11y` | axe-core with `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa` and `best-practice` on every crawled page. It runs once per colour scheme only if the site renders differently in light and dark. The site has a light palette, so it runs twice. | Serious and critical violations. Moderate and minor ones are warnings. |
 | `responsive` | Every page at 360, 768, 1280 and 1920px wide. Takes full-page screenshots. | `document.documentElement.scrollWidth > innerWidth`. The finding names the outermost overflowing elements. |
 | `console` | Every browser visit: the crawl, a11y and responsive passes. The crawl and a11y passes emulate `prefers-reduced-motion: reduce`, and the responsive pass does not, so both preferences are covered. | A `console.error`, an uncaught exception, a failed request, or a 4xx/5xx subresource |
 | `meta` | Every crawled page. | A missing or duplicate `<title>`, a missing meta description, an `<h1>` count other than 1, or a missing `<html lang>`. A missing `og:title` or `og:description` fails when the layout provides one on `/`. A canonical or `og:url` that does not match the page fails. A canonical missing from one page fails once any page has one; while no page has one, that is a warning. A duplicate description, or an `og:title` inherited from the site default, is a warning. |
@@ -116,10 +116,15 @@ Use the most specific element: the number itself, a table cell or a stat tile. A
 
 ### Benchmarks
 
-Pages matching `config.json` `benchmarkPages` (`/`, `/benchmarks`, `/benchmarks/**`) are benchmark pages.
+Pages matching `config.json` `benchmarkPages` (`/`, `/benchmarks`, `/benchmarks/**`, `/docs/evals`, `/docs/agents/**`) are benchmark pages.
 
 - While `evals/results/latest.json` does not exist, every benchmark page must show the word "pending".
-- Once the file exists, mark each row or tile with `data-benchmark-id="<entry id>"`. Then:
+- Once the file exists, mark each row or tile with `data-benchmark-id="<entry id>"`. For the export format the evals CLI writes (`"schema": "harnesskit-evals/latest/…"`), the entries are:
+  - `<component eval id>` for each L2 result, such as `triage.grounding_gate` (status `measured`);
+  - `<suite>/sanity/oracle` and `<suite>/sanity/null` (status `sanity`);
+  - `<suite>/<model>` for each expected live-model run, such as `coding-tasks/anthropic:claude-opus-5-5`, with its own status (`pending` today).
+
+  Then:
   - an id that is not in the results fails (`benchmark-unknown`);
   - a row for a pending entry must contain "pending" (`pending-missing`);
   - every pending entry must appear on some benchmark page (`pending-entry-absent`);
@@ -179,17 +184,20 @@ The banned list covers:
 | Every repo path mentioned in page text, or in a `github.com/<o>/<r>/(blob\|tree)/<ref>/<path>` link, must exist | the repository | always runs |
 | Registry item names must exist: the arguments of `harnesskit add …`, and every `[data-registry-item="<name>"]` | `registry/registry.json` | skip (`skip:registry`), listing the names |
 | Copy must not present an item from the README's **Not built yet** list as available | `README.md` + `harness/features.json` | skip if the README paragraph is missing |
+| The site's data copies in `src/data/` must equal what `scripts/sync-data.ts` generates from the repository (`data-stale`) | `cli/`, `registry/`, `evals/results/latest.json`, `capabilities/anthropic.json`, `README.md` | error if a source is missing |
 
 Details:
 
 - **Commands.** The invocation may be prefixed with `$ `, `npx`, `pnpm dlx`, `uvx`, `pipx run` or `bunx`, and is split on `&&`, `;` and `|`.
+  - Lines are split outside quotes, so `--task "a; b"` stays one argument.
   - Placeholders (`<name>`, `[opts]`, `…`) are ignored.
   - The docs convention is that positional arguments come before flags, so a bare token after a flag is read as that flag's value (`--lang ts`).
   - Subcommands are resolved as deep as the help tree goes (`harnesskit repro run`).
   - The flags allowed for a command are its own flags, its parent commands' flags, the global flags, and `--help`, `-h`, `--version`, `-V` and `--json`.
+  - A command marked `"passthrough": true` in the help JSON (`eval`, `conformance`) forwards every argument to another CLI, so its flags are not checked; the command itself still must exist.
 - **Help JSON shape.** The format is normalised loosely: `{ commands: [...] }`, a top-level array, or an object keyed by command name. Each command has the shape `{ name, aliases?, flags|options: ["--x <v>" | { name|long|short }], subcommands|commands }`. Global flags come from top-level `flags`, `options` or `globalFlags`.
 - **Registry JSON shape.** `registry/registry.json` may be `{ items: [...] }`, an array, or a map keyed by id. A name matches an item's `id`, `name`, `slug` or alias, or the last segment of its id (`context/segment-reset` matches `segment-reset`).
-- **Repo paths.** Paths are recognised by their first segment, from `config.json` `repoPathRoots` (`ts/`, `docs/`, `evals/` and so on). Path-like text preceded by `/`, `.`, `@` or `:` is skipped, which excludes URLs and site routes.
+- **Repo paths.** Paths are recognised by their first segment, from `config.json` `repoPathRoots` (`ts/`, `docs/`, `evals/` and so on). Path-like text preceded by `/`, `.`, `@` or `:` is skipped, which excludes URLs and site routes. A missing path under a `generatedPaths` entry (`registry/r`, `evals/results/runs`) is accepted only if git ignores it: it is a documented build output, not a typo.
 - **Not-built features.** `features.json` maps a phrase from the README's not-built list to a regex over site copy:
 
   ```json
@@ -227,12 +235,39 @@ Details:
 | `widths` | Viewport widths for `responsive` |
 | `benchmarkPages` | Page globs where benchmark results appear |
 | `repoPathRoots` | First path segments recognised as repo paths |
+| `generatedPaths` | Documented, gitignored build-output directories whose paths may be named on the site without existing in a fresh checkout |
 | `ignoreConsole`, `ignoreRequests` | Regexes for console messages or requests to ignore. Prefetch requests aborted by navigation are ignored. |
 | `axe` | `tags`, the `failImpacts` that fail the check, and `disableRules` |
 
-## Baseline (2026-12-07)
+## Status (2026-12-07)
 
-These are the results against the current landing page. It is a single route, `/`, with hash-placeholder navigation.
+With the docs site in place, every check passes and none is skipped:
+
+| check | status | errors | warnings |
+|---|---|---|---|
+| build | PASS | 0 | 0 (32 routes) |
+| links | PASS | 0 | 0 |
+| claims | PASS | 0 | 0 |
+| docs | PASS | 0 | 0 (cli, registry, features and data sub-checks all run) |
+| a11y | PASS | 0 | moderate/minor only, light and dark |
+| responsive | PASS | 0 | 0 |
+| console | PASS | 0 | 0 |
+| meta | PASS | 0 | 0 |
+
+Harness changes made with the docs workstream:
+
+- `docs` gained the `data-stale` sub-check, which compares `src/data/` with what `scripts/sync-data.ts` generates.
+- `loadEvalResults` understands the evals export format. Before, it found no entries in it, so every pending check passed vacuously.
+- Command lines are split outside quotes. Before, `--task "add(2, 3) returns -1; fix it"`, an example in the CLI's own help, was split at the `;` and failed.
+- Passthrough commands (`eval`, `conformance`) are not flag-checked, because their flags belong to the wrapped CLI. Before, the CLI's own `eval` examples failed.
+- `generatedPaths` accepts named build outputs that git ignores. The CLI's help text names `registry/r/`.
+- `features.json`: the rows whose README items are now built (`harnesskit add`, the eval runner, `repro run`) were removed, and rows were added for npm publishing (`npx harnesskit`), the queue executor and approval signals, and the LLM judge and L4 matrix. The memory, adapter, ports and env rows match more phrasings.
+- `config.json`: `expectedRoutes` is the full route list, and `/docs/evals` and `/docs/agents/**` are benchmark pages.
+- `claims.json`: `95% CI` is ignored as the confidence level of a Wilson interval, not a measurement.
+
+## Baseline (2026-12-07, before the docs site)
+
+These were the results against the original landing page, a single route, `/`, with hash-placeholder navigation. They are kept as the record of what the docs workstream fixed.
 
 | check | status | errors | warnings |
 |---|---|---|---|
@@ -321,7 +356,7 @@ Each of these can be fixed in one of two ways:
 - make the copy describe what exists;
 - mark it as roadmap with `data-feature-status="planned"`, with visible wording such as "planned" or "coming", because the attribute alone is not visible to readers.
 
-### Skipped today, and run automatically once inputs land
+### Skipped at the baseline, and run automatically once inputs landed
 
 - `docs` `skip:cli`: `cli/src/index.ts` is absent. These 8 invocations are unverified: `npx harnesskit init`, `npx harnesskit add coding|bug-triage|deep-research|multi-agent`, and `npx harnesskit benchmark --all`.
 - `docs` `skip:registry`: `registry/registry.json` is absent. These names are unverified: `coding`, `bug-triage`, `deep-research`, `multi-agent`.

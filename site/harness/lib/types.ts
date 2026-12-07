@@ -133,6 +133,12 @@ export interface HarnessConfig {
   widths: number[];
   benchmarkPages: string[];
   repoPathRoots: string[];
+  /**
+   * Documented build-output directories (e.g. `registry/r`). A missing repo
+   * path under one of these is accepted only if git ignores it, i.e. it is a
+   * generated location rather than a typo.
+   */
+  generatedPaths?: { path: string; reason: string }[];
   ignoreConsole: string[];
   ignoreRequests: string[];
   axe: { tags: string[]; failImpacts: string[]; disableRules: string[] };

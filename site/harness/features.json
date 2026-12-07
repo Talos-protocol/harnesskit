@@ -2,19 +2,9 @@
   "$comment": "Heuristic map from site copy to the root README's '**Not built yet**' list. If a feature's `readme` text still appears in that list, any page text matching `site` (outside an element marked data-feature-status=\"planned\") fails the docs check. When the README drops the item, the feature counts as built and the rule passes on its own.",
   "features": [
     {
-      "id": "registry-cli",
-      "readme": "registry and `npx harnesskit add`",
-      "site": "\\bharnesskit (?:init|add|list|diff|update)\\b"
-    },
-    {
-      "id": "eval-runner",
-      "readme": "eval runner and suites",
-      "site": "\\bharnesskit benchmark\\b"
-    },
-    {
-      "id": "repro-run",
-      "readme": "`harnesskit repro run`",
-      "site": "\\bharnesskit repro\\b"
+      "id": "npm-publishing",
+      "readme": "npm publishing and a hosted registry",
+      "site": "\\bnpx harnesskit\\b|\\bnpm (?:i|install)(?: -[DgS])* harnesskit\\b|\\bhosted registry is (?:live|available)\\b"
     },
     {
       "id": "checkpoints",
@@ -24,17 +14,22 @@
     {
       "id": "memory-layer",
       "readme": "memory layer",
-      "site": "\\b(?:episodic|semantic|shared)[ -]memory\\b|\\bsession, episodic\\b|\\bcommon memory layer\\b"
+      "site": "\\b(?:episodic|semantic|shared|vector)[ -]memory\\b|\\bsession, episodic\\b|\\bcommon memory layer\\b|\\bmemory (?:layer|snapshots?|store)\\b"
     },
     {
       "id": "other-adapters",
       "readme": "OpenAI / Google / OpenAI-compatible adapters",
-      "site": "\\bmodel[- ]agnostic\\b|\\b(?:OpenAI|Gemini|Google) (?:adapter|models?|support)\\b"
+      "site": "\\bmodel[- ]agnostic\\b|\\b(?:OpenAI|Gemini|Google)(?:-compatible)? (?:adapters?|models?|support)\\b"
     },
     {
       "id": "elite-profile",
       "readme": "elite-profile machinery",
-      "site": "\\bparallel candidates\\b|\\bfork(?:/| and )backtrack\\b"
+      "site": "\\bparallel candidates\\b|\\bfork(?:/| and )backtrack\\b|\\blead[- ]judgment\\b"
+    },
+    {
+      "id": "queue-executor",
+      "readme": "queue executor, leases, timers and approval signals",
+      "site": "\\bqueue executor\\b|\\bapproval signals?\\b|\\bdurable timers?\\b"
     },
     {
       "id": "live-web-search",
@@ -44,12 +39,17 @@
     {
       "id": "harness-ports",
       "readme": "harness ports to Python and Rust",
-      "site": "\\b(?:pip install|uvx|pipx run|cargo install) harnesskit\\b"
+      "site": "\\b(?:pip install|uvx|pipx run|cargo install) harnesskit\\b|\\b(?:Python|Rust) (?:harness(?:es)?|ports?)\\b"
     },
     {
       "id": "env-builder",
       "readme": "EnvSpec / env.lock builder",
-      "site": "\\benv\\.lock\\b|\\bEnvSpec\\b"
+      "site": "\\benv\\.lock\\b|\\bEnvSpec\\b|\\bHTTP (?:recording proxy|cassettes?)\\b"
+    },
+    {
+      "id": "live-eval-results",
+      "readme": "live-model eval results, the LLM judge and the L4 model matrix",
+      "site": "\\bLLM judge\\b|\\bL4 (?:model )?matrix\\b|\\blive[- ]model (?:scores?|results?) (?:are|is) (?:in|out|published|available)\\b"
     }
   ]
 }

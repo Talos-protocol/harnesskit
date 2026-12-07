@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { isMissing, loadCliSpec, loadNotBuilt, loadRegistryNames, type CliSpec } from "../lib/inputs.ts";
@@ -16,11 +17,34 @@ export interface Invocation {
 const PLACEHOLDER = /^(?:<.*>|\[.*\]|\{.*\}|…|\.\.\.|\$\w+|".*"|'.*')$/;
 
 /** Find `harnesskit …` invocations in a code block (`npx`, `pnpm dlx`, `uvx`, `$ ` prompts allowed). */
+/** Split a shell line on `&&`, `||`, `;` and `|`, but not inside quotes (`--task "a; b"`). */
+export function splitShell(line: string): string[] {
+  const out: string[] = [];
+  let cur = "";
+  let quote: string | null = null;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (quote) {
+      if (ch === quote) quote = null;
+      cur += ch;
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+      cur += ch;
+    } else if (ch === ";" || ch === "|" || (ch === "&" && line[i + 1] === "&")) {
+      if ((ch === "|" || ch === "&") && line[i + 1] === ch) i++;
+      out.push(cur.trim());
+      cur = "";
+    } else cur += ch;
+  }
+  out.push(cur.trim());
+  return out.filter(Boolean);
+}
+
 export function parseInvocations(code: string): Invocation[] {
   const out: Invocation[] = [];
   for (const rawLine of code.split("\n")) {
     const line = rawLine.trim();
-    for (const seg of line.split(/\s*(?:&&|\|\||;|\|)\s*/)) {
+    for (const seg of splitShell(line)) {
       const m = seg.match(/(?:^|[\s($])(?:(?:npx|bunx|uvx|pnpm dlx|pnpm exec|yarn dlx|pipx run)(?:\s+-y)?\s+)?harnesskit(?=\s|$)(.*)$/);
       if (!m) continue;
       const tokens = (m[1].replace(/\s#.*$/, "").match(/"[^"]*"|'[^']*'|\S+/g) ?? []);
@@ -59,6 +83,18 @@ function resolveCommand(spec: CliSpec, inv: Invocation): { path: string | null; 
   return { path: pathSoFar, consumed };
 }
 
+/** True if git ignores `rel` (as a file or, for `dir/` patterns, as a directory) in the repository at `root`. */
+function gitIgnored(root: string, rel: string): boolean {
+  return [rel, `${rel}/`].some((p) => {
+    try {
+      execFileSync("git", ["check-ignore", "-q", "--no-index", p], { cwd: root, stdio: "ignore" });
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
 interface FeatureMap {
   features: { id: string; readme: string; site: string; flags?: string }[];
 }
@@ -92,6 +128,9 @@ export function docsCheck(ctx: Context): Finding[] {
         findings.push({ ...base, level: "error", rule: "cli-unknown-command", message: `"harnesskit ${inv.positional[0]}" is not a command in ${cli.source}` });
         continue;
       }
+      // Passthrough commands (`eval`, `conformance`) forward every argument to
+      // the wrapped CLI, so their flags are not in help --json.
+      if (cli.commands.get(cmd)?.passthrough) continue;
       const allowed = new Set(cli.globalFlags);
       const parts = cmd.split(" ");
       for (let i = 1; i <= parts.length; i++) cli.commands.get(parts.slice(0, i).join(" "))?.flags.forEach((f) => allowed.add(f));
@@ -113,6 +152,11 @@ export function docsCheck(ctx: Context): Finding[] {
     if (seenPath.has(key)) return;
     seenPath.add(key);
     if (!existsSync(path.join(ctx.repoRoot, clean))) {
+      const generated = (ctx.config.generatedPaths ?? []).find((g) => clean === g.path || clean.startsWith(`${g.path}/`));
+      if (generated && gitIgnored(ctx.repoRoot, clean)) {
+        findings.push({ level: "info", rule: "repo-path-generated", message: `${clean} is a generated, gitignored path (${generated.reason})`, page, selector });
+        return;
+      }
       findings.push({ level: "error", rule: "repo-path-missing", message: `repo path ${clean} does not exist`, page, selector, text: truncate(context) });
     }
   };
