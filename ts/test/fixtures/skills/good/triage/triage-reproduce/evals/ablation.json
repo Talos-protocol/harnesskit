@@ -1,0 +1,4 @@
+{
+  "sections": ["Steps", "Recovery"],
+  "models": ["tier-a", "tier-b"]
+}
