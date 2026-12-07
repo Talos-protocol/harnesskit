@@ -1,4 +1,6 @@
 {
+  "split": "dev",
+  "version": "1",
   "description": "Labelled (glob, path) pairs for the Multi-Agent ownership matcher (globMatch), used for task `area` and `do_not_modify`.",
   "label_policy": "matches = what minimatch/bash globstar would answer with dot files allowed: `*` and `?` stay within one path segment, `**` spans zero or more whole segments, `[...]` is a character class, a leading `./` is ignored, and matching is case-sensitive. A missed match on `area` causes a false scope violation; a missed match on `do_not_modify` lets a protected file change. Labels were written before running the matcher.",
   "cases": [

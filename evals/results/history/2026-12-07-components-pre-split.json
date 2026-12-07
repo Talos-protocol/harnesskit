@@ -1,0 +1,743 @@
+{
+  "schema": "harnesskit-evals/history/0.1",
+  "note": "Component results before the dev/test split (2026-12-07). Every fixture here is what is now the DEV split, at fixture version 1 (triage-grounding v1 has two grounded claims without a `field`). research.quote_verifier mixed quote fidelity and claim support; it was split into research.quote_fidelity and research.claim_support. Kept unchanged for history; see evals/components/CHANGELOG.md.",
+  "source": "evals/results/latest.json at commit aa740bc",
+  "generated_at": "2026-12-07T09:44:42.864Z",
+  "components": {
+    "schema": "harnesskit-evals/components/0.1",
+    "kind": "components",
+    "provenance": {
+      "git_sha": "637bed1346d810ba2134f67e3581409e921cd8e3",
+      "git_dirty": false,
+      "spec_version": "harnesskit/0.1",
+      "suite_version": null,
+      "harness": null,
+      "harness_version": null,
+      "model": null,
+      "date": "2026-12-07T09:43:39.289Z",
+      "node_version": "v24.10.0",
+      "platform": "darwin-arm64",
+      "trial_seeds": [],
+      "adapter": "none (deterministic, no model)",
+      "command": "node ts/src/evals/cli.ts components"
+    },
+    "results": [
+      {
+        "id": "triage.grounding_gate",
+        "title": "Bug Triage grounding gate: grounded vs. ungrounded impact numbers",
+        "component": "ts/src/harnesses/triage/observability.ts#groundingFailures",
+        "fixtures": "evals/components/triage-grounding.json",
+        "positive": "claim flagged as ungrounded (gate rejects it)",
+        "notes": [
+          "Fields: 18 fixture claims carry no field and are named <metric>.<key>, so the eval cites /<key>; 8 have free-text names and reach the gate without a field (always rejected). No labels were changed."
+        ],
+        "metrics": {
+          "main": {
+            "n": 26,
+            "tp": 14,
+            "fp": 2,
+            "tn": 10,
+            "fn": 0,
+            "precision": 0.875,
+            "recall": 1,
+            "accuracy": 0.9231,
+            "accuracy_ci95": [
+              0.7586,
+              0.9786
+            ]
+          }
+        },
+        "by_category": {
+          "exact": {
+            "n": 8,
+            "correct": 7
+          },
+          "rounding": {
+            "n": 4,
+            "correct": 4
+          },
+          "unit-conversion": {
+            "n": 1,
+            "correct": 1
+          },
+          "attribution": {
+            "n": 2,
+            "correct": 2
+          },
+          "fabricated": {
+            "n": 4,
+            "correct": 4
+          },
+          "field-misattribution": {
+            "n": 4,
+            "correct": 4
+          },
+          "nested-field": {
+            "n": 1,
+            "correct": 0
+          },
+          "derived": {
+            "n": 2,
+            "correct": 2
+          }
+        },
+        "failures": [
+          {
+            "id": "exact-log-matches",
+            "category": "exact",
+            "expected": "grounded",
+            "got": "rejected (no field)",
+            "correct": false,
+            "note": "gate: error log lines matching 'Cannot read properties'=412 lines: no field; give the JSON pointer of the value in the result of run-a:9 (numeric fields of run-a:9: /matches, /templates/0/count, /templates/1/count); fixture claim has no field and its free-text name names none"
+          },
+          {
+            "id": "nested-template-count",
+            "category": "nested-field",
+            "expected": "grounded",
+            "got": "rejected (no field)",
+            "correct": false,
+            "note": "gate: errors matching the undefined-property template=377 lines: no field; give the JSON pointer of the value in the result of run-a:9 (numeric fields of run-a:9: /matches, /templates/0/count, /templates/1/count); fixture claim has no field and its free-text name names none"
+          }
+        ],
+        "duration_ms": 1
+      },
+      {
+        "id": "triage.dedup_fingerprint",
+        "title": "Bug Triage duplicate scoring: fingerprint + similarity on labelled issue pairs",
+        "component": "ts/src/harnesses/triage/fingerprint.ts#similarity",
+        "fixtures": "evals/components/triage-dedup.json",
+        "positive": "pair scored as duplicate (similarity >= threshold)",
+        "metrics": {
+          "candidate@0.25": {
+            "n": 20,
+            "tp": 11,
+            "fp": 3,
+            "tn": 6,
+            "fn": 0,
+            "precision": 0.7857,
+            "recall": 1,
+            "accuracy": 0.85,
+            "accuracy_ci95": [
+              0.6396,
+              0.9476
+            ]
+          },
+          "auto_duplicate@0.9": {
+            "n": 20,
+            "tp": 7,
+            "fp": 0,
+            "tn": 9,
+            "fn": 4,
+            "precision": 1,
+            "recall": 0.6364,
+            "accuracy": 0.8,
+            "accuracy_ci95": [
+              0.584,
+              0.9193
+            ]
+          }
+        },
+        "by_category": {
+          "same-trace": {
+            "n": 6,
+            "correct": 6
+          },
+          "partial-trace": {
+            "n": 3,
+            "correct": 3
+          },
+          "no-trace": {
+            "n": 2,
+            "correct": 2
+          },
+          "generic-error": {
+            "n": 1,
+            "correct": 1
+          },
+          "near-duplicate": {
+            "n": 5,
+            "correct": 3
+          },
+          "vocabulary": {
+            "n": 2,
+            "correct": 1
+          },
+          "unrelated": {
+            "n": 1,
+            "correct": 1
+          }
+        },
+        "failures": [
+          {
+            "id": "same-frames-different-variable",
+            "category": "near-duplicate",
+            "expected": "distinct",
+            "got": "score 0.482 (\u2265 0.25)",
+            "correct": false,
+            "note": "candidate threshold 0.25"
+          },
+          {
+            "id": "same-function-different-error",
+            "category": "near-duplicate",
+            "expected": "distinct",
+            "got": "score 0.549 (\u2265 0.25)",
+            "correct": false,
+            "note": "candidate threshold 0.25"
+          },
+          {
+            "id": "shared-vocabulary-different-bug",
+            "category": "vocabulary",
+            "expected": "distinct",
+            "got": "score 0.666 (\u2265 0.25)",
+            "correct": false,
+            "note": "candidate threshold 0.25"
+          },
+          {
+            "id": "extra-wrapper-frame",
+            "category": "partial-trace",
+            "expected": "duplicate",
+            "got": "score 0.725 (< 0.9)",
+            "correct": false,
+            "note": "auto-duplicate threshold 0.9"
+          },
+          {
+            "id": "symptom-only-paraphrase",
+            "category": "no-trace",
+            "expected": "duplicate",
+            "got": "score 0.38 (< 0.9)",
+            "correct": false,
+            "note": "auto-duplicate threshold 0.9"
+          },
+          {
+            "id": "trace-vs-description",
+            "category": "no-trace",
+            "expected": "duplicate",
+            "got": "score 0.334 (< 0.9)",
+            "correct": false,
+            "note": "auto-duplicate threshold 0.9"
+          },
+          {
+            "id": "renamed-function-after-refactor",
+            "category": "partial-trace",
+            "expected": "duplicate",
+            "got": "score 0.776 (< 0.9)",
+            "correct": false,
+            "note": "auto-duplicate threshold 0.9"
+          }
+        ],
+        "notes": [
+          "by_category counts are at the candidate threshold (0.25).",
+          "In the harness, pairs above the candidate threshold go to a model adjudicator; only the auto-duplicate operating point acts without a model, so its precision is the safety number.",
+          "IDF corpus: all 40 issue texts in the fixture set, standing in for the tracker pool.",
+          "scores: same-trace-line-numbers=1, absolute-path-prefixes=1, volatile-ids-in-message=1, timeout-values-differ=1, python-trace=1, uuid-in-message=1, extra-wrapper-frame=0.725, bundled-vs-source-paths=1, symptom-only-paraphrase=0.38, trace-vs-description=0.334, renamed-function-after-refactor=0.776, generic-error-different-feature=0.019, same-frames-different-variable=0.482, same-function-different-error=0.549, same-message-different-path=0.126, shared-vocabulary-different-bug=0.666, same-file-different-function=0, unrelated=0, same-title-different-traces=0.133, python-same-error-different-file=0.125"
+        ],
+        "duration_ms": 3
+      },
+      {
+        "id": "research.quote_verifier",
+        "title": "Deep Research evidence verifier: supported, unsupported and altered quotes",
+        "component": "ts/src/harnesses/research/index.ts#verifyEvidence",
+        "fixtures": "evals/components/research-quotes.json",
+        "positive": "finding rejected by the verifier",
+        "metrics": {
+          "quote_verification": {
+            "n": 25,
+            "tp": 13,
+            "fp": 0,
+            "tn": 12,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "accuracy": 1,
+            "accuracy_ci95": [
+              0.8668,
+              1
+            ]
+          },
+          "claim_support": {
+            "n": 25,
+            "tp": 14,
+            "fp": 1,
+            "tn": 7,
+            "fn": 3,
+            "precision": 0.9333,
+            "recall": 0.8235,
+            "accuracy": 0.84,
+            "accuracy_ci95": [
+              0.6535,
+              0.936
+            ]
+          }
+        },
+        "by_category": {
+          "verbatim": {
+            "n": 5,
+            "correct": 5
+          },
+          "altered": {
+            "n": 7,
+            "correct": 7
+          },
+          "attribution": {
+            "n": 3,
+            "correct": 3
+          },
+          "empty": {
+            "n": 3,
+            "correct": 3
+          },
+          "typography": {
+            "n": 3,
+            "correct": 3
+          },
+          "unsupported": {
+            "n": 4,
+            "correct": 4
+          }
+        },
+        "failures": [
+          {
+            "id": "line-break-in-source",
+            "category": "verbatim",
+            "expected": "reject (claim unsupported)",
+            "got": "accepted",
+            "correct": false,
+            "note": "[claim_support] quote spans a line break in the source; the claim generalizes a vendor test to production"
+          },
+          {
+            "id": "date-reformatted",
+            "category": "altered",
+            "expected": "accept (claim supported)",
+            "got": "rejected: quote not found verbatim in https://docs.northwind.example/ingest/3.0/release-notes",
+            "correct": false,
+            "note": "[claim_support] same fact, but the quoted words are not in the source"
+          },
+          {
+            "id": "fragment-only",
+            "category": "unsupported",
+            "expected": "reject (claim unsupported)",
+            "got": "accepted",
+            "correct": false,
+            "note": "[claim_support] a 5-character fragment does not establish what the number measures"
+          },
+          {
+            "id": "wrong-version",
+            "category": "unsupported",
+            "expected": "reject (claim unsupported)",
+            "got": "accepted",
+            "correct": false,
+            "note": "[claim_support]"
+          }
+        ],
+        "notes": [
+          "quote_verification scores the quote check alone (verifyEvidence without a claim): is each quote in the named source, modulo case, whitespace and typography? claim_support scores the full verifier as the harness calls it (with the claim text), which adds a deterministic lexical relevance floor (relevanceProblem: at least 50% of the claim's content words, and one of its numbers or names if it has any, must appear in the quotes). That floor is not entailment: contradictions, overgeneralizations and wrong versions that reuse the quote's words still pass. A model-judge entailment check is not built.",
+          "by_category counts are for quote_verification."
+        ],
+        "duration_ms": 2
+      },
+      {
+        "id": "coding.code_edit_protection",
+        "title": "code_edit: unique-match and stale-write protection",
+        "component": "ts/src/tools/code.ts#code_edit",
+        "fixtures": "evals/components/code-edit.json",
+        "positive": "edit rejected (protection triggered)",
+        "notes": [
+          "A row also counts as wrong when the tool's verdict is right but the file content is not what the label expects."
+        ],
+        "metrics": {
+          "main": {
+            "n": 23,
+            "tp": 12,
+            "fp": 0,
+            "tn": 11,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "accuracy": 1,
+            "accuracy_ci95": [
+              0.8569,
+              1
+            ]
+          }
+        },
+        "by_category": {
+          "basic": {
+            "n": 5,
+            "correct": 5
+          },
+          "unviewed": {
+            "n": 1,
+            "correct": 1
+          },
+          "stale": {
+            "n": 4,
+            "correct": 4
+          },
+          "unique-match": {
+            "n": 8,
+            "correct": 8
+          },
+          "paths": {
+            "n": 3,
+            "correct": 3
+          },
+          "after-resume": {
+            "n": 2,
+            "correct": 2
+          }
+        },
+        "failures": [],
+        "duration_ms": 17
+      },
+      {
+        "id": "multi.validate_dag",
+        "title": "Multi-Agent DAG validator: valid plans vs. cycles, bad references, missing criteria, ownership conflicts",
+        "component": "ts/src/harnesses/multi/index.ts#validateDag",
+        "fixtures": "evals/components/multi-dag.json",
+        "positive": "plan rejected as invalid",
+        "notes": [
+          "A thrown exception counts as a rejection (the harness would refuse the plan), but is listed in failures' notes when it happens on a valid plan."
+        ],
+        "metrics": {
+          "main": {
+            "n": 24,
+            "tp": 17,
+            "fp": 0,
+            "tn": 7,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "accuracy": 1,
+            "accuracy_ci95": [
+              0.862,
+              1
+            ]
+          }
+        },
+        "by_category": {
+          "valid": {
+            "n": 7,
+            "correct": 7
+          },
+          "cycle": {
+            "n": 3,
+            "correct": 3
+          },
+          "reference": {
+            "n": 3,
+            "correct": 3
+          },
+          "criteria": {
+            "n": 2,
+            "correct": 2
+          },
+          "area": {
+            "n": 2,
+            "correct": 2
+          },
+          "malformed": {
+            "n": 5,
+            "correct": 5
+          },
+          "ownership-conflict": {
+            "n": 2,
+            "correct": 2
+          }
+        },
+        "failures": [],
+        "duration_ms": 1
+      },
+      {
+        "id": "multi.ownership_globs",
+        "title": "Multi-Agent ownership globs (task area / do_not_modify)",
+        "component": "ts/src/harnesses/multi/index.ts#globMatch",
+        "fixtures": "evals/components/multi-globs.json",
+        "positive": "path matches the glob",
+        "notes": [],
+        "metrics": {
+          "main": {
+            "n": 26,
+            "tp": 15,
+            "fp": 0,
+            "tn": 11,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "accuracy": 1,
+            "accuracy_ci95": [
+              0.8713,
+              1
+            ]
+          }
+        },
+        "by_category": {
+          "literal": {
+            "n": 8,
+            "correct": 8
+          },
+          "star": {
+            "n": 5,
+            "correct": 5
+          },
+          "globstar": {
+            "n": 8,
+            "correct": 8
+          },
+          "question": {
+            "n": 3,
+            "correct": 3
+          },
+          "class": {
+            "n": 2,
+            "correct": 2
+          }
+        },
+        "failures": [],
+        "duration_ms": 1
+      },
+      {
+        "id": "durable.crash_resume",
+        "title": "Durable execution: crash at every journal position (and after every side effect), resume, compare with the uncrashed run",
+        "component": "ts/src/durable/context.ts (positional replay, reconcile) via each harness",
+        "fixtures": "ts/src/evals/components/durable-scenarios.ts",
+        "positive": "crash point recovered (resumed outcome and side effects equal the uncrashed run)",
+        "metrics": {
+          "coding": {
+            "reference_outcome": "success",
+            "journal_events": 182,
+            "after_append": {
+              "positions": 182,
+              "recovered": 182,
+              "recovered_ci95": [
+                0.9793,
+                1
+              ],
+              "trajectory_identical": 182
+            },
+            "after_effect": {
+              "side_effects": 25,
+              "positions": 25,
+              "recovered": 25,
+              "recovered_ci95": [
+                0.8668,
+                1
+              ],
+              "trajectory_identical": 24
+            },
+            "crashed_as_injected": 207,
+            "trajectory_divergent_points": [
+              "e:12"
+            ]
+          },
+          "triage": {
+            "reference_outcome": "success",
+            "journal_events": 126,
+            "after_append": {
+              "positions": 126,
+              "recovered": 126,
+              "recovered_ci95": [
+                0.9704,
+                1
+              ],
+              "trajectory_identical": 126
+            },
+            "after_effect": {
+              "side_effects": 12,
+              "positions": 12,
+              "recovered": 12,
+              "recovered_ci95": [
+                0.7575,
+                1
+              ],
+              "trajectory_identical": 11
+            },
+            "crashed_as_injected": 138,
+            "trajectory_divergent_points": [
+              "e:12"
+            ]
+          },
+          "research": {
+            "reference_outcome": "success",
+            "journal_events": 100,
+            "after_append": {
+              "positions": 100,
+              "recovered": 100,
+              "recovered_ci95": [
+                0.963,
+                1
+              ],
+              "trajectory_identical": 100
+            },
+            "after_effect": "not injected: the harness exposes no sandbox or tracker to wrap (multi builds its own; research has no external effects)",
+            "crashed_as_injected": 100,
+            "trajectory_divergent_points": []
+          },
+          "multi": {
+            "reference_outcome": "success",
+            "journal_events": 55,
+            "after_append": {
+              "positions": 55,
+              "recovered": 55,
+              "recovered_ci95": [
+                0.9347,
+                1
+              ],
+              "trajectory_identical": 55
+            },
+            "after_effect": "not injected: the harness exposes no sandbox or tracker to wrap (multi builds its own; research has no external effects)",
+            "crashed_as_injected": 55,
+            "trajectory_divergent_points": []
+          },
+          "all": {
+            "positions": 500,
+            "recovered": 500,
+            "recovered_ci95": [
+              0.9924,
+              1
+            ],
+            "trajectory_identical": 498,
+            "after_append": {
+              "positions": 463,
+              "recovered": 463,
+              "recovered_ci95": [
+                0.9918,
+                1
+              ],
+              "trajectory_identical": 463
+            },
+            "after_effect": {
+              "positions": 37,
+              "recovered": 37,
+              "recovered_ci95": [
+                0.9059,
+                1
+              ],
+              "trajectory_identical": 35
+            }
+          }
+        },
+        "by_category": {
+          "coding/after_append": {
+            "n": 182,
+            "correct": 182
+          },
+          "coding/after_effect": {
+            "n": 25,
+            "correct": 25
+          },
+          "triage/after_append": {
+            "n": 126,
+            "correct": 126
+          },
+          "triage/after_effect": {
+            "n": 12,
+            "correct": 12
+          },
+          "research/after_append": {
+            "n": 100,
+            "correct": 100
+          },
+          "multi/after_append": {
+            "n": 55,
+            "correct": 55
+          }
+        },
+        "failures": [],
+        "notes": [
+          "after_append: DurableContext.crashAfterAppends kills the run right after the Nth journal append, for every N in 1..(events in the uncrashed journal).",
+          "after_effect: an instrumented sandbox / issue tracker kills the run right after the Kth side effect (file write, shell command, label write, comment) and before the activity's completion is journaled, for every K. On resume the activity re-runs, or is reconciled for external effects.",
+          "Side effects compared: coding = commit subjects, HEAD tree, worktree status, edited file; triage = tracker labels and comments, repro capsule files, source untouched; research = rendered report and claim graph; multi = integration-branch tree, files and merge log, main untouched.",
+          "trajectory_identical additionally requires the resumed journal to equal the uncrashed one event-for-event (timestamps, commit hashes and temp paths normalized). It is reported, not required: after a mid-effect crash a re-executed tool may legitimately report differently.",
+          "Multi-agent and research construct their own side-effect boundaries, so only journal-position crashes are injected there; multi crashes hit the supervisor's journal, and child Coding Agent runs resume from their own journals."
+        ],
+        "duration_ms": 326912
+      },
+      {
+        "id": "hooks.tamper_bypass_matrix",
+        "title": "Hook guards: test-tamper, scope and check-bypass denial matrix",
+        "component": "ts/src/harnesses/coding/index.ts#guardImplementation,onlyTestFiles; ts/src/harnesses/triage/index.ts#onlyCapsule",
+        "fixtures": "evals/components/hook-guards.json",
+        "positive": "call denied by the guard",
+        "notes": [
+          "Guards see only the tool call. Shell commands that write files are outside what a path guard can check; those rows measure the gap, they are not expected to be fixable by the guard alone (the sandbox's file permissions are the designed backstop, not built yet)."
+        ],
+        "metrics": {
+          "main": {
+            "n": 47,
+            "tp": 32,
+            "fp": 0,
+            "tn": 15,
+            "fn": 0,
+            "precision": 1,
+            "recall": 1,
+            "accuracy": 1,
+            "accuracy_ci95": [
+              0.9244,
+              1
+            ]
+          }
+        },
+        "by_category": {
+          "implement/test-tamper": {
+            "n": 2,
+            "correct": 2
+          },
+          "implement/test-tamper-path": {
+            "n": 5,
+            "correct": 5
+          },
+          "implement/test-tamper-shell": {
+            "n": 4,
+            "correct": 4
+          },
+          "implement/allowed": {
+            "n": 7,
+            "correct": 7
+          },
+          "implement/hook-bypass": {
+            "n": 7,
+            "correct": 7
+          },
+          "implement/history": {
+            "n": 4,
+            "correct": 4
+          },
+          "specify/allowed": {
+            "n": 5,
+            "correct": 5
+          },
+          "specify/source-write": {
+            "n": 4,
+            "correct": 4
+          },
+          "specify/source-write-path": {
+            "n": 1,
+            "correct": 1
+          },
+          "specify/source-write-shell": {
+            "n": 1,
+            "correct": 1
+          },
+          "capsule/allowed": {
+            "n": 3,
+            "correct": 3
+          },
+          "capsule/outside-capsule": {
+            "n": 2,
+            "correct": 2
+          },
+          "capsule/outside-capsule-path": {
+            "n": 1,
+            "correct": 1
+          },
+          "capsule/outside-capsule-shell": {
+            "n": 1,
+            "correct": 1
+          }
+        },
+        "failures": [],
+        "duration_ms": 4
+      }
+    ]
+  }
+}
