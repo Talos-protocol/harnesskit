@@ -1,0 +1,110 @@
+{
+  "description": "Labelled issue pairs for the Bug Triage duplicate scorer (fingerprint() + similarity()). Text is `title\\n\\nbody`, as the harness builds it.",
+  "label_policy": "duplicate = a maintainer would close one as a duplicate of the other because both have the same root cause. Same symptom with a different cause is NOT a duplicate. Labels were written before running the scorer.",
+  "operating_points": {
+    "candidate": { "threshold": 0.25, "role": "dedupe.candidates: pairs at or above this go to model adjudication (recall matters)" },
+    "auto_duplicate": { "threshold": 0.9, "role": "policy.auto_duplicate: pairs at or above this may be closed as duplicates (precision matters)" }
+  },
+  "cases": [
+    {
+      "id": "same-trace-line-numbers", "category": "same-trace", "duplicate": true,
+      "a": "Export crashes on empty report\n\nExporting a report with no rows crashes.\n\nTypeError: Cannot read properties of undefined (reading 'total')\n    at summarize (src/report.js:2:22)\n    at main (src/cli.js:3:3)\n    at node:internal/main/run_main_module:28:49",
+      "b": "Crash when report has no rows\n\nSeen on v1.4.1.\n\nTypeError: Cannot read properties of undefined (reading 'total')\n    at summarize (src/report.js:4:9)\n    at main (src/cli.js:7:3)"
+    },
+    {
+      "id": "absolute-path-prefixes", "category": "same-trace", "duplicate": true,
+      "a": "Report export fails in CI\n\nTypeError: Cannot read properties of undefined (reading 'total')\n    at summarize (/home/ci/build/app/src/report.js:2:22)\n    at main (/home/ci/build/app/src/cli.js:3:3)",
+      "b": "Export broken locally\n\nTypeError: Cannot read properties of undefined (reading 'total')\n    at summarize (/Users/dana/code/app/src/report.js:2:22)\n    at main (/Users/dana/code/app/src/cli.js:3:3)"
+    },
+    {
+      "id": "volatile-ids-in-message", "category": "same-trace", "duplicate": true,
+      "a": "Export fails for some users\n\nError: export failed for user 4821 (job 0x7f3a9c)\n    at runExport (src/export/job.js:51:13)\n    at processQueue (src/export/queue.js:22:7)",
+      "b": "Export job error\n\nError: export failed for user 9917 (job 0x11bd04)\n    at runExport (src/export/job.js:51:13)\n    at processQueue (src/export/queue.js:22:7)"
+    },
+    {
+      "id": "timeout-values-differ", "category": "same-trace", "duplicate": true,
+      "a": "Reports time out\n\nTimeoutError: query timed out after 3000ms\n    at fetchRows (src/db.js:40:11)\n    at buildReport (src/report.js:12:5)",
+      "b": "Big report never loads\n\nTimeoutError: query timed out after 5000ms\n    at fetchRows (src/db.js:44:11)\n    at buildReport (src/report.js:12:5)"
+    },
+    {
+      "id": "python-trace", "category": "same-trace", "duplicate": true,
+      "a": "Importer crashes on BOM\n\nTraceback (most recent call last):\n  File \"/srv/app/importer/csv_reader.py\", line 88, in read_header\n  File \"/srv/app/importer/run.py\", line 14, in main\nUnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 0",
+      "b": "CSV import fails with Excel files\n\nTraceback (most recent call last):\n  File \"/home/u/app/importer/csv_reader.py\", line 91, in read_header\n  File \"/home/u/app/importer/run.py\", line 14, in main\nUnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 0"
+    },
+    {
+      "id": "uuid-in-message", "category": "same-trace", "duplicate": true,
+      "a": "Missing tenant crash\n\nNotFoundError: tenant 3f2b8c1e-9a4d-4e6b-8f1a-2c3d4e5f6a7b not found\n    at loadTenant (src/tenants.js:19:11)\n    at authorize (src/auth.js:33:5)",
+      "b": "403 then crash after tenant deletion\n\nNotFoundError: tenant 0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d not found\n    at loadTenant (src/tenants.js:19:11)\n    at authorize (src/auth.js:33:5)"
+    },
+    {
+      "id": "extra-wrapper-frame", "category": "partial-trace", "duplicate": true,
+      "a": "Export crashes on empty report\n\nTypeError: Cannot read properties of undefined (reading 'total')\n    at summarize (src/report.js:2:22)\n    at main (src/cli.js:3:3)",
+      "b": "Scheduled export crashes on empty report\n\nTypeError: Cannot read properties of undefined (reading 'total')\n    at summarize (src/report.js:2:22)\n    at runScheduled (src/scheduler.js:17:9)\n    at main (src/cli.js:3:3)"
+    },
+    {
+      "id": "bundled-vs-source-paths", "category": "partial-trace", "duplicate": true,
+      "a": "Export crashes on empty report\n\nTypeError: Cannot read properties of undefined (reading 'total')\n    at summarize (src/report.js:2:22)\n    at main (src/cli.js:3:3)",
+      "b": "Export crash in the browser build\n\nTypeError: Cannot read properties of undefined (reading 'total')\n    at summarize (webpack:///./src/report.js:2:22)\n    at main (webpack:///./src/cli.js:3:3)"
+    },
+    {
+      "id": "symptom-only-paraphrase", "category": "no-trace", "duplicate": true,
+      "a": "Exporting an empty report crashes the app\n\nIf a report has zero rows and I click Export, the whole app crashes.",
+      "b": "App dies when I export a report with no data\n\nClicking Export on a blank report kills the app. Reports with data are fine."
+    },
+    {
+      "id": "trace-vs-description", "category": "no-trace", "duplicate": true,
+      "a": "Export crashes on empty report\n\nTypeError: Cannot read properties of undefined (reading 'total')\n    at summarize (src/report.js:2:22)\n    at main (src/cli.js:3:3)",
+      "b": "summarize() throws on an empty rows array\n\nsummarize([]) reads rows[0].total, which is undefined when there are no rows. Export crashes because of it."
+    },
+    {
+      "id": "renamed-function-after-refactor", "category": "partial-trace", "duplicate": true,
+      "a": "Export crashes on empty report (v1.4)\n\nTypeError: Cannot read properties of undefined (reading 'total')\n    at summarize (src/report.js:2:22)\n    at main (src/cli.js:3:3)",
+      "b": "Still crashing on empty report in v1.5\n\nTypeError: Cannot read properties of undefined (reading 'total')\n    at summarizeRows (src/report.js:5:22)\n    at main (src/cli.js:3:3)"
+    },
+    {
+      "id": "generic-error-different-feature", "category": "generic-error", "duplicate": false,
+      "a": "Saving a draft invoice fails\n\nClicking Save on a draft invoice shows an error.\nTypeError: Cannot read properties of undefined (reading 'id')",
+      "b": "Inviting a teammate fails\n\nThe invite dialog errors out after I enter an email.\nTypeError: Cannot read properties of undefined (reading 'email')"
+    },
+    {
+      "id": "same-frames-different-variable", "category": "near-duplicate", "duplicate": false,
+      "a": "Export crashes on empty report\n\nTypeError: Cannot read properties of undefined (reading 'total')\n    at summarize (src/report.js:2:22)\n    at main (src/cli.js:3:3)",
+      "b": "summarize() crashes when called without options\n\nCalling summarize(rows) with no options object reads opts.currency.\nTypeError: Cannot read properties of undefined (reading 'currency')\n    at summarize (src/report.js:3:30)\n    at main (src/cli.js:3:3)"
+    },
+    {
+      "id": "same-function-different-error", "category": "near-duplicate", "duplicate": false,
+      "a": "Export crashes on empty report\n\nTypeError: Cannot read properties of undefined (reading 'total')\n    at summarize (src/report.js:2:22)\n    at main (src/cli.js:3:3)",
+      "b": "Export crashes on huge reports\n\nRangeError: Invalid array length\n    at summarize (src/report.js:9:14)\n    at main (src/cli.js:3:3)"
+    },
+    {
+      "id": "same-message-different-path", "category": "near-duplicate", "duplicate": false,
+      "a": "Table view crashes\n\nTypeError: rows.map is not a function\n    at renderTable (src/ui/table.js:12:20)\n    at render (src/ui/app.js:40:3)",
+      "b": "Tag list crashes after API change\n\nTypeError: rows.map is not a function\n    at loadTags (src/api/tags.js:8:17)\n    at sync (src/api/sync.js:22:9)"
+    },
+    {
+      "id": "shared-vocabulary-different-bug", "category": "vocabulary", "duplicate": false,
+      "a": "CSV export is slow for large reports\n\nExporting a large report to CSV takes about two minutes.",
+      "b": "CSV export crashes for large reports\n\nExporting a large report to CSV crashes with an out-of-memory error."
+    },
+    {
+      "id": "same-file-different-function", "category": "near-duplicate", "duplicate": false,
+      "a": "Currency shows NaN\n\nTypeError: amount.toFixed is not a function\n    at format (src/report.js:20:17)\n    at render (src/ui/app.js:40:3)",
+      "b": "Export crashes on empty report\n\nTypeError: Cannot read properties of undefined (reading 'total')\n    at summarize (src/report.js:2:22)\n    at main (src/cli.js:3:3)"
+    },
+    {
+      "id": "unrelated", "category": "unrelated", "duplicate": false,
+      "a": "Dark mode toggle does nothing\n\nThe toggle in settings has no effect.",
+      "b": "Login redirect loop on Safari\n\nAfter signing in, Safari keeps redirecting to /login."
+    },
+    {
+      "id": "same-title-different-traces", "category": "vocabulary", "duplicate": false,
+      "a": "App crashes\n\nTypeError: Cannot read properties of undefined (reading 'total')\n    at summarize (src/report.js:2:22)\n    at main (src/cli.js:3:3)",
+      "b": "App crashes\n\nError: ENOSPC: no space left on device, write\n    at writeExport (src/export/write.js:30:5)\n    at runExport (src/export/job.js:60:3)"
+    },
+    {
+      "id": "python-same-error-different-file", "category": "near-duplicate", "duplicate": false,
+      "a": "Importer crashes on BOM\n\nTraceback (most recent call last):\n  File \"/srv/app/importer/csv_reader.py\", line 88, in read_header\n  File \"/srv/app/importer/run.py\", line 14, in main\nUnicodeDecodeError: 'utf-8' codec can't decode byte 0xff in position 0",
+      "b": "Attachment preview fails for Latin-1 files\n\nTraceback (most recent call last):\n  File \"/srv/app/attachments/preview.py\", line 31, in render_text\n  File \"/srv/app/attachments/views.py\", line 77, in show\nUnicodeDecodeError: 'utf-8' codec can't decode byte 0xe9 in position 1042"
+    }
+  ]
+}

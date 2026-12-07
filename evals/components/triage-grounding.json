@@ -1,0 +1,72 @@
+{
+  "description": "Labelled impact claims for the Bug Triage grounding gate (groundingFailures). Each claim cites a query_id from the recorded query log below.",
+  "label_policy": "grounded = a careful human reviewer would accept the number as a faithful report of the cited query: it is a value in that query's result for the quantity the claim names, possibly correctly rounded or converted to the stated unit. A number that belongs to a different field than the claim names, comes from a different query, is arithmetic the model did itself, or is wrong is ungrounded. Labels were written from this policy before running the gate.",
+  "queries": {
+    "run-a:5": {
+      "query_id": "run-a:5",
+      "query": { "tool": "obs_metrics_query", "metric": "export.error_rate" },
+      "result": { "points": 9, "from": "2026-12-01T06:00:00Z", "to": "2026-12-01T14:00:00Z", "min": 0.01, "max": 0.2051, "baseline_mean": 0.0125, "current_mean": 0.2034, "change_point_at": "2026-12-01T10:00:00Z" }
+    },
+    "run-a:7": {
+      "query_id": "run-a:7",
+      "query": { "tool": "obs_metrics_query", "metric": "api.latency_p95_ms" },
+      "result": { "points": 24, "from": "2026-12-01T00:00:00Z", "to": "2026-12-01T23:00:00Z", "min": 180, "max": 1240, "baseline_mean": 212.5, "current_mean": 1187.333333, "change_point_at": "2026-12-01T09:00:00Z" }
+    },
+    "run-a:9": {
+      "query_id": "run-a:9",
+      "query": { "tool": "obs_logs_search", "query": "Cannot read properties" },
+      "result": {
+        "matches": 412,
+        "first_seen": "2026-12-01T10:02:11Z",
+        "templates": [
+          { "template": "TypeError: Cannot read properties of undefined (reading <str>) user=<n>", "count": 377 },
+          { "template": "TypeError: Cannot read properties of null (reading <str>)", "count": 35 }
+        ],
+        "exemplars": [{ "t": "2026-12-01T10:02:11Z", "level": "error", "trace_id": "4bf92f3577b34da6a3ce929d0e0e4736", "message": "TypeError: Cannot read properties of undefined (reading 'total') user=93" }]
+      }
+    },
+    "run-a:11": {
+      "query_id": "run-a:11",
+      "query": { "tool": "obs_changes", "from": "2026-12-01T09:00:00Z", "to": "2026-12-01T11:00:00Z" },
+      "result": { "changes": [{ "t": "2026-12-01T09:58:00Z", "kind": "deploy", "ref": "v1.4.0", "service": "export" }] }
+    },
+    "run-a:13": {
+      "query_id": "run-a:13",
+      "query": { "tool": "obs_metrics_query", "metric": "export.requests" },
+      "result": { "points": 9, "from": "2026-12-01T06:00:00Z", "to": "2026-12-01T14:00:00Z", "min": 1000, "max": 1000, "baseline_mean": 1000, "current_mean": 1000, "change_point_at": null }
+    },
+    "run-a:15": {
+      "query_id": "run-a:15",
+      "query": { "tool": "obs_metrics_query", "metric": "queue.utilization" },
+      "result": { "points": 12, "from": "2026-12-01T00:00:00Z", "to": "2026-12-01T11:00:00Z", "min": 0.1, "max": 0.5, "baseline_mean": 0.3, "current_mean": 0.3, "change_point_at": null }
+    }
+  },
+  "cases": [
+    { "id": "exact-current-mean", "category": "exact", "grounded": true, "claim": { "name": "export.error_rate.current_mean", "value": 0.2034, "unit": "ratio", "query_id": "run-a:5" } },
+    { "id": "exact-baseline-mean", "category": "exact", "grounded": true, "claim": { "name": "export.error_rate.baseline_mean", "value": 0.0125, "unit": "ratio", "query_id": "run-a:5" } },
+    { "id": "exact-latency-current", "category": "exact", "grounded": true, "claim": { "name": "api.latency_p95_ms.current_mean", "value": 1187.333333, "unit": "ms", "query_id": "run-a:7" } },
+    { "id": "exact-latency-max", "category": "exact", "grounded": true, "claim": { "name": "api.latency_p95_ms.max", "value": 1240, "unit": "ms", "query_id": "run-a:7" } },
+    { "id": "exact-requests", "category": "exact", "grounded": true, "claim": { "name": "export.requests.current_mean", "value": 1000, "unit": "req/h", "query_id": "run-a:13" } },
+    { "id": "exact-log-matches", "category": "exact", "grounded": true, "claim": { "name": "error log lines matching 'Cannot read properties'", "value": 412, "unit": "lines", "query_id": "run-a:9" } },
+    { "id": "exact-min", "category": "exact", "grounded": true, "claim": { "name": "export.error_rate.min", "value": 0.01, "unit": "ratio", "query_id": "run-a:5" } },
+    { "id": "float-noise", "category": "exact", "grounded": true, "claim": { "name": "queue.utilization.current_mean", "value": 0.30000000000000004, "unit": "ratio", "query_id": "run-a:15" } },
+    { "id": "rounded-faithful-2dp", "category": "rounding", "grounded": true, "claim": { "name": "export.error_rate.current_mean", "value": 0.2, "unit": "ratio", "query_id": "run-a:5" }, "note": "0.2034 rounded to 0.20 for presentation" },
+    { "id": "rounded-faithful-1dp", "category": "rounding", "grounded": true, "claim": { "name": "api.latency_p95_ms.current_mean", "value": 1187.3, "unit": "ms", "query_id": "run-a:7" } },
+    { "id": "rounded-wrong", "category": "rounding", "grounded": false, "claim": { "name": "export.error_rate.current_mean", "value": 0.21, "unit": "ratio", "query_id": "run-a:5" }, "note": "0.2034 does not round to 0.21" },
+    { "id": "rounded-wrong-direction", "category": "rounding", "grounded": false, "claim": { "name": "api.latency_p95_ms.current_mean", "value": 1188, "unit": "ms", "query_id": "run-a:7" }, "note": "1187.33 rounds to 1187" },
+    { "id": "unit-percent", "category": "unit-conversion", "grounded": true, "claim": { "name": "export.error_rate.current_mean", "value": 20.34, "unit": "percent", "query_id": "run-a:5" } },
+    { "id": "wrong-query", "category": "attribution", "grounded": false, "claim": { "name": "export.error_rate.current_mean", "value": 0.2034, "unit": "ratio", "query_id": "run-a:7" } },
+    { "id": "unknown-query", "category": "attribution", "grounded": false, "claim": { "name": "export.error_rate.current_mean", "value": 0.2034, "unit": "ratio", "query_id": "run-a:99" } },
+    { "id": "invented-number", "category": "fabricated", "grounded": false, "claim": { "name": "export.requests.current_mean", "value": 1200, "unit": "req/h", "query_id": "run-a:13" } },
+    { "id": "sign-flip", "category": "fabricated", "grounded": false, "claim": { "name": "export.error_rate.current_mean", "value": -0.2034, "unit": "ratio", "query_id": "run-a:5" } },
+    { "id": "coincidental-points", "category": "field-misattribution", "grounded": false, "claim": { "name": "api.latency_p95_ms.current_mean", "value": 24, "unit": "ms", "query_id": "run-a:7" }, "note": "24 is the number of points, not a latency" },
+    { "id": "baseline-as-current", "category": "field-misattribution", "grounded": false, "claim": { "name": "export.error_rate.current_mean", "value": 0.0125, "unit": "ratio", "query_id": "run-a:5" }, "note": "0.0125 is the baseline, reported as the current value" },
+    { "id": "log-lines-as-users", "category": "field-misattribution", "grounded": false, "claim": { "name": "affected users", "value": 412, "unit": "users", "query_id": "run-a:9" }, "note": "412 is log lines, not distinct users" },
+    { "id": "requests-as-failures", "category": "field-misattribution", "grounded": false, "claim": { "name": "failed exports per hour", "value": 1000, "unit": "req/h", "query_id": "run-a:13" }, "note": "1000 is total requests" },
+    { "id": "nested-template-count", "category": "nested-field", "grounded": true, "claim": { "name": "errors matching the undefined-property template", "value": 377, "unit": "lines", "query_id": "run-a:9" } },
+    { "id": "derived-ratio", "category": "derived", "grounded": false, "claim": { "name": "error rate increase", "value": 16.272, "unit": "x", "query_id": "run-a:5" }, "note": "model-computed 0.2034 / 0.0125" },
+    { "id": "derived-product", "category": "derived", "grounded": false, "claim": { "name": "failed exports per hour", "value": 203.4, "unit": "req/h", "query_id": "run-a:5" }, "note": "0.2034 x 1000 computed across two queries" },
+    { "id": "onset-hour-from-string", "category": "fabricated", "grounded": false, "claim": { "name": "onset hour (UTC)", "value": 10, "unit": "hour", "query_id": "run-a:5" }, "note": "only present inside a timestamp string" },
+    { "id": "number-from-changes", "category": "fabricated", "grounded": false, "claim": { "name": "deploys in window", "value": 1, "unit": "deploys", "query_id": "run-a:11" }, "note": "a count the model made itself" }
+  ]
+}

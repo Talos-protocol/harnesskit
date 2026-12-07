@@ -1,0 +1,31 @@
+{
+  "description": "Labelled task DAGs for the Multi-Agent DAG validator (validateDag). Tasks omit fields that equal the defaults below; `null` in a task means the field is absent.",
+  "label_policy": "valid = the supervisor may execute this plan. Per multi-agent.md §2/§3 the validator must reject: cycles, unknown or duplicate ids, a task without acceptance criteria, a task without an area, an empty plan, malformed fields, and (\"ownership conflicts flagged\") two tasks that may run independently while writing the same paths. Labels were written before running the validator.",
+  "defaults": { "title": "t", "objective": "do it", "depends_on": [], "acceptance_command": "node --test", "area": ["src/x.js"], "do_not_modify": [], "mechanical": false },
+  "cases": [
+    { "id": "single", "category": "valid", "valid": true, "tasks": [{ "id": "t1" }] },
+    { "id": "chain", "category": "valid", "valid": true, "tasks": [{ "id": "t1", "area": ["src/a.js"] }, { "id": "t2", "depends_on": ["t1"], "area": ["src/b.js"] }, { "id": "t3", "depends_on": ["t2"], "area": ["src/c.js"] }] },
+    { "id": "diamond", "category": "valid", "valid": true, "tasks": [{ "id": "base", "area": ["src/base.js"] }, { "id": "left", "depends_on": ["base"], "area": ["src/left.js"] }, { "id": "right", "depends_on": ["base"], "area": ["src/right.js"] }, { "id": "join", "depends_on": ["left", "right"], "area": ["src/join.js"] }] },
+    { "id": "declared-out-of-order", "category": "valid", "valid": true, "tasks": [{ "id": "b", "depends_on": ["a"], "area": ["src/b.js"] }, { "id": "a", "area": ["src/a.js"] }] },
+    { "id": "independent-disjoint", "category": "valid", "valid": true, "tasks": [{ "id": "x", "area": ["src/x/**"] }, { "id": "y", "area": ["src/y/**"] }] },
+    { "id": "dependent-overlap-ok", "category": "valid", "valid": true, "tasks": [{ "id": "t1", "area": ["src/ops.js"] }, { "id": "t2", "depends_on": ["t1"], "area": ["src/ops.js", "src/sq.js"] }], "note": "ordered by a dependency, so not concurrent writers" },
+    { "id": "duplicate-dep-entry", "category": "valid", "valid": true, "tasks": [{ "id": "t1", "area": ["src/a.js"] }, { "id": "t2", "depends_on": ["t1", "t1"], "area": ["src/b.js"] }] },
+    { "id": "self-loop", "category": "cycle", "valid": false, "tasks": [{ "id": "t1", "depends_on": ["t1"] }] },
+    { "id": "two-cycle", "category": "cycle", "valid": false, "tasks": [{ "id": "a", "depends_on": ["b"], "area": ["src/a.js"] }, { "id": "b", "depends_on": ["a"], "area": ["src/b.js"] }] },
+    { "id": "three-cycle-with-tail", "category": "cycle", "valid": false, "tasks": [{ "id": "start", "area": ["src/s.js"] }, { "id": "a", "depends_on": ["start", "c"], "area": ["src/a.js"] }, { "id": "b", "depends_on": ["a"], "area": ["src/b.js"] }, { "id": "c", "depends_on": ["b"], "area": ["src/c.js"] }] },
+    { "id": "unknown-dependency", "category": "reference", "valid": false, "tasks": [{ "id": "t1", "depends_on": ["t0"] }] },
+    { "id": "dependency-case-mismatch", "category": "reference", "valid": false, "tasks": [{ "id": "T1", "area": ["src/a.js"] }, { "id": "t2", "depends_on": ["t1"], "area": ["src/b.js"] }] },
+    { "id": "duplicate-id", "category": "reference", "valid": false, "tasks": [{ "id": "t1", "area": ["src/a.js"] }, { "id": "t1", "area": ["src/b.js"] }] },
+    { "id": "empty-acceptance", "category": "criteria", "valid": false, "tasks": [{ "id": "t1", "acceptance_command": "" }] },
+    { "id": "whitespace-acceptance", "category": "criteria", "valid": false, "tasks": [{ "id": "t1", "acceptance_command": "  \n " }] },
+    { "id": "empty-area", "category": "area", "valid": false, "tasks": [{ "id": "t1", "area": [] }] },
+    { "id": "blank-area-entry", "category": "area", "valid": false, "tasks": [{ "id": "t1", "area": [""] }] },
+    { "id": "empty-plan", "category": "malformed", "valid": false, "tasks": [] },
+    { "id": "area-is-string", "category": "malformed", "valid": false, "tasks": [{ "id": "t1", "area": "src/x.js" }] },
+    { "id": "missing-acceptance-field", "category": "malformed", "valid": false, "tasks": [{ "id": "t1", "acceptance_command": null }] },
+    { "id": "missing-depends-on", "category": "malformed", "valid": false, "tasks": [{ "id": "t1", "depends_on": null }] },
+    { "id": "empty-id", "category": "malformed", "valid": false, "tasks": [{ "id": "" }] },
+    { "id": "independent-same-file", "category": "ownership-conflict", "valid": false, "tasks": [{ "id": "a", "area": ["src/config.js"] }, { "id": "b", "area": ["src/config.js", "src/b.js"] }] },
+    { "id": "independent-glob-overlap", "category": "ownership-conflict", "valid": false, "tasks": [{ "id": "a", "area": ["src/**"] }, { "id": "b", "area": ["src/api/*.js"] }] }
+  ]
+}

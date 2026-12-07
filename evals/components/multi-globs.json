@@ -1,0 +1,32 @@
+{
+  "description": "Labelled (glob, path) pairs for the Multi-Agent ownership matcher (globMatch), used for task `area` and `do_not_modify`.",
+  "label_policy": "matches = what minimatch/bash globstar would answer with dot files allowed: `*` and `?` stay within one path segment, `**` spans zero or more whole segments, `[...]` is a character class, a leading `./` is ignored, and matching is case-sensitive. A missed match on `area` causes a false scope violation; a missed match on `do_not_modify` lets a protected file change. Labels were written before running the matcher.",
+  "cases": [
+    { "id": "exact", "category": "literal", "glob": "src/ops.js", "path": "src/ops.js", "matches": true },
+    { "id": "exact-other-ext", "category": "literal", "glob": "src/ops.js", "path": "src/ops.jsx", "matches": false },
+    { "id": "dot-is-literal", "category": "literal", "glob": "src/ops.js", "path": "src/opsxjs", "matches": false },
+    { "id": "leading-dot-slash-glob", "category": "literal", "glob": "./src/ops.js", "path": "src/ops.js", "matches": true },
+    { "id": "leading-dot-slash-path", "category": "literal", "glob": "src/ops.js", "path": "./src/ops.js", "matches": true },
+    { "id": "case-sensitive", "category": "literal", "glob": "src/Ops.js", "path": "src/ops.js", "matches": false },
+    { "id": "prefix-not-match", "category": "literal", "glob": "src/ops", "path": "src/ops.js", "matches": false },
+    { "id": "star-one-segment", "category": "star", "glob": "src/*.js", "path": "src/a.js", "matches": true },
+    { "id": "star-not-nested", "category": "star", "glob": "src/*.js", "path": "src/a/b.js", "matches": false },
+    { "id": "star-dotfile", "category": "star", "glob": "src/*", "path": "src/.env", "matches": true },
+    { "id": "star-in-name", "category": "star", "glob": "test/*.test.js", "path": "test/ops.test.js", "matches": true },
+    { "id": "star-not-other-dir", "category": "star", "glob": "test/*.test.js", "path": "src/ops.test.js", "matches": false },
+    { "id": "globstar-nested", "category": "globstar", "glob": "src/**/*.js", "path": "src/a/b/c.js", "matches": true },
+    { "id": "globstar-zero-dirs", "category": "globstar", "glob": "src/**/*.js", "path": "src/a.js", "matches": true },
+    { "id": "globstar-leading-root-file", "category": "globstar", "glob": "**/*.test.js", "path": "ops.test.js", "matches": true },
+    { "id": "globstar-leading-nested", "category": "globstar", "glob": "**/*.test.js", "path": "test/unit/ops.test.js", "matches": true },
+    { "id": "globstar-trailing", "category": "globstar", "glob": "src/**", "path": "src/a/b.js", "matches": true },
+    { "id": "globstar-not-sibling-prefix", "category": "globstar", "glob": "src/**", "path": "srcx/a.js", "matches": false },
+    { "id": "globstar-middle-zero", "category": "globstar", "glob": "packages/**/package.json", "path": "packages/package.json", "matches": true },
+    { "id": "globstar-ext-mismatch", "category": "globstar", "glob": "src/**/*.ts", "path": "src/a/b.js", "matches": false },
+    { "id": "question-mark", "category": "question", "glob": "src/?.js", "path": "src/a.js", "matches": true },
+    { "id": "question-mark-not-empty", "category": "question", "glob": "src/?.js", "path": "src.js", "matches": false },
+    { "id": "question-not-slash", "category": "question", "glob": "src?a.js", "path": "src/a.js", "matches": false },
+    { "id": "char-class", "category": "class", "glob": "src/[ab].js", "path": "src/a.js", "matches": true },
+    { "id": "char-class-miss", "category": "class", "glob": "src/[ab].js", "path": "src/c.js", "matches": false },
+    { "id": "regex-chars-literal", "category": "literal", "glob": "src/a+b(1).js", "path": "src/a+b(1).js", "matches": true }
+  ]
+}
