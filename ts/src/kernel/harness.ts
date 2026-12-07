@@ -1,9 +1,11 @@
 import type { Effect, ToolCallPart } from "../core/types.ts";
 import type { ActivityOptions } from "../durable/context.ts";
 import type { CaseFile, Profile } from "../harnesses/common.ts";
+import type { Memory, MemoryMode } from "../memory/index.ts";
 import type { Redactor } from "../runtime/redact.ts";
 import type { Tool } from "../runtime/tool.ts";
 import type { Sandbox } from "../sandbox/sandbox.ts";
+import type { Skill } from "../skills/index.ts";
 import type { JsonSchema } from "./schema.ts";
 
 /**
@@ -114,6 +116,42 @@ export type IntegrityCheck<I = any, C extends Record<string, unknown> = any, S =
 
 export type RunOutcome = "success" | "failed" | "abandoned";
 
+/**
+ * Platform packages a harness opts into (doc 16 §4). Every field is optional;
+ * a harness that sets none of `skills`, `memory`, `context` and `tools` runs
+ * exactly as before (same requests, same journal). Setting any of them turns
+ * on the integrated embedded path: the phase's tools go through a ToolRouter
+ * (with `memory_*` and `artifact_read`), large outputs are offloaded to the
+ * blob store, and every model call is compiled by the ContextEngine.
+ */
+export type SkillsSpec = {
+  /** The skill pack section (`skills/<harness>/`) that drives this harness; `shared/` skills are added. */
+  harness: string;
+  /** Pack root. Default: `OpenOptions.skillsRoot`, else the HarnessKit repo's `skills/`. Relative paths resolve against the workspace. */
+  root?: string;
+};
+
+export type MemorySpec = {
+  /** Default `"live"`. `OpenOptions.memoryMode` overrides it (benchmarks pin `"frozen"` or ablate with `"off"`). */
+  mode?: MemoryMode;
+  /** The run reads attacker-controllable text (issues, web pages): notes it proposes are marked untrusted. */
+  untrustedInput?: boolean;
+};
+
+export type ContextSpec = {
+  /** Token budget per model call; compaction summarises the oldest turns above it. Default 150 000. */
+  budgetTokens?: number;
+  /** Tool results older than this many assistant turns are stubbed (readable by handle). Default 6. */
+  clearAfterTurns?: number;
+  /** Tool outputs longer than this many characters are offloaded to the blob store. Default 8000. */
+  offloadChars?: number;
+};
+
+export type ToolsSpec = {
+  /** Defer the phase's tools behind `tool_search` above this many tools or schema tokens. Default: the router's (10 tools, 10 000 tokens). */
+  deferAbove?: { tools?: number; schemaTokens?: number };
+};
+
 export type HarnessSpec<I, C extends Record<string, unknown>, S> = {
   name: string;
   version: string;
@@ -137,6 +175,14 @@ export type HarnessSpec<I, C extends Record<string, unknown>, S> = {
   integrity?: IntegrityCheck<I, C, S>[];
   /** Runs when the run ends (success, failure or abandonment). Returned fields are added to `run.finished`. */
   teardown?: (s: SessionContext<I, C, S>, end: { outcome: RunOutcome; reason?: string }) => Record<string, unknown> | void | Promise<Record<string, unknown> | void>;
+  /** Skill pack section for this harness: phase skills and the skill index enter the context; `s.skills` and `status().skills` name them. */
+  skills?: SkillsSpec;
+  /** Project and procedural memory: journaled reads (`s.memory`), `memory_search` / `memory_note` tools, playbook bullets in the context. */
+  memory?: MemorySpec;
+  /** ContextEngine settings for the embedded driver. */
+  context?: ContextSpec;
+  /** ToolRouter settings for the embedded driver. */
+  tools?: ToolsSpec;
 };
 
 /** A validated harness definition. */
@@ -174,6 +220,14 @@ export interface SessionContext<I = any, C extends Record<string, unknown> = any
   readonly attempt: number;
   /** Tool calls of the current agent-phase entry, with their (redacted, truncated) results, in order. Includes the submission. */
   readonly toolCalls: readonly ToolCallRecord[];
+  /**
+   * The run's memory, opened on the session's durable context: every read is a
+   * journaled activity, so replay sees the recorded result. Mode `"off"` (reads
+   * empty, nothing journaled) unless the harness sets `memory`.
+   */
+  readonly memory: Memory;
+  /** The skills that drive the current phase (own, then shared). Empty unless the harness sets `skills`. */
+  readonly skills: readonly Skill[];
   /** A journaled side effect: runs once, its result is recorded and replayed. `fn` gets the idempotency key. */
   step<T>(name: string, input: unknown, fn: (key: string) => Promise<T>, opts: { effect: Effect } & Partial<ActivityOptions<T>>): Promise<T>;
   /** Record a gate verdict from a code phase (agent-phase gates are recorded by the kernel). */
@@ -199,6 +253,12 @@ export function defineHarness<I, C extends Record<string, unknown>, S>(spec: Har
   if (ids.length === 0) throw new Error(`defineHarness(${spec.name}): no phases`);
   if (ids.includes(DONE)) throw new Error(`defineHarness(${spec.name}): "${DONE}" is reserved`);
   if (typeof spec.start === "string" && spec.start !== DONE && !ids.includes(spec.start)) throw new Error(`defineHarness(${spec.name}): start phase ${spec.start} is not defined`);
+  if (spec.skills && !spec.skills.harness) throw new Error(`defineHarness(${spec.name}): skills.harness names the skill pack section`);
+  if (spec.memory?.mode !== undefined && !["live", "frozen", "off"].includes(spec.memory.mode)) throw new Error(`defineHarness(${spec.name}): memory.mode must be live, frozen or off`);
+  for (const k of ["budgetTokens", "clearAfterTurns", "offloadChars"] as const) {
+    const v = spec.context?.[k];
+    if (v !== undefined && !(Number.isInteger(v) && v > 0)) throw new Error(`defineHarness(${spec.name}): context.${k} must be a positive integer`);
+  }
   for (const [id, p] of Object.entries(spec.phases)) {
     if (p.kind === "code") {
       if (typeof p.run !== "function") throw new Error(`defineHarness(${spec.name}): code phase ${id} needs run()`);

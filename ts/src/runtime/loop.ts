@@ -19,12 +19,29 @@ export type Hooks = {
 
 export type Budgets = { max_steps: number; max_tokens?: number };
 
+/** What a context hook returns for one model call (see `LoopConfig.context`). */
+export type CompiledStep = {
+  system: string;
+  /** The messages to send on this step. */
+  messages: Message[];
+  /** True when `messages` replaces the history (compaction): the loop adopts it and continues from it. */
+  compacted?: boolean;
+  /** `system.slice(0, prefixLength)` is byte-stable across calls: a prompt-cache hint passed to adapters. */
+  prefixLength?: number;
+};
+
 export type LoopConfig = {
   model: ModelRef;
   adapter: ModelAdapter;
   system: string;
   messages: Message[];
-  tools: Tool[];
+  /**
+   * The tools offered to the model. A function is called before every step with
+   * the history so far, so the set can change during the loop (e.g. tools loaded
+   * by `tool_search`). It must be deterministic given the history: on replay the
+   * same history must yield the same tools.
+   */
+  tools: Tool[] | ((messages: readonly Message[]) => Tool[]);
   budgets: Budgets;
   max_output_tokens: number;
   effort?: Effort;
@@ -37,6 +54,13 @@ export type LoopConfig = {
    * Default: `createRedactor()` over the host environment. `false` disables it.
    */
   redact?: Redactor | false;
+  /**
+   * Compile each model call's system prompt and messages from the history (a
+   * context engine). Runs after `step.started`, before `model.request`; any
+   * side effect in it (a summarizer model call) must be a durable activity.
+   * Default: `system` and the history unchanged.
+   */
+  context?: (messages: Message[]) => Promise<CompiledStep>;
 };
 
 export type LoopOutcome = "end_turn" | "submitted" | "budget_exhausted" | "refusal" | "max_tokens";
@@ -45,6 +69,8 @@ export type LoopResult = {
   outcome: LoopOutcome;
   messages: Message[];
   submitted?: { name: string; input: unknown };
+  /** Messages this loop added (model turns and tool results), in order. Unlike `messages`, never compacted. */
+  appended: Message[];
   final_text: string;
   steps: number;
   usage: Usage;
@@ -90,9 +116,10 @@ export class PendingToolCallsError extends Error {
 export async function runLoop(ctx: DurableContext, cfg: LoopConfig): Promise<LoopResult> {
   const pending = pendingToolCalls(cfg.messages);
   if (pending.length > 0) throw new PendingToolCallsError(cfg.model, pending);
-  const messages: Message[] = [...cfg.messages];
-  const tools = new Map(cfg.tools.map((t) => [t.spec.name, t]));
-  const specs = [...cfg.tools].map((t) => t.spec).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  let messages: Message[] = [...cfg.messages];
+  const appended: Message[] = [];
+  const staticTools = cfg.tools;
+  const offered = typeof staticTools === "function" ? staticTools : () => staticTools;
   const usage: Usage = { input_tokens: 0, output_tokens: 0 };
   const phase = cfg.phase ?? "main";
   const redact = cfg.redact === false ? identityRedactor : (cfg.redact ?? createRedactor());
@@ -100,14 +127,29 @@ export async function runLoop(ctx: DurableContext, cfg: LoopConfig): Promise<Loo
 
   for (let step = 0; step < cfg.budgets.max_steps; step++) {
     ctx.emit("step.started", { phase, step });
+    const current = offered(messages);
+    const tools = new Map(current.map((t) => [t.spec.name, t]));
+    const specs = current.map((t) => t.spec).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+    let system = cfg.system;
+    let sent = messages;
+    let prefixLength: number | undefined;
+    if (cfg.context) {
+      const c = await cfg.context(messages);
+      system = c.system;
+      sent = c.messages;
+      prefixLength = c.prefixLength;
+      if (c.compacted) messages = [...c.messages];
+    }
     const req: StepRequest = {
       model: cfg.model,
-      system: cfg.system,
-      messages,
+      system,
+      messages: sent,
       tools: specs,
       tool_choice: "auto",
       max_output_tokens: cfg.max_output_tokens,
       ...(cfg.effort ? { reasoning: { effort: cfg.effort } } : {}),
+      // Prompt-cache hint, keyed so no provider adapter forwards it. TODO(adapters): mark this system prefix cacheable.
+      ...(prefixLength ? { provider_options: { harnesskit: { cache_prefix_chars: prefixLength } } } : {}),
     };
     const requestHash = hash(req);
     ctx.emit("model.request", { phase, step, request_hash: requestHash });
@@ -117,6 +159,7 @@ export async function runLoop(ctx: DurableContext, cfg: LoopConfig): Promise<Loo
     usage.input_tokens += result.usage.input_tokens;
     usage.output_tokens += result.usage.output_tokens;
     messages.push(result.message);
+    appended.push(result.message);
     finalText = result.message.parts.flatMap((p) => (p.type === "text" ? [p.text] : [])).join("");
 
     if (result.stop === "refusal") return done("refusal", step + 1);
@@ -134,7 +177,9 @@ export async function runLoop(ctx: DurableContext, cfg: LoopConfig): Promise<Loo
       resultParts.push(part);
       if (!isError && tools.get(call.name)?.terminal && !submitted) submitted = { name: call.name, input: call.input };
     }
-    messages.push({ role: "tool", parts: resultParts });
+    const toolMessage: Message = { role: "tool", parts: resultParts };
+    messages.push(toolMessage);
+    appended.push(toolMessage);
 
     if (submitted) return { ...done("submitted", step + 1), submitted };
     if (cfg.budgets.max_tokens !== undefined && usage.input_tokens + usage.output_tokens > cfg.budgets.max_tokens) {
@@ -146,7 +191,7 @@ export async function runLoop(ctx: DurableContext, cfg: LoopConfig): Promise<Loo
   return done("budget_exhausted", cfg.budgets.max_steps);
 
   function done(outcome: LoopOutcome, steps: number): LoopResult {
-    return { outcome, messages, final_text: finalText, steps, usage: { ...usage } };
+    return { outcome, messages, appended, final_text: finalText, steps, usage: { ...usage } };
   }
 }
 
