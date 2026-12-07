@@ -58,7 +58,7 @@
     },
     {
       "id": "live-eval-results",
-      "readme": "live-model eval results, the LLM judge and the L4 model matrix",
+      "readme": "live-model eval results, public-benchmark results, the LLM judge",
       "site": "\\bLLM judge\\b|\\bL4 (?:model )?matrix\\b|\\blive[- ]model (?:scores?|results?) (?:are|is) (?:in|out|published|available)\\b"
     }
   ]

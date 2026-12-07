@@ -73,7 +73,8 @@
     "checkpoints",
     "memory layer (M2–M5 write path, snapshots)",
     "HTTP recording proxy",
-    "live-model eval results, the LLM judge and the L4 model matrix",
+    "live-model eval results, public-benchmark results, the LLM judge (including claim-support entailment for research) and the L4 model matrix",
+    "the MCP server, host-driven mode and `harnesskit init --agent` (ADR-014)",
     "npm publishing and a hosted registry",
     "live web search for research"
   ],
