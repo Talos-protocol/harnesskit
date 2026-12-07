@@ -3,7 +3,7 @@
   "name": "kernel",
   "type": "runtime",
   "title": "Harness kernel",
-  "description": "defineHarness (phases, tools, guards, gates, budgets, case file, profiles) and HarnessSession: one durable run, driven by our model loop (embedded driver) or by an external agent with idempotent requests (service mode).",
+  "description": "defineHarness (phases, tools, guards, gates, budgets, case file, profiles), HarnessSession (one durable run, driven by our model loop or by an external agent with idempotent requests), the wiring of skills, memory, context and tool routing, and the kernel library of reusable phases and guards (common.ts keeps the old harness-common import path).",
   "status": "experimental",
   "files": [
     {
@@ -15,16 +15,56 @@
       "target": "kernel/harness.ts"
     },
     {
-      "path": "kernel/session.ts",
-      "target": "kernel/session.ts"
+      "path": "kernel/integration.ts",
+      "target": "kernel/integration.ts"
     },
     {
       "path": "kernel/schema.ts",
       "target": "kernel/schema.ts"
     },
     {
+      "path": "kernel/session.ts",
+      "target": "kernel/session.ts"
+    },
+    {
       "path": "kernel/drivers/embedded.ts",
       "target": "kernel/drivers/embedded.ts"
+    },
+    {
+      "path": "kernel/library/basics.ts",
+      "target": "kernel/library/basics.ts"
+    },
+    {
+      "path": "kernel/library/bootstrap.ts",
+      "target": "kernel/library/bootstrap.ts"
+    },
+    {
+      "path": "kernel/library/globs.ts",
+      "target": "kernel/library/globs.ts"
+    },
+    {
+      "path": "kernel/library/guards.ts",
+      "target": "kernel/library/guards.ts"
+    },
+    {
+      "path": "kernel/library/index.ts",
+      "target": "kernel/library/index.ts"
+    },
+    {
+      "path": "kernel/library/phases.ts",
+      "target": "kernel/library/phases.ts"
+    },
+    {
+      "path": "kernel/library/testing.ts",
+      "target": "kernel/library/testing.ts"
+    },
+    {
+      "path": "kernel/library/workspace.ts",
+      "target": "kernel/library/workspace.ts"
+    },
+    {
+      "path": "harnesses/common.ts",
+      "target": "common.ts"
     }
   ],
   "dependencies": [],
@@ -38,7 +78,12 @@
     "runtime",
     "sandbox",
     "env-probe",
-    "harness-common"
+    "code-tools",
+    "storage",
+    "tools",
+    "context",
+    "memory",
+    "skills"
   ],
   "docs": "docs/design/15-harness-kernel.md"
 }

@@ -1,0 +1,77 @@
+{
+  "$schema": "../schema/item.schema.json",
+  "name": "memory",
+  "type": "primitive",
+  "title": "Memory",
+  "description": "Project notes, procedural playbooks and an episodic index (node:sqlite FTS5, BM25 fallback) behind a write gate; journaled reads, frozen and off modes, offline consolidation and human review.",
+  "status": "experimental",
+  "files": [
+    {
+      "path": "memory/index.ts",
+      "target": "memory/index.ts"
+    },
+    {
+      "path": "memory/bm25.ts",
+      "target": "memory/bm25.ts"
+    },
+    {
+      "path": "memory/consolidate.ts",
+      "target": "memory/consolidate.ts"
+    },
+    {
+      "path": "memory/episodic.ts",
+      "target": "memory/episodic.ts"
+    },
+    {
+      "path": "memory/frontmatter.ts",
+      "target": "memory/frontmatter.ts"
+    },
+    {
+      "path": "memory/gate.ts",
+      "target": "memory/gate.ts"
+    },
+    {
+      "path": "memory/notes.ts",
+      "target": "memory/notes.ts"
+    },
+    {
+      "path": "memory/paths.ts",
+      "target": "memory/paths.ts"
+    },
+    {
+      "path": "memory/playbook.ts",
+      "target": "memory/playbook.ts"
+    },
+    {
+      "path": "memory/proposals.ts",
+      "target": "memory/proposals.ts"
+    },
+    {
+      "path": "memory/review.ts",
+      "target": "memory/review.ts"
+    },
+    {
+      "path": "memory/snapshot.ts",
+      "target": "memory/snapshot.ts"
+    },
+    {
+      "path": "memory/tools.ts",
+      "target": "memory/tools.ts"
+    },
+    {
+      "path": "memory/types.ts",
+      "target": "memory/types.ts"
+    }
+  ],
+  "dependencies": [],
+  "devDependencies": [
+    "@types/node@^24"
+  ],
+  "registryDependencies": [
+    "core-types",
+    "jcs",
+    "durable",
+    "runtime"
+  ],
+  "docs": "docs/design/13-memory.md"
+}

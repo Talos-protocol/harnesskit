@@ -77,13 +77,13 @@ test("e2e: init + add coding-harness produces a tree that type-checks and import
 
   const dry = cli(["add", "coding-harness", "--dry-run", "--cwd", dir]);
   assert.equal(dry.code, 0, dry.stderr);
-  assert.match(dry.stdout, /Would add 22 files/);
+  assert.match(dry.stdout, /Would add 64 files/);
   assert.equal(existsSync(join(dir, "harness")), false, "dry run writes nothing");
 
   const r = cli(["add", "coding-harness", "--cwd", dir]);
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /coding-harness \+ 9 dependencies/);
-  assert.match(r.stdout, /Added 22 files to harness\//);
+  assert.match(r.stdout, /coding-harness \+ 13 dependencies/);
+  assert.match(r.stdout, /Added 64 files to harness\//);
   assert.match(r.stdout, /npm install -D @types\/node@\^24/);
   for (const f of ["core/types.ts", "core/jcs.ts", "durable/context.ts", "runtime/loop.ts", "sandbox/sandbox.ts", "env/probe.ts", "env/diff.ts", "tools/code.ts", "common.ts", "coding/index.ts", "coding/prompts.ts"]) {
     assert.ok(existsSync(join(dir, "harness", f)), `copied ${f}`);
@@ -117,7 +117,7 @@ test("add: --path, --json, unknown items, modified files and --overwrite", () =>
   assert.equal(r.code, 0, r.stderr);
   const out = JSON.parse(r.stdout);
   assert.equal(out.installDir, "lib/agents");
-  assert.ok(out.items.includes("harness-common") && out.items.includes("core-types"));
+  assert.ok(out.items.includes("kernel") && out.items.includes("orchestrate") && out.items.includes("core-types"));
   assert.deepEqual(out.dependencies, ["@anthropic-ai/sdk@^1.17.0"]);
   assert.ok(out.files.every((f: { action: string }) => f.action === "create"));
   assert.ok(existsSync(join(dir, "lib/agents/research/index.ts")));
@@ -188,6 +188,7 @@ test("list, search and view", () => {
   const v = JSON.parse(cli(["view", "multi-agent-harness", "--json"]).stdout);
   assert.ok(v.closure.includes("coding-harness"), "multi depends on the coding harness");
   assert.equal(v.files[0].installedAt, "harness/multi/index.ts");
-  assert.match(v.files[0].content, /from "\.\.\/coding\/index\.ts"/);
+  assert.match(v.files[0].content, /from "\.\/recipe\.ts"/);
+  assert.match(v.files[1].content, /from "\.\.\/coding\/recipe\.ts"/, "the recipe runs a Coding Agent per task");
   assert.match(cli(["view", "coding-harness"]).stdout, /full closure/);
 });

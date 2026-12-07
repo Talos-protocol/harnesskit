@@ -3,7 +3,7 @@
   "name": "research-harness",
   "type": "harness",
   "title": "Deep Research",
-  "description": "Effort tiers, planning, research waves with gap analysis, a verbatim-quote claim graph and a citation gate.",
+  "description": "Effort tiers, planning, research waves with gap analysis, a verbatim-quote claim graph, citation and number gates, and live web sources (Brave, Tavily, Exa, SearXNG) behind an SSRF guard.",
   "status": "experimental",
   "files": [
     {
@@ -11,8 +11,16 @@
       "target": "research/index.ts"
     },
     {
-      "path": "harnesses/research/sources.ts",
+      "path": "recipes/research/index.ts",
+      "target": "research/recipe.ts"
+    },
+    {
+      "path": "recipes/research/sources.ts",
       "target": "research/sources.ts"
+    },
+    {
+      "path": "recipes/research/web.ts",
+      "target": "research/web.ts"
     }
   ],
   "dependencies": [],
@@ -23,9 +31,11 @@
     "core-types",
     "jcs",
     "durable",
-    "env-probe",
     "runtime",
-    "harness-common"
+    "kernel",
+    "orchestrate",
+    "verify",
+    "tools"
   ],
   "docs": "docs/design/05-harnesses/deep-research.md"
 }
