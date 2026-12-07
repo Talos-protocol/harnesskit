@@ -1,11 +1,11 @@
 {
   "schema": "harnesskit-evals/latest/0.1",
-  "generated_at": "2026-12-07T09:31:05.661Z",
+  "generated_at": "2026-12-07T09:44:42.864Z",
   "provenance": {
-    "git_sha": "14819dc28eeea4120b891be89245bc5dfde6115e",
-    "git_dirty": true,
+    "git_sha": "637bed1346d810ba2134f67e3581409e921cd8e3",
+    "git_dirty": false,
     "spec_version": "harnesskit/0.1",
-    "date": "2026-12-07T09:31:05.661Z",
+    "date": "2026-12-07T09:44:42.864Z",
     "node_version": "v24.10.0",
     "platform": "darwin-arm64",
     "command": "node ts/src/evals/cli.ts export --fresh"
@@ -21,14 +21,14 @@
     "schema": "harnesskit-evals/components/0.1",
     "kind": "components",
     "provenance": {
-      "git_sha": "14819dc28eeea4120b891be89245bc5dfde6115e",
-      "git_dirty": true,
+      "git_sha": "637bed1346d810ba2134f67e3581409e921cd8e3",
+      "git_dirty": false,
       "spec_version": "harnesskit/0.1",
       "suite_version": null,
       "harness": null,
       "harness_version": null,
       "model": null,
-      "date": "2026-12-07T09:30:00.455Z",
+      "date": "2026-12-07T09:43:39.289Z",
       "node_version": "v24.10.0",
       "platform": "darwin-arm64",
       "trial_seeds": [],
@@ -401,7 +401,7 @@
           }
         },
         "failures": [],
-        "duration_ms": 23
+        "duration_ms": 17
       },
       {
         "id": "multi.validate_dag",
@@ -459,7 +459,7 @@
           }
         },
         "failures": [],
-        "duration_ms": 2
+        "duration_ms": 1
       },
       {
         "id": "multi.ownership_globs",
@@ -531,14 +531,14 @@
             "after_effect": {
               "side_effects": 25,
               "positions": 25,
-              "recovered": 24,
+              "recovered": 25,
               "recovered_ci95": [
-                0.8046,
-                0.9929
+                0.8668,
+                1
               ],
-              "trajectory_identical": 23
+              "trajectory_identical": 24
             },
-            "crashed_as_injected": 206,
+            "crashed_as_injected": 207,
             "trajectory_divergent_points": [
               "e:12"
             ]
@@ -548,25 +548,27 @@
             "journal_events": 126,
             "after_append": {
               "positions": 126,
-              "recovered": 0,
+              "recovered": 126,
               "recovered_ci95": [
-                0,
-                0.0296
+                0.9704,
+                1
               ],
               "trajectory_identical": 126
             },
             "after_effect": {
               "side_effects": 12,
               "positions": 12,
-              "recovered": 0,
+              "recovered": 12,
               "recovered_ci95": [
-                0,
-                0.2425
+                0.7575,
+                1
               ],
-              "trajectory_identical": 10
+              "trajectory_identical": 11
             },
-            "crashed_as_injected": 136,
-            "trajectory_divergent_points": []
+            "crashed_as_injected": 138,
+            "trajectory_divergent_points": [
+              "e:12"
+            ]
           },
           "research": {
             "reference_outcome": "success",
@@ -602,29 +604,29 @@
           },
           "all": {
             "positions": 500,
-            "recovered": 361,
+            "recovered": 500,
             "recovered_ci95": [
-              0.6812,
-              0.7595
+              0.9924,
+              1
             ],
-            "trajectory_identical": 496,
+            "trajectory_identical": 498,
             "after_append": {
               "positions": 463,
-              "recovered": 337,
+              "recovered": 463,
               "recovered_ci95": [
-                0.6856,
-                0.7664
+                0.9918,
+                1
               ],
               "trajectory_identical": 463
             },
             "after_effect": {
               "positions": 37,
-              "recovered": 24,
+              "recovered": 37,
               "recovered_ci95": [
-                0.4876,
-                0.7817
+                0.9059,
+                1
               ],
-              "trajectory_identical": 33
+              "trajectory_identical": 35
             }
           }
         },
@@ -635,15 +637,15 @@
           },
           "coding/after_effect": {
             "n": 25,
-            "correct": 24
+            "correct": 25
           },
           "triage/after_append": {
             "n": 126,
-            "correct": 0
+            "correct": 126
           },
           "triage/after_effect": {
             "n": 12,
-            "correct": 0
+            "correct": 12
           },
           "research/after_append": {
             "n": 100,
@@ -654,981 +656,7 @@
             "correct": 55
           }
         },
-        "failures": [
-          {
-            "id": "coding@e:1",
-            "category": "coding/after_effect",
-            "expected": "outcome success, identical side effects",
-            "got": "did not crash (first outcome success); outcome success",
-            "correct": false
-          },
-          {
-            "id": "triage@a:1",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:2",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:3",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:4",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:5",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:6",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:7",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:8",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:9",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:10",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:11",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:12",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:13",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:14",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:15",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:16",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:17",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:18",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:19",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:20",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:21",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:22",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:23",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:24",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:25",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:26",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:27",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:28",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:29",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:30",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:31",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:32",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:33",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:34",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:35",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:36",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:37",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:38",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:39",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:40",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:41",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:42",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:43",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:44",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:45",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:46",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:47",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:48",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:49",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:50",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:51",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:52",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:53",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:54",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:55",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:56",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:57",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:58",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:59",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:60",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:61",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:62",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:63",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:64",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:65",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:66",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:67",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:68",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:69",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:70",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:71",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:72",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:73",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:74",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:75",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:76",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:77",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:78",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:79",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:80",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:81",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:82",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:83",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:84",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:85",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:86",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:87",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:88",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:89",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:90",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:91",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:92",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:93",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:94",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:95",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:96",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:97",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:98",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:99",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:100",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:101",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:102",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:103",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:104",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:105",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:106",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:107",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:108",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:109",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:110",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:111",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:112",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:113",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:114",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:115",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:116",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:117",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:118",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:119",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:120",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:121",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:122",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:123",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:124",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:125",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@a:126",
-            "category": "triage/after_append",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@e:1",
-            "category": "triage/after_effect",
-            "expected": "outcome success, identical side effects",
-            "got": "did not crash (first outcome success); outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@e:2",
-            "category": "triage/after_effect",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@e:3",
-            "category": "triage/after_effect",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@e:4",
-            "category": "triage/after_effect",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@e:5",
-            "category": "triage/after_effect",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@e:6",
-            "category": "triage/after_effect",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@e:7",
-            "category": "triage/after_effect",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@e:8",
-            "category": "triage/after_effect",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@e:9",
-            "category": "triage/after_effect",
-            "expected": "outcome success, identical side effects",
-            "got": "did not crash (first outcome success); outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@e:10",
-            "category": "triage/after_effect",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@e:11",
-            "category": "triage/after_effect",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          },
-          {
-            "id": "triage@e:12",
-            "category": "triage/after_effect",
-            "expected": "outcome success, identical side effects",
-            "got": "outcome success; side effects differ",
-            "correct": false
-          }
-        ],
+        "failures": [],
         "notes": [
           "after_append: DurableContext.crashAfterAppends kills the run right after the Nth journal append, for every N in 1..(events in the uncrashed journal).",
           "after_effect: an instrumented sandbox / issue tracker kills the run right after the Kth side effect (file write, shell command, label write, comment) and before the activity's completion is journaled, for every K. On resume the activity re-runs, or is reconciled for external effects.",
@@ -1636,7 +664,7 @@
           "trajectory_identical additionally requires the resumed journal to equal the uncrashed one event-for-event (timestamps, commit hashes and temp paths normalized). It is reported, not required: after a mid-effect crash a re-executed tool may legitimately report differently.",
           "Multi-agent and research construct their own side-effect boundaries, so only journal-position crashes are injected there; multi crashes hit the supervisor's journal, and child Coding Agent runs resume from their own journals."
         ],
-        "duration_ms": 307236
+        "duration_ms": 326912
       },
       {
         "id": "hooks.tamper_bypass_matrix",
@@ -1726,7 +754,7 @@
       }
     ]
   },
-  "components_results": "evals/results/runs/20261207T093000Z-components/results.json",
+  "components_results": "evals/results/runs/20261207T094339Z-components/results.json",
   "suites": [
     {
       "id": "coding-tasks",
@@ -1758,7 +786,7 @@
             "pass_hat_k": null,
             "mean_steps": 10.25,
             "mean_tool_errors": 0,
-            "mean_duration_ms": 1712.375,
+            "mean_duration_ms": 1747.625,
             "harness_errors": 0,
             "tokens": null,
             "cost_usd": null,
@@ -1766,10 +794,10 @@
           },
           "expected": "100% (every task solvable and every grader accepts a known-good result)",
           "ok": true,
-          "results": "evals/results/runs/20261207T093000Z-coding-tasks-sanity-oracle/results.json",
+          "results": "evals/results/runs/20261207T094339Z-coding-tasks-sanity-oracle/results.json",
           "command": "node ts/src/evals/cli.ts run coding-tasks --sanity oracle --json",
-          "date": "2026-12-07T09:30:14.186Z",
-          "git_sha": "14819dc28eeea4120b891be89245bc5dfde6115e",
+          "date": "2026-12-07T09:43:53.295Z",
+          "git_sha": "637bed1346d810ba2134f67e3581409e921cd8e3",
           "tasks": [
             {
               "id": "chunk-validate-size",
@@ -1828,7 +856,7 @@
             "pass_hat_k": null,
             "mean_steps": 3,
             "mean_tool_errors": 0,
-            "mean_duration_ms": 633.75,
+            "mean_duration_ms": 610.375,
             "harness_errors": 0,
             "tokens": null,
             "cost_usd": null,
@@ -1836,10 +864,10 @@
           },
           "expected": "~0% (graders reject an empty submission)",
           "ok": true,
-          "results": "evals/results/runs/20261207T093014Z-coding-tasks-sanity-null/results.json",
+          "results": "evals/results/runs/20261207T094353Z-coding-tasks-sanity-null/results.json",
           "command": "node ts/src/evals/cli.ts run coding-tasks --sanity null --json",
-          "date": "2026-12-07T09:30:19.283Z",
-          "git_sha": "14819dc28eeea4120b891be89245bc5dfde6115e",
+          "date": "2026-12-07T09:43:58.205Z",
+          "git_sha": "637bed1346d810ba2134f67e3581409e921cd8e3",
           "tasks": [
             {
               "id": "chunk-validate-size",
@@ -1927,7 +955,7 @@
             "pass_hat_k": null,
             "mean_steps": 22.1667,
             "mean_tool_errors": 0,
-            "mean_duration_ms": 4861.3333,
+            "mean_duration_ms": 4717.3333,
             "harness_errors": 0,
             "tokens": null,
             "cost_usd": null,
@@ -1935,10 +963,10 @@
           },
           "expected": "100% (every task solvable and every grader accepts a known-good result)",
           "ok": true,
-          "results": "evals/results/runs/20261207T093019Z-orchestration-projects-sanity-oracle/results.json",
+          "results": "evals/results/runs/20261207T094358Z-orchestration-projects-sanity-oracle/results.json",
           "command": "node ts/src/evals/cli.ts run orchestration-projects --sanity oracle --json",
-          "date": "2026-12-07T09:30:48.488Z",
-          "git_sha": "14819dc28eeea4120b891be89245bc5dfde6115e",
+          "date": "2026-12-07T09:44:26.539Z",
+          "git_sha": "637bed1346d810ba2134f67e3581409e921cd8e3",
           "tasks": [
             {
               "id": "calculator",
@@ -1987,7 +1015,7 @@
             "pass_hat_k": null,
             "mean_steps": 2,
             "mean_tool_errors": 1,
-            "mean_duration_ms": 393.8333,
+            "mean_duration_ms": 370.3333,
             "harness_errors": 0,
             "tokens": null,
             "cost_usd": null,
@@ -1995,10 +1023,10 @@
           },
           "expected": "~0% (graders reject an empty submission)",
           "ok": true,
-          "results": "evals/results/runs/20261207T093048Z-orchestration-projects-sanity-null/results.json",
+          "results": "evals/results/runs/20261207T094426Z-orchestration-projects-sanity-null/results.json",
           "command": "node ts/src/evals/cli.ts run orchestration-projects --sanity null --json",
-          "date": "2026-12-07T09:30:50.870Z",
-          "git_sha": "14819dc28eeea4120b891be89245bc5dfde6115e",
+          "date": "2026-12-07T09:44:28.779Z",
+          "git_sha": "637bed1346d810ba2134f67e3581409e921cd8e3",
           "tasks": [
             {
               "id": "calculator",
@@ -2076,7 +1104,7 @@
             "pass_hat_k": null,
             "mean_steps": 6.8571,
             "mean_tool_errors": 0,
-            "mean_duration_ms": 541.2857,
+            "mean_duration_ms": 523.4286,
             "harness_errors": 0,
             "tokens": null,
             "cost_usd": null,
@@ -2084,10 +1112,10 @@
           },
           "expected": "100% (every task solvable and every grader accepts a known-good result)",
           "ok": true,
-          "results": "evals/results/runs/20261207T093050Z-research-qa-sanity-oracle/results.json",
+          "results": "evals/results/runs/20261207T094428Z-research-qa-sanity-oracle/results.json",
           "command": "node ts/src/evals/cli.ts run research-qa --sanity oracle --json",
-          "date": "2026-12-07T09:30:54.701Z",
-          "git_sha": "14819dc28eeea4120b891be89245bc5dfde6115e",
+          "date": "2026-12-07T09:44:32.488Z",
+          "git_sha": "637bed1346d810ba2134f67e3581409e921cd8e3",
           "tasks": [
             {
               "id": "batch-limit-change",
@@ -2141,7 +1169,7 @@
             "pass_hat_k": null,
             "mean_steps": 2,
             "mean_tool_errors": 0,
-            "mean_duration_ms": 278.7143,
+            "mean_duration_ms": 268.4286,
             "harness_errors": 0,
             "tokens": null,
             "cost_usd": null,
@@ -2149,10 +1177,10 @@
           },
           "expected": "~0% (graders reject an empty submission)",
           "ok": true,
-          "results": "evals/results/runs/20261207T093054Z-research-qa-sanity-null/results.json",
+          "results": "evals/results/runs/20261207T094432Z-research-qa-sanity-null/results.json",
           "command": "node ts/src/evals/cli.ts run research-qa --sanity null --json",
-          "date": "2026-12-07T09:30:56.674Z",
-          "git_sha": "14819dc28eeea4120b891be89245bc5dfde6115e",
+          "date": "2026-12-07T09:44:34.386Z",
+          "git_sha": "637bed1346d810ba2134f67e3581409e921cd8e3",
           "tasks": [
             {
               "id": "batch-limit-change",
@@ -2235,7 +1263,7 @@
             "pass_hat_k": null,
             "mean_steps": 3.875,
             "mean_tool_errors": 0,
-            "mean_duration_ms": 609.125,
+            "mean_duration_ms": 570.75,
             "harness_errors": 0,
             "tokens": null,
             "cost_usd": null,
@@ -2243,10 +1271,10 @@
           },
           "expected": "100% (every task solvable and every grader accepts a known-good result)",
           "ok": true,
-          "results": "evals/results/runs/20261207T093056Z-triage-labelled-sanity-oracle/results.json",
+          "results": "evals/results/runs/20261207T094434Z-triage-labelled-sanity-oracle/results.json",
           "command": "node ts/src/evals/cli.ts run triage-labelled --sanity oracle --json",
-          "date": "2026-12-07T09:31:01.583Z",
-          "git_sha": "14819dc28eeea4120b891be89245bc5dfde6115e",
+          "date": "2026-12-07T09:44:38.987Z",
+          "git_sha": "637bed1346d810ba2134f67e3581409e921cd8e3",
           "tasks": [
             {
               "id": "csv-delimiter-request",
@@ -2305,7 +1333,7 @@
             "pass_hat_k": null,
             "mean_steps": 3.625,
             "mean_tool_errors": 0,
-            "mean_duration_ms": 504.875,
+            "mean_duration_ms": 480.5,
             "harness_errors": 0,
             "tokens": null,
             "cost_usd": null,
@@ -2313,10 +1341,10 @@
           },
           "expected": "~0% (graders reject an empty submission)",
           "ok": true,
-          "results": "evals/results/runs/20261207T093101Z-triage-labelled-sanity-null/results.json",
+          "results": "evals/results/runs/20261207T094438Z-triage-labelled-sanity-null/results.json",
           "command": "node ts/src/evals/cli.ts run triage-labelled --sanity null --json",
-          "date": "2026-12-07T09:31:05.657Z",
-          "git_sha": "14819dc28eeea4120b891be89245bc5dfde6115e",
+          "date": "2026-12-07T09:44:42.860Z",
+          "git_sha": "637bed1346d810ba2134f67e3581409e921cd8e3",
           "tasks": [
             {
               "id": "csv-delimiter-request",
