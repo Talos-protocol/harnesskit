@@ -107,7 +107,25 @@ Each candidate runs in its own fork of `S0` (git worktree + sandbox overlay):
 - **Test selection:** after each edit, run the spec tests plus impacted tests (import graph / coverage map from P1), not the whole suite.
 - **Tamper guard:** edits to existing tests, CI config, lockfiles or snapshot files are denied unless the task is explicitly about them; new test files are allowed.
 
-Gate per candidate: spec tests pass · impacted regression tests pass (excluding baseline failures and known-flaky) · static checks pass.
+Gate per candidate: protected files unchanged since the spec snapshot · spec tests pass · impacted regression tests pass (excluding baseline failures and known-flaky) · static checks pass.
+
+#### Tamper protection in two layers (reference implementation)
+
+1. **Hook guards** (`guardImplementation`, `onlyTestFiles` in `ts/src/harnesses/coding/index.ts`) inspect each tool call before it runs. Paths are normalized and resolved against every spelling of the sandbox root (host path, realpath, the container mount), and compared case-insensitively. `shell_run` commands go through a best-effort shell analyzer (`analyzeShell` in `ts/src/tools/shell.ts`) that finds writes made through redirection, `sed -i`/`perl -i`, `tee`, `cp`/`mv`/`ln`/`install`, `rm`/`truncate`/`touch`/`dd`, `git checkout|restore|rm|mv|clean|stash|reset --hard`, `find -delete|-exec`, `tar -x`, `unzip`, and the same inside `sh -c`, `eval`, `$(…)`, `env`, `sudo` and `xargs`. It follows `cd`, `git -C` and simple variable assignments, and skips heredoc bodies. Hook bypasses are parsed, not regex-matched: `--no-verify` in any position, `git commit -n` in any cluster (`-nm`, `-m x -n`), `git -c core.hooksPath=…`, `git config core.hooksPath`, hook-skip variables (`HUSKY=0`, `SKIP=…`, `SKIP_*`, `GIT_CONFIG_*`), writes into `.git/`, push, `reset --hard`, `--amend` and rebase.
+2. **Git-diff backstop** (`checkProtectedUnchanged` in `ts/src/harnesses/common.ts`). Before P4, the harness pins the work tree as the spec left it (`snapshotWorkspace` → `refs/harnesskit/<run>/spec`, built with a private index, so the user's index, HEAD and branches are untouched). Every implementation gate diffs the protected files against that snapshot. Any change, by any tool, fails the gate: the files are restored (`restoreProtected`) and the model is told which ones it changed.
+
+The parser is **not complete** and is not the guarantee. Interpreters (`node -e`, `python -c`), scripts, `patch`/`git apply`, `xargs` with stdin targets and fully dynamic targets (`> "$OUT"`) are reported as `unresolved` rather than guessed. The backstop is what holds, including in a host-driven mode where an external agent edits files with its own tools and no hook ever sees the write.
+
+### Git hooks on the harness's commits
+
+`runCodingAgent({ gitHooks })` controls the repository's own hooks on the commits the harness makes:
+
+| Value | Behaviour |
+|---|---|
+| `"run"` (default) | Commits run the user's hooks (`pre-commit`, `commit-msg`, …), honoring `core.hooksPath`. A failing hook is a gate: its output goes back to the model through a new P4 round ("fix what they report; do not bypass or disable the hooks"), bounded by `maxVerifyAttempts`, then the commit is retried. A commit that fails with no hooks installed fails the run. |
+| `"skip"` | Commits use `git -c core.hooksPath=/dev/null`. Use only when hooks cannot run in the sandbox. |
+
+The choice is recorded as `git_hooks` in `run.started`, so trajectories show whether the commits went through the repository's checks. The model itself can never skip hooks: the bypass guard denies it in every phase.
 
 ### P5 Select (code + model)
 1. **Hard filter:** drop candidates failing the P4 gate.
@@ -177,7 +195,9 @@ For projects, not single tasks, P0 triggers long mode:
 | Wrong localization | Spec tests can't be made to pass; reviewer flags | Multiple hypotheses (P2); fork (E2) |
 | Invalid reproduction test | Fails P3 gate, or passes on S0 | Rewrite bounded; `spec: weak` lowers confidence |
 | Overfitting to its own test | Candidate fails others' tests in cross-validation | E1 cross-validation; reviewer checks the test |
-| Test or CI tampering | Tamper guard; diff scan | Deny + reviewer blocking objection |
+| Test or CI tampering | Tamper guard (tool calls, parsed shell); git-diff backstop at every gate | Deny; restore protected files and fail the gate; reviewer blocking objection |
+| Repository hooks reject the commit | `git commit` exit code with hooks installed (`gitHooks: "run"`) | Hook output returned to P4 as gate feedback |
+| Secrets in tool or gate output | Deterministic redactor (env values with secret-looking names, key formats) | Replaced with `[REDACTED:<kind>]` before the model, journal and case file see it |
 | Scope creep / large diffs | Diff size vs. plan; reviewer | Tie-break on minimality; blocking objection |
 | Slow failure (budget burn on a dead end) | Burn-rate and stall guards | Replan or fork; graceful finish with notes |
 | Flaky tests | Baseline + flake guard | Excluded from gates, reported |
