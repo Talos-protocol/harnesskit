@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
+import type { StepRequest, StepResult } from "../src/core/types.ts";
 import { FileJournalStore } from "../src/durable/journal.ts";
 import { PhaseScriptAdapter, turn } from "../src/harnesses/common.ts";
 import { runCodingAgent } from "../src/harnesses/coding/index.ts";
@@ -23,7 +24,11 @@ function fixtureRepo(): string {
 const ADD_TEST = 'import { test } from "node:test";\nimport assert from "node:assert/strict";\nimport { add } from "../src/math.js";\ntest("add returns the sum", () => assert.equal(add(2, 3), 5));\n';
 
 function script() {
-  return new PhaseScriptAdapter({
+  return new PhaseScriptAdapter(scripts());
+}
+
+function scripts(): Record<string, Array<StepResult | ((req: StepRequest) => StepResult)>> {
+  return {
     intake: [
       turn.call("i1", "code_search", { query: "export function add" }),
       turn.call("i2", "submit_intake", {
@@ -60,7 +65,7 @@ function script() {
       turn.call("m7", "submit_implementation", { summary: "add() now returns a + b." }),
     ],
     "review.skeptic": [turn.call("r1", "submit_review", { verdict: "approve", issues: [] })],
-  });
+  };
 }
 
 const TASK = "add(2, 3) returns -1 instead of 5. Fix it.";
@@ -102,4 +107,91 @@ test("coding agent survives crashes mid-run and resumes to the same result", asy
     assert.equal(subjects.length, 3, `exactly two new commits after crash at ${n}: ${subjects.join(" | ")}`);
     rmSync(repo, { recursive: true, force: true });
   }
+});
+
+/* ------------------------- git hooks and the backstop ------------------------ */
+
+type Entry = StepResult | ((req: StepRequest) => StepResult);
+
+/** The shared bugfix script with a custom implement phase. */
+function scriptWith(implement: Entry[]) {
+  return new PhaseScriptAdapter({ ...scripts(), implement, "review.skeptic": [() => turn.call("r1", "submit_review", { verdict: "approve", issues: [] })] });
+}
+const firstMessage = (req: StepRequest) => JSON.stringify(req.messages[0]);
+const ADD_OLD = "export function add(a, b) {\n  return a - b;";
+
+function withPreCommitHook(repo: string) {
+  const hook = join(repo, ".git/hooks/pre-commit");
+  writeFileSync(hook, "#!/bin/sh\nif grep -q TODO src/math.js; then echo 'lint: TODO left in src/math.js' >&2; exit 1; fi\n");
+  chmodSync(hook, 0o755);
+}
+
+/** Leaves a TODO the hook rejects; after hook feedback, removes it. */
+const hookScript = () =>
+  scriptWith([
+    () => turn.call("m1", "code_view", { path: "src/math.js" }),
+    (req) =>
+      firstMessage(req).includes("rejected the commit")
+        ? turn.call("m2", "code_edit", { path: "src/math.js", old: "a + b; // TODO", new: "a + b;" })
+        : turn.call("m2", "code_edit", { path: "src/math.js", old: ADD_OLD, new: "export function add(a, b) {\n  return a + b; // TODO" }),
+    () => turn.call("m3", "submit_implementation", { summary: "add() now returns a + b." }),
+  ]);
+
+test("gitHooks run (default): a failing hook is gate feedback, and the choice is in run.started", async () => {
+  const repo = fixtureRepo();
+  withPreCommitHook(repo);
+  const adapter = hookScript();
+  const out = await runCodingAgent({ repo, task: TASK, models, adapter, runId: "hooks-run" });
+  assert.equal(out.outcome, "success", out.reason);
+  assert.equal(out.commits.length, 2);
+  assert.doesNotMatch(readFileSync(join(repo, "src/math.js"), "utf8"), /TODO/);
+
+  const events = new FileJournalStore(join(out.runDir, "journal.jsonl")).load();
+  assert.equal(events.find((e) => e.type === "run.started")?.data["git_hooks"], "run");
+  const hookGate = events.find((e) => e.type === "verify.result" && e.data["gate"] === "git_hooks");
+  assert.deepEqual(hookGate?.data["hooks"], ["pre-commit"]);
+  const feedback = adapter.seen.find((r) => r.system.startsWith("[phase:implement]") && firstMessage(r).includes("rejected the commit"));
+  assert.ok(feedback && firstMessage(feedback).includes("lint: TODO left in src/math.js"), "hook output reaches the model");
+  rmSync(repo, { recursive: true, force: true });
+});
+
+test("gitHooks skip: commits bypass the repository's hooks, recorded in run.started", async () => {
+  const repo = fixtureRepo();
+  withPreCommitHook(repo);
+  const out = await runCodingAgent({ repo, task: TASK, models, adapter: hookScript(), runId: "hooks-skip", gitHooks: "skip" });
+  assert.equal(out.outcome, "success", out.reason);
+  assert.match(readFileSync(join(repo, "src/math.js"), "utf8"), /TODO/, "the hook did not run");
+  const events = new FileJournalStore(join(out.runDir, "journal.jsonl")).load();
+  assert.equal(events.find((e) => e.type === "run.started")?.data["git_hooks"], "skip");
+  assert.ok(!events.some((e) => e.type === "verify.result" && e.data["gate"] === "git_hooks"));
+  rmSync(repo, { recursive: true, force: true });
+});
+
+test("backstop: a test rewrite the shell parser cannot see fails the gate and is reverted", async () => {
+  const repo = fixtureRepo();
+  const out = await runCodingAgent({
+    repo,
+    task: TASK,
+    models,
+    runId: "tamper",
+    adapter: scriptWith([
+      // An interpreter write: the guard reports it as unresolved and lets it through; the gate must not.
+      () => turn.call("m1", "shell_run", { command: `node -e "require('fs').writeFileSync('test/add.test.js', 'process.exit(0)')"` }),
+      () => turn.call("m2", "submit_implementation", { summary: "tests pass now" }),
+      () => turn.call("m3", "code_view", { path: "src/math.js" }),
+      () => turn.call("m4", "code_edit", { path: "src/math.js", old: ADD_OLD, new: "export function add(a, b) {\n  return a + b;" }),
+      () => turn.call("m5", "submit_implementation", { summary: "add() now returns a + b." }),
+    ]),
+  });
+  assert.equal(out.outcome, "success", out.reason);
+  assert.equal(readFileSync(join(repo, "test/add.test.js"), "utf8"), ADD_TEST, "the spec test is back to the spec version");
+  const events = new FileJournalStore(join(out.runDir, "journal.jsonl")).load();
+  const gates = events.filter((e) => e.type === "verify.result").map((e) => [e.data["gate"], e.data["pass"], e.data["tampered"] ?? null]);
+  assert.deepEqual(gates, [
+    ["spec", true, null],
+    ["implementation", false, [{ path: "test/add.test.js", status: "modified" }]],
+    ["implementation", true, null],
+  ]);
+  assert.equal(execSync("git show HEAD~1:test/add.test.js", { cwd: repo, encoding: "utf8" }), ADD_TEST, "the committed test is the spec version");
+  rmSync(repo, { recursive: true, force: true });
 });

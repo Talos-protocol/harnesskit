@@ -4,9 +4,32 @@ import type { Message, ModelAdapter, ToolCallPart } from "../../core/types.ts";
 import { Crash, DurableContext, UnknownOutcome } from "../../durable/context.ts";
 import { FileJournalStore } from "../../durable/journal.ts";
 import type { Hooks } from "../../runtime/loop.ts";
+import { createRedactor, identityRedactor, type Redactor } from "../../runtime/redact.ts";
 import { LocalSandbox, type Sandbox } from "../../sandbox/sandbox.ts";
 import { codeTools, listFiles, tail, type ReadTracker } from "../../tools/code.ts";
-import { CaseFile, PhaseFailed, runPhase, submitTool, withFeedback, workspacePath, type Mode, type Models, type Profile } from "../common.ts";
+import {
+  analyzeShell,
+  bypassReason,
+  CaseFile,
+  checkProtectedUnchanged,
+  isGitInternal,
+  pathTarget,
+  PhaseFailed,
+  protectedHit,
+  restoreProtected,
+  runPhase,
+  sandboxRoots,
+  shellArg,
+  snapshotWorkspace,
+  submitTool,
+  withFeedback,
+  workspacePath,
+  type GuardOptions,
+  type Mode,
+  type Models,
+  type Profile,
+  type ProtectedChange,
+} from "../common.ts";
 import { detectCommands, isTestPath, repoMap } from "./bootstrap.ts";
 import * as P from "./prompts.ts";
 
@@ -33,6 +56,15 @@ export type CodingConfig = {
   reviewRounds?: number;
   crashAfterAppends?: number;
   commit?: boolean;
+  /**
+   * The repository's git hooks on the harness's own commits. `"run"` (default)
+   * runs them like a developer's commit would; a failing hook goes back to the
+   * model as gate feedback. `"skip"` commits with `core.hooksPath=/dev/null`.
+   * Recorded in `run.started`.
+   */
+  gitHooks?: "run" | "skip";
+  /** Secret redaction for tool output and gate output. Default: `createRedactor()` over the host environment; `false` disables. */
+  redact?: Redactor | false;
 };
 
 type Intake = {
@@ -90,13 +122,17 @@ export async function runCodingAgent(cfg: CodingConfig): Promise<CodingOutcome> 
   const sb = cfg.sandbox ?? new LocalSandbox(cfg.repo);
   const kase = new CaseFile<CodingCase>(ctx, join(runDir, "case.json"), { task: cfg.task, profile });
   const tracker: ReadTracker = new Map();
-  const tools = (readOnly: boolean) => codeTools(sb, { readOnly, tracker, trustUnviewed: () => ctx.resumed });
-  const main = { model: cfg.models.main, adapter: cfg.adapter };
+  const tools = (readOnly: boolean) => codeTools(sb, { readOnly, tracker, trustUnviewed: () => ctx.resumed, viewLog: join(runDir, "views.json") });
+  // Gate output reaches the model, the journal and the case file; redact it before any of them, like tool output.
+  const redact: Redactor = cfg.redact === false ? identityRedactor : (cfg.redact ?? createRedactor());
+  const main = { model: cfg.models.main, adapter: cfg.adapter, redact };
   const maxVerify = cfg.maxVerifyAttempts ?? 3;
+  const gitHooks = cfg.gitHooks ?? "run";
+  const guard: GuardOptions = { roots: sandboxRoots(sb) };
   const commits: string[] = [];
 
   try {
-    ctx.emit("run.started", { harness: "coding", version: HARNESS_VERSION, profile, mode, models: cfg.models, task_hash: hash(cfg.task), sandbox: sb.driver });
+    ctx.emit("run.started", { harness: "coding", version: HARNESS_VERSION, profile, mode, models: cfg.models, task_hash: hash(cfg.task), sandbox: sb.driver, git_hooks: gitHooks });
 
     // P0 Intake & align (E7, E15, E16)
     const intake = (
@@ -129,7 +165,7 @@ export async function runCodingAgent(cfg: CodingConfig): Promise<CodingOutcome> 
     const baseline = commands.test
       ? await ctx.activity("bootstrap.baseline", { command: commands.test }, async () => {
           const r = await sb.exec(commands.test!);
-          return { exit_code: r.exit_code, output: tail(r.stdout + r.stderr, 3000) };
+          return { exit_code: r.exit_code, output: redact(tail(r.stdout + r.stderr, 3000)) };
         }, { effect: "sandbox" })
       : { exit_code: 0, output: "(no test command detected)" };
     kase.set("baseline", baseline);
@@ -153,7 +189,7 @@ export async function runCodingAgent(cfg: CodingConfig): Promise<CodingOutcome> 
     const specify = async () => {
       if (!needSpec || intake.task_type === "other") return undefined;
       const mustFail = intake.task_type !== "refactor";
-      const specHooks: Hooks = { beforeTool: (c) => onlyTestFiles(c) };
+      const specHooks: Hooks = { beforeTool: (c) => onlyTestFiles(c, guard) };
       let input: string | ReturnType<typeof withFeedback> = `${context}\n\nWrite the executable spec now.`;
       for (let attempt = 1; attempt <= 2; attempt++) {
         const r = await runPhase<Spec>(ctx, {
@@ -172,7 +208,7 @@ export async function runCodingAgent(cfg: CodingConfig): Promise<CodingOutcome> 
         const gate = await ctx.activity("gate.spec", { command: r.output.command, attempt }, async () => {
           const a = await sb.exec(r.output.command);
           const b = await sb.exec(r.output.command);
-          return { first: a.exit_code, second: b.exit_code, output: tail(a.stdout + a.stderr, 2500) };
+          return { first: a.exit_code, second: b.exit_code, output: redact(tail(a.stdout + a.stderr, 2500)) };
         }, { effect: "sandbox" });
         const deterministic = (gate.first === 0) === (gate.second === 0);
         const ok = deterministic && (mustFail ? gate.first !== 0 : gate.first === 0);
@@ -231,8 +267,10 @@ export async function runCodingAgent(cfg: CodingConfig): Promise<CodingOutcome> 
     kase.set("localization", loc);
 
     // P4 Implement with gate + feedback (E9, E10 tamper guard)
-    const protectedFiles = new Set([...preexisting, ...(spec?.test_files ?? [])]);
-    const implHooks: Hooks = { beforeTool: (c) => guardImplementation(c, protectedFiles) };
+    const protectedFiles = new Set([...preexisting, ...(spec?.test_files ?? [])].map(workspacePath));
+    const implHooks: Hooks = { beforeTool: (c) => guardImplementation(c, protectedFiles, guard) };
+    // Backstop reference: the work tree as the spec left it, pinned at refs/harnesskit/<run>/spec (null without git).
+    const protectBase = await ctx.activity("protect.snapshot", null, async () => snapshotWorkspace(sb, `${runId}/spec`), { effect: "sandbox" });
     const implBase = `${context}\n\nLocalization:\n${JSON.stringify(loc, null, 2)}\n\n${spec ? `Executable spec: \`${spec.command}\` (currently ${spec.gate}). Make it pass.` : "No executable spec for this task."}`;
     let attempts = 0;
     let implSummary = "";
@@ -252,6 +290,16 @@ export async function runCodingAgent(cfg: CodingConfig): Promise<CodingOutcome> 
         });
         implSummary = r.output.summary;
         const g = await ctx.activity("gate.implementation", { attempt: attempts }, async () => {
+          // Backstop first: protected tests must equal the spec snapshot, whatever changed them.
+          // Changed ones are put back before the tests run, so the verdict is about the real tests.
+          let tampered: ProtectedChange[] = [];
+          if (protectBase) {
+            const check = await checkProtectedUnchanged(sb, protectBase, protectedFiles);
+            if (!check.ok) {
+              tampered = check.changed;
+              await restoreProtected(sb, protectBase, tampered);
+            }
+          }
           const none = { exit_code: 0, stdout: "", stderr: "" };
           const specRun = spec ? await sb.exec(spec.command) : none;
           const full = commands.test ? await sb.exec(commands.test) : none;
@@ -260,13 +308,18 @@ export async function runCodingAgent(cfg: CodingConfig): Promise<CodingOutcome> 
             spec: specRun.exit_code,
             full: full.exit_code,
             lint: lint.exit_code,
-            output: tail([specRun.stdout, specRun.stderr, full.stdout, full.stderr, lint.stdout, lint.stderr].join("\n"), 3000),
+            output: redact(tail([specRun.stdout, specRun.stderr, full.stdout, full.stderr, lint.stdout, lint.stderr].join("\n"), 3000)),
+            tampered,
           };
         }, { effect: "sandbox" });
-        const pass = g.spec === 0 && (baseline.exit_code !== 0 || g.full === 0) && g.lint === 0;
-        ctx.emit("verify.result", { phase: "implement", gate: "implementation", pass, exit_codes: { spec: g.spec, full: g.full, lint: g.lint } });
+        const tampered = g.tampered ?? [];
+        const pass = tampered.length === 0 && g.spec === 0 && (baseline.exit_code !== 0 || g.full === 0) && g.lint === 0;
+        ctx.emit("verify.result", { phase: "implement", gate: "implementation", pass, exit_codes: { spec: g.spec, full: g.full, lint: g.lint }, ...(tampered.length ? { tampered } : {}) });
         if (pass) return;
-        input = withFeedback(r.loop, `Verification failed (spec exit ${g.spec}, full suite exit ${g.full}, lint exit ${g.lint}).\nOutput:\n${g.output}\nFix the problem, then submit again.`);
+        const tamperNote = tampered.length
+          ? `Protected test files were changed (${tampered.map((t) => `${t.path}: ${t.status}`).join(", ")}). They have been restored to the spec version. Change the implementation, not the tests.\n`
+          : "";
+        input = withFeedback(r.loop, `${tamperNote}Verification failed (spec exit ${g.spec}, full suite exit ${g.full}, lint exit ${g.lint}).\nOutput:\n${g.output}\nFix the problem, then submit again.`);
       }
       throw new PhaseFailed("implement", `verification still failing after ${maxVerify} attempts`);
     };
@@ -280,7 +333,7 @@ export async function runCodingAgent(cfg: CodingConfig): Promise<CodingOutcome> 
     for (let round = 1; round <= rounds; round++) {
       const diff = await ctx.activity("review.diff", { round }, async () => {
         const r = await sb.exec("git add -A -N . && git diff --stat && git diff");
-        return tail(r.stdout, 40_000);
+        return redact(tail(r.stdout, 40_000));
       }, { effect: "sandbox" });
       const changed = (diff.match(/^[+-](?![+-])/gm) ?? []).length;
       const lenses: (keyof typeof P.LENSES)[] = ["skeptic", ...(changed >= 50 ? (["architect"] as const) : []), ...(changed >= 200 ? (["minimalist"] as const) : [])];
@@ -315,6 +368,7 @@ export async function runCodingAgent(cfg: CodingConfig): Promise<CodingOutcome> 
             required: ["verdict", "issues"],
           }),
           maxSteps: 12,
+          redact,
         });
         reviews.push({ round, lens, verdict: r.output.verdict, issues: r.output.issues });
         // Lead judgment (v0 rule): a blocking issue needs concrete evidence to count.
@@ -338,10 +392,31 @@ export async function runCodingAgent(cfg: CodingConfig): Promise<CodingOutcome> 
 
     if (cfg.commit !== false) {
       const type = intake.task_type === "bugfix" ? "fix" : intake.task_type === "feature" ? "feat" : intake.task_type === "refactor" ? "refactor" : "chore";
-      if (intake.task_type === "bugfix" && spec) {
-        commits.push(await commit(ctx, sb, runId, "test", spec.test_files, `test: reproduce ${intake.summary}`, spec.rationale));
+      const plan: Array<{ tag: string; files: string[] | null; subject: string; body: string }> = [
+        ...(intake.task_type === "bugfix" && spec ? [{ tag: "test", files: spec.test_files, subject: `test: reproduce ${intake.summary}`, body: spec.rationale }] : []),
+        { tag: type, files: null, subject: `${type}: ${intake.summary}`, body: implSummary },
+      ];
+      // With gitHooks "run", a failing hook is a gate like any other: its output goes back to the model.
+      for (let round = 1; ; round++) {
+        commits.length = 0;
+        let failed: Extract<CommitResult, { ok: false }> | undefined;
+        for (const c of plan) {
+          const r = await commit(ctx, sb, runId, c.tag, c.files, c.subject, c.tag === type ? implSummary : c.body, gitHooks, round, redact);
+          if (!r.ok) {
+            failed = r;
+            break;
+          }
+          commits.push(r.sha);
+        }
+        if (!failed) break;
+        ctx.emit("verify.result", { phase: "finalize", gate: "git_hooks", pass: false, exit_codes: { commit: failed.exit_code }, hooks: failed.hooks });
+        if (failed.hooks.length === 0 || gitHooks === "skip") throw new PhaseFailed("finalize", `git commit failed:\n${failed.output}`);
+        if (round > maxVerify) throw new PhaseFailed("finalize", `the repository's git hooks (${failed.hooks.join(", ")}) still reject the commit after ${round} attempts:\n${failed.output}`);
+        await implement(
+          `${implBase}\n\nThe change passed verification, but the repository's git hooks (${failed.hooks.join(", ")}) rejected the commit. Fix what they report; do not bypass or disable the hooks. Submit again when done.\nHook output:\n${failed.output}`,
+        );
+        kase.set("implementation", { summary: implSummary, attempts });
       }
-      commits.push(await commit(ctx, sb, runId, type, null, `${type}: ${intake.summary}`, implSummary));
     }
     kase.set("result", { outcome: "success", commits });
     ctx.emit("run.finished", { outcome: "success", commits });
@@ -358,42 +433,91 @@ export async function runCodingAgent(cfg: CodingConfig): Promise<CodingOutcome> 
   }
 }
 
-/** Idempotent commit: if a commit carrying this run's marker for `tag` exists, return it instead. */
-async function commit(ctx: DurableContext, sb: Sandbox, runId: string, tag: string, files: string[] | null, subject: string, body: string): Promise<string> {
-  return ctx.activity(`git.commit.${tag}`, { subject, files }, async () => {
+type CommitResult = { ok: true; sha: string } | { ok: false; exit_code: number; output: string; hooks: string[] };
+
+/** Hooks git would run for `git commit`, honoring core.hooksPath. */
+const COMMIT_HOOKS = `d="$(git config core.hooksPath || git rev-parse --git-path hooks)"; for h in pre-commit prepare-commit-msg commit-msg post-commit; do [ -x "$d/$h" ] && echo "$h"; done; true`;
+
+/**
+ * Idempotent commit: if a commit carrying this run's marker for `tag` exists, return it instead.
+ * A failed commit is a result, not an exception, so the caller can treat hook failures as a gate.
+ */
+async function commit(ctx: DurableContext, sb: Sandbox, runId: string, tag: string, files: string[] | null, subject: string, body: string, gitHooks: "run" | "skip", round: number, redact: Redactor): Promise<CommitResult> {
+  return ctx.activity<CommitResult>(`git.commit.${tag}`, { subject, files, ...(round > 1 ? { round } : {}) }, async () => {
     const marker = `Harness-Run: ${runId} (${tag})`;
-    const prior = await sb.exec(`git log -n 20 --format=%H --fixed-strings --grep=${shellQuote(marker)}`);
+    const prior = await sb.exec(`git log -n 20 --format=%H --fixed-strings --grep=${shellArg(marker)}`);
     const found = prior.stdout.trim().split("\n")[0];
-    if (found) return found;
-    const add = files ? `git add -- ${files.map(shellQuote).join(" ")}` : "git add -A -- .";
+    if (found) return { ok: true, sha: found };
+    const add = files ? `git add -- ${files.map(shellArg).join(" ")}` : "git add -A -- .";
     const msg = [body.trim(), marker].filter(Boolean).join("\n\n");
-    const r = await sb.exec(`${add} && git -c core.hooksPath=/dev/null commit -q -m ${shellQuote(subject)} -m ${shellQuote(msg)}`);
-    if (r.exit_code !== 0) throw new Error(`git commit failed: ${r.stderr || r.stdout}`);
-    return (await sb.exec("git rev-parse HEAD")).stdout.trim();
+    const skip = gitHooks === "skip" ? "-c core.hooksPath=/dev/null " : "";
+    const r = await sb.exec(`${add} && git ${skip}commit -q -m ${shellArg(subject)} -m ${shellArg(msg)}`);
+    if (r.exit_code !== 0) {
+      const hooks = gitHooks === "run" ? (await sb.exec(COMMIT_HOOKS)).stdout.split("\n").filter(Boolean) : [];
+      return { ok: false, exit_code: r.exit_code, output: redact(tail(`${r.stdout}\n${r.stderr}`.trim(), 4000)), hooks };
+    }
+    return { ok: true, sha: (await sb.exec("git rev-parse HEAD")).stdout.trim() };
   }, { effect: "sandbox" });
 }
 
-function shellQuote(s: string): string {
-  return `'${s.replace(/'/g, `'\\''`)}'`;
+/*
+ * Hook guards (E10). Layer (a): inspect each tool call before it runs,
+ * including a best-effort parse of shell commands (tools/shell.ts). They give
+ * the model an immediate, specific denial, but parsing cannot be complete.
+ * Layer (b), the guarantee: `checkProtectedUnchanged` at every implementation
+ * gate compares protected files with the post-spec snapshot, whatever tool
+ * (or external agent) changed them.
+ */
+
+const BYPASS_DENIAL = "Commands that bypass hooks or checks, push, or rewrite history are not allowed";
+
+function codePath(call: ToolCallPart): string | undefined {
+  if (call.name !== "code_edit" && call.name !== "code_create") return undefined;
+  const p = (call.input as { path?: unknown }).path;
+  return typeof p === "string" ? p : undefined;
+}
+function shellCommand(call: ToolCallPart): string | undefined {
+  const c = call.name === "shell_run" ? (call.input as { command?: unknown }).command : undefined;
+  return typeof c === "string" ? c : undefined;
 }
 
-export const BYPASS = /--no-verify|SKIP_[A-Z_]*=|--force\b|-n\s+-m|git\s+push|git\s+reset\s+--hard/;
-
-export function onlyTestFiles(call: ToolCallPart): { deny?: string } {
-  if (call.name === "code_edit" || call.name === "code_create") {
-    const path = workspacePath((call.input as { path?: string }).path ?? "");
-    if (path.startsWith("../") || !isTestPath(path)) return { deny: `In the specify phase you may only create or edit test files; ${path} is not a test file.` };
+/** Specify-phase guard: only test files may be created or changed, by code tools or by shell commands. */
+export function onlyTestFiles(call: ToolCallPart, opts: GuardOptions = {}): { deny?: string } {
+  const raw = codePath(call);
+  if (raw !== undefined) {
+    const t = pathTarget(raw, opts);
+    if (t.scope === "outside" || t.path.startsWith("../") || isGitInternal(t) || !isTestPath(t.path)) {
+      return { deny: `In the specify phase you may only create or edit test files; ${workspacePath(raw)} is not a test file.` };
+    }
+  }
+  const command = shellCommand(call);
+  if (command !== undefined) {
+    const a = analyzeShell(command, opts);
+    const bypass = bypassReason(command);
+    if (bypass) return { deny: `${BYPASS_DENIAL} (${bypass}).` };
+    const bad = a.writes.find((w) => (w.scope === "workspace" || w.scope === "relative") && !isTestPath(w.path));
+    if (bad) return { deny: `In the specify phase shell commands may only write test files; this command writes ${bad.path} (${bad.via}). Use code_create or code_edit on test files.` };
   }
   return {};
 }
 
-export function guardImplementation(call: ToolCallPart, protectedFiles: Set<string>): { deny?: string } {
-  const input = call.input as { path?: string; command?: string };
-  if (call.name === "code_edit" && input.path && protectedFiles.has(workspacePath(input.path))) {
-    return { deny: `${input.path} is a protected test file. Change the implementation, not the tests.` };
+/** Implement-phase guard: protected tests stay untouched, by any route; no hook bypass, push or history rewrite. */
+export function guardImplementation(call: ToolCallPart, protectedFiles: Set<string>, opts: GuardOptions = {}): { deny?: string } {
+  const raw = codePath(call);
+  if (raw !== undefined) {
+    const t = pathTarget(raw, opts);
+    if (isGitInternal(t)) return { deny: `${raw} is inside .git/; repository internals are off limits.` };
+    if (protectedHit(t, protectedFiles)) return { deny: `${raw} is a protected test file. Change the implementation, not the tests.` };
   }
-  if (call.name === "shell_run" && input.command && BYPASS.test(input.command)) {
-    return { deny: "Commands that bypass checks, force-push or reset history are not allowed." };
+  const command = shellCommand(call);
+  if (command !== undefined) {
+    const a = analyzeShell(command, opts);
+    const bypass = bypassReason(command);
+    if (bypass) return { deny: `${BYPASS_DENIAL} (${bypass}).` };
+    for (const w of a.writes) {
+      const file = protectedHit(w, protectedFiles);
+      if (file) return { deny: `This command would change the protected test file ${file} (${w.via} ${w.path}). Change the implementation, not the tests.` };
+    }
   }
   return {};
 }

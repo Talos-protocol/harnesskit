@@ -1,6 +1,7 @@
 import { hash } from "../core/jcs.ts";
 import type { Effort, Message, ModelAdapter, ModelRef, Part, StepRequest, StepResult, ToolCallPart, ToolResultPart, Usage } from "../core/types.ts";
 import { Crash, type DurableContext } from "../durable/context.ts";
+import { createRedactor, identityRedactor, type Redactor } from "./redact.ts";
 import { DEFAULT_MAX_RESULT_CHARS, effectOf, truncateCodePoints, type Tool, type ToolOutput } from "./tool.ts";
 
 /**
@@ -30,6 +31,12 @@ export type LoopConfig = {
   hooks?: Hooks;
   /** Phase label written into step events, so trajectories show where a step ran. */
   phase?: string;
+  /**
+   * Secret redaction for tool output, applied inside the tool's activity so the
+   * model, the journal and any replay all see the same redacted text.
+   * Default: `createRedactor()` over the host environment. `false` disables it.
+   */
+  redact?: Redactor | false;
 };
 
 export type LoopOutcome = "end_turn" | "submitted" | "budget_exhausted" | "refusal" | "max_tokens";
@@ -49,6 +56,7 @@ export async function runLoop(ctx: DurableContext, cfg: LoopConfig): Promise<Loo
   const specs = [...cfg.tools].map((t) => t.spec).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   const usage: Usage = { input_tokens: 0, output_tokens: 0 };
   const phase = cfg.phase ?? "main";
+  const redact = cfg.redact === false ? identityRedactor : (cfg.redact ?? createRedactor());
   let finalText = "";
 
   for (let step = 0; step < cfg.budgets.max_steps; step++) {
@@ -83,7 +91,7 @@ export async function runLoop(ctx: DurableContext, cfg: LoopConfig): Promise<Loo
     let submitted: { name: string; input: unknown } | undefined;
     for (const call of calls) {
       ctx.emit("tool.call", { phase, step, call_id: call.id, name: call.name, input: call.input });
-      const out = await executeTool(ctx, tools.get(call.name), call, cfg.hooks);
+      const out = await executeTool(ctx, tools.get(call.name), call, cfg.hooks, redact);
       const max = tools.get(call.name)?.spec.max_result_chars ?? DEFAULT_MAX_RESULT_CHARS;
       const content = truncateCodePoints(out.content, max);
       const isError = out.is_error === true;
@@ -108,7 +116,7 @@ export async function runLoop(ctx: DurableContext, cfg: LoopConfig): Promise<Loo
   }
 }
 
-async function executeTool(ctx: DurableContext, tool: Tool | undefined, call: ToolCallPart, hooks: Hooks | undefined): Promise<ToolOutput> {
+async function executeTool(ctx: DurableContext, tool: Tool | undefined, call: ToolCallPart, hooks: Hooks | undefined, redact: Redactor): Promise<ToolOutput> {
   if (!tool) return { content: `Unknown tool: ${call.name}`, is_error: true };
   const decision = hooks?.beforeTool ? await hooks.beforeTool(call) : {};
   if (decision.deny !== undefined) return { content: `Denied: ${decision.deny}`, is_error: true };
@@ -119,13 +127,14 @@ async function executeTool(ctx: DurableContext, tool: Tool | undefined, call: To
     `tool:${call.name}`,
     call.input,
     async (key) => {
+      // Redact inside the activity: the journaled result is already clean, and replay returns it verbatim.
       try {
         const out = await tool.run(call.input, { key });
-        return { content: out.content, is_error: out.is_error === true };
+        return { content: redact(out.content), is_error: out.is_error === true };
       } catch (err) {
         if (err instanceof Crash) throw err; // process death is not a tool error
         // Tool errors go back to the model as actionable results, not exceptions (02 §4).
-        return { content: `Error: ${err instanceof Error ? err.message : String(err)}`, is_error: true };
+        return { content: redact(`Error: ${err instanceof Error ? err.message : String(err)}`), is_error: true };
       }
     },
     {
@@ -134,7 +143,7 @@ async function executeTool(ctx: DurableContext, tool: Tool | undefined, call: To
         ? {
             reconcile: async (k: string) => {
               const o = await tool.reconcile!(k);
-              return o && { content: o.content, is_error: o.is_error === true };
+              return o && { content: redact(o.content), is_error: o.is_error === true };
             },
           }
         : {}),
