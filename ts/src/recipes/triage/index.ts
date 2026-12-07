@@ -3,7 +3,7 @@ import { hash } from "../../core/jcs.ts";
 import type { ModelAdapter, ToolCallPart } from "../../core/types.ts";
 import { Crash, UnknownOutcome } from "../../durable/context.ts";
 import { probeEnvironment, stableEnv } from "../../env/probe.ts";
-import { checkOnlyPaths, codeWritePath, defineHarness, DONE, guardOptions, HarnessSession, PhaseFailed, runEmbedded, type GuardDecision, type GuardOptions, type Models, type Next, type Profile, type SessionContext, type SubmitSpec } from "../../kernel/index.ts";
+import { checkOnlyPaths, codeWritePath, defineHarness, DONE, guardOptions, HarnessSession, PhaseFailed, runEmbedded, type Gate, type GuardDecision, type GuardOptions, type Models, type Next, type Profile, type SessionContext, type SubmitSpec } from "../../kernel/index.ts";
 import type { Sandbox } from "../../sandbox/sandbox.ts";
 import { codeTools, tail } from "../../tools/code.ts";
 import { checkSoft, gates, tap } from "../../verify/index.ts";
@@ -20,13 +20,23 @@ import { LocalIssueTracker, type Issue, type IssueTracker } from "./tracker.ts";
  *   setup: intake (fingerprint, anchors) → enrich → dedupe candidates (code)
  *   [dedupe] → [reproduce] → [observe] → [root_cause] → classify → act (code)
  *
- * Gates: `repro.red` is soft (a failed reproduction is a finding, recorded with
- * `checkSoft`); `grounding.numbers` ends classify (every impact number traced to
- * a recorded query, up to three attempts). The tracker comment is an external
+ * Gates, under the ids the triage skills list: `dedupe.evidence` (verdicts
+ * name candidates, and a duplicate claim carries evidence), `repro` is soft (a
+ * failed reproduction is a finding, recorded with `checkSoft`) and is recorded
+ * split into `repro.red` (every run fails) and `repro.symptom-match` (the
+ * signature is in the output); `observe.queries` (soft: the observation rests
+ * on recorded queries); `root_cause.grounded` (every location exists in the
+ * repository); `grounding` ends classify (every impact number traced to a
+ * recorded query, up to three attempts). The tracker comment is an external
  * effect reconciled by its marker, so crash-and-resume posts it exactly once.
+ *
+ * Hypotheses are not fanned out as parallel tasks: root cause is one agent
+ * phase that ranks hypotheses from the same reading of the code, and nothing
+ * downstream tests a hypothesis on its own yet, so a `task` per hypothesis
+ * would add model calls without adding a check.
  */
 
-export const HARNESS_VERSION = "0.3.0";
+export const HARNESS_VERSION = "0.4.0";
 
 /** Pairs scoring at least this go to the model adjudicator. */
 export const CANDIDATE_THRESHOLD = 0.25;
@@ -227,12 +237,56 @@ const DECISION_SUBMIT: SubmitSpec<TriageDecision> = {
 
 /* --------------------------------- gates ---------------------------------- */
 
-/** Soft gate: the reproduction fails 3/3 with the reported signature. A failure is a finding (`repro.status: "no"`). */
-const reproGate = gates.reproRed<Repro>({ command: (_s, r) => r.command, signature: (_s, r) => r.expected_signature, runs: 3 });
+/** Soft gate `repro`: the reproduction fails 3/3 with the reported signature. A failure is a finding (`repro.status: "no"`). */
+const reproGate = gates.reproRed<Repro>({ id: "repro", command: (_s, r) => r.command, signature: (_s, r) => r.expected_signature, runs: 3 });
+
+/** `dedupe.evidence`: one verdict per candidate, only candidates, and every non-"different" verdict backed by evidence. */
+const dedupeEvidence: Gate<TriageInput, TriageCase, TriageState, { verdicts: DedupeVerdict[] }> = {
+  id: "dedupe.evidence",
+  async check(s, out) {
+    const pool = (s.state as TriageState).pool.map((c) => c.issue.id);
+    const problems: string[] = [];
+    const seen = new Set<string>();
+    for (const v of out.verdicts) {
+      if (!pool.includes(v.issue_id)) problems.push(`issue ${v.issue_id} is not a candidate (candidates: ${pool.join(", ")})`);
+      else if (seen.has(v.issue_id)) problems.push(`issue ${v.issue_id} has more than one verdict`);
+      seen.add(v.issue_id);
+      if (v.verdict !== "different" && !v.evidence.some((e) => e.trim())) problems.push(`issue ${v.issue_id}: a ${v.verdict} verdict needs evidence (a detail both issues share: frame, message, trace id, steps)`);
+    }
+    for (const id of pool) if (!seen.has(id)) problems.push(`issue ${id} has no verdict`);
+    if (problems.length === 0) return { pass: true, evidence: { verdicts: out.verdicts.length } };
+    return { pass: false, feedback: `Dedupe check failed:\n- ${problems.join("\n- ")}\nGive exactly one verdict per candidate, then submit again.`, evidence: { problems } };
+  },
+};
+
+/** A location's file: `path`, `path:line`, `path:line:col`, `path:a-b` or `path#L3-L9`. */
+const locationPath = (l: string) => l.trim().replace(/#L\d+(-L?\d+)?$/, "").replace(/(:\d+)+(-\d+)?$/, "");
+
+/** `root_cause.grounded`: every hypothesis names at least one location, and each is a file in the repository. */
+const rootCauseGrounded: Gate<TriageInput, TriageCase, TriageState, { hypotheses: Hypothesis[] }> = {
+  id: "root_cause.grounded",
+  async check(s, out) {
+    const top = out.hypotheses.slice(0, 3);
+    const locations = [...new Set(top.flatMap((h) => h.locations))];
+    const missing = await s.step(
+      "gate.root_cause",
+      { locations, attempt: s.attempt },
+      async () =>
+        locations.filter((l) => {
+          const p = locationPath(l);
+          return !p || p.startsWith("/") || p.split("/").includes("..") || !s.sandbox.exists(p);
+        }),
+      { effect: "pure" },
+    );
+    const problems = [...top.filter((h) => h.locations.length === 0).map((h) => `hypothesis "${h.summary.slice(0, 60)}" names no location`), ...missing.map((l) => `${l} does not exist in the repository`)];
+    if (problems.length === 0) return { pass: true, evidence: { locations } };
+    return { pass: false, feedback: `Root-cause check failed:\n- ${problems.join("\n- ")}\nName repository-relative files you read (path or path:line), then submit again.`, evidence: { missing, problems } };
+  },
+};
 
 /** Classify's gate: every impact number traces to a recorded query. The last failures stay in state for `exhausted`. */
 const groundingGate = tap(
-  gates.groundedNumbers<TriageDecision>({ metrics: (_s, d) => d.impact?.metrics ?? [], log: (s) => (s.state as TriageState).log }),
+  gates.groundedNumbers<TriageDecision>({ id: "grounding", metrics: (_s, d) => d.impact?.metrics ?? [], log: (s) => (s.state as TriageState).log }),
   (s, r) => {
     (s.state as TriageState).failures = (r.evidence?.["failures"] as string[] | undefined) ?? [];
   },
@@ -325,7 +379,9 @@ export const triageHarness = defineHarness<TriageInput, TriageCase, TriageState>
           required: ["verdicts"],
         },
       },
-      budgets: { maxSteps: 4 },
+      gates: [dedupeEvidence],
+      budgets: { maxSteps: 4, maxAttempts: 3 },
+      exhausted: () => "dedupe verdicts still incomplete or unsupported after 3 attempts",
       accept(s, out: { verdicts: DedupeVerdict[] }) {
         s.case.set("dedupe", { candidates: s.state.pool.map((c) => ({ issue_id: c.issue.id, score: c.score })), verdicts: out.verdicts });
       },
@@ -355,6 +411,9 @@ export const triageHarness = defineHarness<TriageInput, TriageCase, TriageState>
         } else {
           const g = await checkSoft(s, reproGate, r, "reproduce");
           const runs = g.evidence?.["exit_codes"] as number[];
+          // The skills' two halves of the repro verdict.
+          s.verdict("repro.red", runs.every((c) => c !== 0), { exit_codes: runs }, "reproduce");
+          s.verdict("repro.symptom-match", g.evidence?.["signature_found"] === true, { signature: r.expected_signature }, "reproduce");
           if (g.pass) {
             const dir = capsuleDir(s);
             const issue = s.input.issue;
@@ -399,6 +458,8 @@ export const triageHarness = defineHarness<TriageInput, TriageCase, TriageState>
         st.log = queryLog(s.toolCalls.map((c) => c.content));
         st.observeSummary = `${o.summary}\nOnset: ${o.onset ?? "unknown"}\nCandidate changes: ${o.candidate_changes.join("; ") || "none"}`;
         s.case.set("observe", { triggers: st.triggers, queries: [...st.log.values()], summary: st.observeSummary });
+        // Soft: an observation without a recorded query has nothing to ground later numbers on.
+        s.verdict("observe.queries", st.log.size > 0, { queries: st.log.size });
       },
       next: (s) => afterObserve(s),
     },
@@ -426,7 +487,9 @@ export const triageHarness = defineHarness<TriageInput, TriageCase, TriageState>
           required: ["hypotheses"],
         },
       },
-      budgets: { maxSteps: 15 },
+      gates: [rootCauseGrounded],
+      budgets: { maxSteps: 15, maxAttempts: 3 },
+      exhausted: () => "root-cause locations still missing from the repository after 3 attempts",
       accept(s, out: { hypotheses: Hypothesis[] }) {
         s.state.hypotheses = out.hypotheses.slice(0, 3);
         s.case.set("root_cause", s.state.hypotheses);
