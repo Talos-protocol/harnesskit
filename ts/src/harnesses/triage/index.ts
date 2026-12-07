@@ -7,7 +7,7 @@ import { probeEnvironment, recordRunEnv } from "../../env/probe.ts";
 import type { Tool } from "../../runtime/tool.ts";
 import { LocalSandbox, type Sandbox } from "../../sandbox/sandbox.ts";
 import { codeTools, tail } from "../../tools/code.ts";
-import { CaseFile, PhaseFailed, runPhase, submitTool, withFeedback, workspacePath, type Models, type Profile } from "../common.ts";
+import { analyzeShell, CaseFile, isGitInternal, pathTarget, PhaseFailed, runPhase, sandboxRoots, submitTool, withFeedback, type GuardOptions, type Models, type Profile } from "../common.ts";
 import { anchors, fingerprint, similarity, textCorpus, type Anchors, type Fingerprint } from "./fingerprint.ts";
 import { FixtureObservability, groundingFailures, observabilityTools, queryLog, type ObservabilityProvider, type QueryRecord } from "./observability.ts";
 import * as P from "./prompts.ts";
@@ -202,7 +202,7 @@ export async function runTriageAgent(cfg: TriageConfig): Promise<TriageOutcome> 
           required: ["reproduced", "command", "files", "expected_signature", "notes"],
         }),
         maxSteps: 25,
-        hooks: { beforeTool: (c) => onlyCapsule(c, capsuleDir) },
+        hooks: { beforeTool: (c) => onlyCapsule(c, capsuleDir, { roots: sandboxRoots(sb) }) },
       });
       if (r.output.reproduced) {
         const gate = await ctx.activity("gate.repro", { command: r.output.command }, async () => {
@@ -449,10 +449,17 @@ function toolResultTexts(messages: Message[]): string[] {
   return messages.flatMap((m) => m.parts.flatMap((p) => (p.type === "tool_result" ? p.content.map((c) => c.text) : [])));
 }
 
-export function onlyCapsule(call: ToolCallPart, dir: string): { deny?: string } {
+export function onlyCapsule(call: ToolCallPart, dir: string, opts: GuardOptions = {}): { deny?: string } {
+  const inCapsule = (path: string) => path.startsWith(`${dir}/`);
   if (call.name === "code_edit" || call.name === "code_create") {
-    const path = workspacePath((call.input as { path?: string }).path ?? "");
-    if (!path.startsWith(`${dir}/`)) return { deny: `Reproduction files may only be written under ${dir}/; do not modify the code under investigation.` };
+    const raw = (call.input as { path?: string }).path ?? "";
+    const t = pathTarget(raw, opts);
+    if (t.scope === "outside" || isGitInternal(t) || !inCapsule(t.path)) return { deny: `Reproduction files may only be written under ${dir}/; do not modify the code under investigation.` };
+  }
+  if (call.name === "shell_run") {
+    const command = (call.input as { command?: string }).command ?? "";
+    const bad = analyzeShell(command, opts).writes.find((w) => (w.scope === "workspace" || w.scope === "relative") && !inCapsule(w.path));
+    if (bad) return { deny: `During reproduction, shell commands may only write under ${dir}/; this command writes ${bad.path} (${bad.via}).` };
   }
   return {};
 }
