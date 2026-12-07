@@ -86,7 +86,17 @@ test("coding agent fixes a bug end to end with gates, guards and bug-first commi
   const denied = events.filter((e) => e.type === "tool.result" && String(e.data["content"]).startsWith("Denied:"));
   assert.equal(denied.length, 2, "spec-phase source edit and implement-phase test edit both denied");
   const gates = events.filter((e) => e.type === "verify.result").map((e) => [e.data["gate"], e.data["pass"]]);
-  assert.deepEqual(gates, [["spec", true], ["implementation", false], ["implementation", true]]);
+  assert.deepEqual(gates, [
+    ["intake.mentioned-files-exist", true],
+    ["spec", true],
+    ["localize.paths-exist", true],
+    ["readonly.diff-empty", true],
+    ["implementation", false],
+    ["implementation", true],
+    ["review.evidence", true],
+    ["finalize.tests", true],
+    ["finalize.probes", true],
+  ]);
   assert.equal(out.case.implementation?.attempts, 2);
   rmSync(repo, { recursive: true, force: true });
 });
@@ -186,7 +196,9 @@ test("backstop: a test rewrite the shell parser cannot see fails the gate and is
   assert.equal(out.outcome, "success", out.reason);
   assert.equal(readFileSync(join(repo, "test/add.test.js"), "utf8"), ADD_TEST, "the spec test is back to the spec version");
   const events = new FileJournalStore(join(out.runDir, "journal.jsonl")).load();
-  const gates = events.filter((e) => e.type === "verify.result").map((e) => [e.data["gate"], e.data["pass"], e.data["tampered"] ?? null]);
+  const gates = events
+    .filter((e) => e.type === "verify.result" && ["spec", "implementation"].includes(String(e.data["gate"])))
+    .map((e) => [e.data["gate"], e.data["pass"], e.data["tampered"] ?? null]);
   assert.deepEqual(gates, [
     ["spec", true, null],
     ["implementation", false, [{ path: "test/add.test.js", status: "modified" }]],

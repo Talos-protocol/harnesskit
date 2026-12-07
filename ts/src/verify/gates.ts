@@ -208,6 +208,12 @@ export type PathsExistOptions<P> = {
   paths: From<P, readonly string[]>;
   /** A recovery sentence appended to the feedback. */
   advice?: string;
+  /**
+   * Accept a missing path inside the work tree as one the change will create
+   * (reported as `planned`, not failed); a path outside it still fails.
+   * Default false: every path must exist.
+   */
+  allowNew?: boolean | From<P, boolean>;
   /** Default `paths.exist`. */
   id?: string;
   /** Step name in the journal. Default `gate.paths_exist`. */
@@ -225,13 +231,20 @@ function pathsExist<P = any>(opts: PathsExistOptions<P>): Gate<any, any, any, P>
     id: opts.id ?? GATE_IDS.pathsExist,
     async check(s, p) {
       const paths = opts.paths(s, p).map(citedPath).filter(Boolean);
-      const missing = await s.step(
+      const allowNew = resolve(opts.allowNew ?? false, s, p);
+      const r = await s.step(
         opts.step ?? "gate.paths_exist",
-        { paths },
-        async () => paths.filter((f) => isAbsolute(f) || f.split(/[\\/]/).includes("..") || !s.sandbox.exists(f)),
+        { paths, ...(allowNew ? { allow_new: true } : {}) },
+        async () => {
+          const outside = (f: string) => isAbsolute(f) || f.split(/[\\/]/).includes("..");
+          const absent = paths.filter((f) => outside(f) || !s.sandbox.exists(f));
+          const planned = allowNew ? absent.filter((f) => !outside(f)) : [];
+          return { missing: absent.filter((f) => !planned.includes(f)), planned };
+        },
         { effect: "pure" },
       );
-      const evidence = { checked: paths.length, missing: [...new Set(missing)] };
+      const missing = [...new Set(r.missing)];
+      const evidence = { checked: paths.length, missing, ...(r.planned.length ? { planned: [...new Set(r.planned)] } : {}) };
       if (missing.length === 0) return pass(evidence);
       return fail(
         `These cited paths do not exist in the work tree (or are outside it): ${evidence.missing.join(", ")}. Cite real files, found with code_list or code_search.${opts.advice ? ` ${opts.advice}` : ""} Submit again.`,
