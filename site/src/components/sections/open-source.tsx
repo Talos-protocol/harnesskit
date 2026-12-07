@@ -78,7 +78,7 @@ export function OpenSource() {
               {TREE.map((row) => (
                 <li
                   key={row.branch + row.name}
-                  className="flex items-center justify-between gap-6 px-4 py-[7px] transition-colors hover:bg-white/[0.03]"
+                  className="flex items-center justify-between gap-6 px-4 py-[7px] transition-colors hover:bg-foreground/[0.03]"
                 >
                   <span className="whitespace-pre">
                     <span aria-hidden className="text-border-strong">{row.branch}</span>

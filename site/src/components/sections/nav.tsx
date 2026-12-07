@@ -8,7 +8,13 @@ import { buttonVariants } from "@/components/ui/button";
 import { GitHubIcon } from "@/components/ui/github-icon";
 import { Wordmark } from "@/components/ui/logo";
 
-export function Nav() {
+/** True when `href` is the current section (`/docs` matches every docs page). */
+function isCurrent(href: string, current?: string) {
+  if (!current) return false;
+  return current === href || current.startsWith(`${href}/`);
+}
+
+export function Nav({ current }: { current?: string }) {
   const [open, setOpen] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
 
@@ -32,7 +38,7 @@ export function Nav() {
   return (
     <header className="sticky top-0 z-50 border-b border-border bg-background">
       <nav aria-label="Primary" className="frame flex h-14 items-center gap-4 px-4 sm:px-6 lg:gap-8">
-        <a href="#top" className="-mx-1 px-1 py-1" aria-label="HarnessKit home">
+        <a href="/" className="-mx-1 px-1 py-1" aria-label="HarnessKit home">
           <Wordmark />
         </a>
 
@@ -41,7 +47,8 @@ export function Nav() {
             <li key={item.label}>
               <a
                 href={item.href}
-                className="px-2 py-2 text-[13.5px] lg:px-2.5 text-muted-foreground transition-colors hover:text-foreground"
+                aria-current={isCurrent(item.href, current) ? "page" : undefined}
+                className="px-2 py-2 text-[13.5px] text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:text-foreground lg:px-2.5"
               >
                 {item.label}
               </a>
@@ -57,7 +64,7 @@ export function Nav() {
           >
             <GitHubIcon className="size-[18px]" />
           </a>
-          <a href="#get-started" className={cn(buttonVariants({ size: "sm" }), "hidden sm:inline-flex")}>
+          <a href="/docs/quickstart" className={cn(buttonVariants({ size: "sm" }), "hidden sm:inline-flex")}>
             Get started
           </a>
           <button
@@ -85,7 +92,8 @@ export function Nav() {
               <a
                 href={item.href}
                 onClick={() => setOpen(false)}
-                className="flex h-12 items-center justify-between text-[15px] text-muted-foreground hover:text-foreground"
+                aria-current={isCurrent(item.href, current) ? "page" : undefined}
+                className="flex h-12 items-center justify-between text-[15px] text-muted-foreground hover:text-foreground aria-[current=page]:text-foreground"
               >
                 {item.label}
                 <span aria-hidden className="font-mono text-[11px] text-subtle-foreground">
@@ -96,7 +104,7 @@ export function Nav() {
           ))}
           <li className="py-3 sm:hidden">
             <a
-              href="#get-started"
+              href="/docs/quickstart"
               onClick={() => setOpen(false)}
               className={cn(buttonVariants(), "w-full")}
             >

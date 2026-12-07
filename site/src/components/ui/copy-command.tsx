@@ -26,10 +26,13 @@ async function writeClipboard(text: string) {
 export function CopyButton({
   value,
   label = "Copy command",
+  describe = true,
   className,
 }: {
   value: string;
   label?: string;
+  /** Include the copied value in the accessible name (off for long code blocks). */
+  describe?: boolean;
   className?: string;
 }) {
   const [copied, setCopied] = useState(false);
@@ -49,7 +52,7 @@ export function CopyButton({
     <button
       type="button"
       onClick={onCopy}
-      aria-label={copied ? "Copied" : `${label}: ${value}`}
+      aria-label={copied ? "Copied" : describe ? `${label}: ${value}` : label}
       className={cn(
         "relative inline-flex size-10 shrink-0 items-center justify-center text-subtle-foreground transition-colors hover:text-foreground focus-visible:-outline-offset-2",
         className,

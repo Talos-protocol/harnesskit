@@ -113,7 +113,7 @@ export function Benchmarks() {
               </thead>
               <tbody>
                 {STRATEGIES.map((s) => (
-                  <tr key={s.id} className="border-b border-border transition-colors last:border-b-0 hover:bg-white/[0.02]">
+                  <tr key={s.id} className="border-b border-border transition-colors last:border-b-0 hover:bg-foreground/[0.02]">
                     <th scope="row" className="px-4 py-5 font-normal sm:px-5">
                       <div className="flex items-baseline gap-3">
                         <span className="font-mono text-[11px] text-subtle-foreground">{s.id}</span>
