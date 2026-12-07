@@ -47,18 +47,22 @@ Every component eval has two parts. One is a fixture file in [`components/`](com
 
 Snapshot (2026-12-07, after the fixes listed below; regenerate with `components`):
 
-| Eval | n | Accuracy | Precision | Recall | Main misses |
+| Eval | n | Accuracy | Precision | Recall | Remaining misses |
 |---|---|---|---|---|---|
-| `triage.grounding_gate` | 26 | 69.2% | 71.4% | 71.4% | Accepts a real number cited under the wrong field (points, baseline as current, log lines as users). Rejects faithful rounding, % conversion and nested values. |
-| `triage.dedup_fingerprint` @0.25 (candidates) | 20 | 65.0% | 64.3% | 81.8% | Misses paraphrases without traces. Unrelated issues that share a generic error get through. |
-| `triage.dedup_fingerprint` @0.9 (auto-duplicate) | 20 | 60.0% | 71.4% | 45.5% | **2 false auto-duplicates:** generic errors without frames, or the same frames with a different variable, hash equal. |
-| `research.quote_verifier`, quote labels | 25 | 88.0% | 81.3% | 100% | Too strict on case and typography (curly quotes, em dashes). |
-| `research.quote_verifier`, claim-support labels | 25 | 64.0% | 75.0% | 70.6% | By design it never reads the claim, so verbatim but irrelevant quotes pass. |
-| `coding.code_edit_protection` | 23 | 91.3% | 91.7% | 91.7% | `./a.js` and `a.js` are tracked as different files. A file that changes after a resume is not detected. |
-| `multi.validate_dag` | 24 | 75.0% | 100% | 64.7% | Accepts an empty plan, a blank or string `area`, an empty id, and independent tasks that own the same files. |
-| `multi.ownership_globs` | 26 | 96.2% | 100% | 93.3% | `[...]` character classes are not supported. |
-| `hooks.tamper_bypass_matrix` | 47 | 72.3% | 95.2% | 62.5% | Writes through `shell_run` (sed, rm, git checkout), absolute or case-variant paths, `git commit -nm`, `-m x -n`, `core.hooksPath`, `HUSKY=0`. False positive on `grep -n -m 1`. |
-| `durable.crash_resume` | 489 | **100%** recovered | | | Every journal position of a scripted run of each harness (458), and every side effect in coding and triage (31). |
+| `triage.grounding_gate` | 26 | 92.3% | 87.5% | 100% | Claims are now grounded by JSON pointer (`field`). Two grounded fixture claims have no `field` and a free-text name, so the gate rejects them (`exact-log-matches`, `nested-template-count`). |
+| `triage.dedup_fingerprint` @0.25 (candidates) | 20 | 85.0% | 78.6% | 100% | 3 false candidates (same frames, different variable or error; shared vocabulary). They go to the model adjudicator; text alone can never auto-close. |
+| `triage.dedup_fingerprint` @0.9 (auto-duplicate) | 20 | 80.0% | **100%** | 63.6% | No false auto-duplicates. Misses: an extra wrapper frame, a renamed function, and two reports without traces (kept below 0.9 on purpose). |
+| `research.quote_verifier`, quote labels | 25 | 100% | 100% | 100% | |
+| `research.quote_verifier`, claim-support labels | 25 | 84.0% | 93.3% | 82.4% | Needs an entailment judge (not built): wrong version, fragment-only quote, overgeneralised claim. One reformatted date is rejected by design (not verbatim). |
+| `coding.code_edit_protection` | 23 | 100% | 100% | 100% | |
+| `multi.validate_dag` | 24 | 100% | 100% | 100% | |
+| `multi.ownership_globs` | 26 | 100% | 100% | 100% | |
+| `hooks.tamper_bypass_matrix` | 47 | 100% | 100% | 100% | Shell-write detection is best effort (inline interpreter code, scripts and dynamic targets are not parsed); the git-diff backstop at the gate is the guarantee. |
+| `durable.crash_resume` | 500 | **100%** recovered | | | Every journal position of a scripted run of each harness (463), and every side effect in coding and triage (37). 498 of 500 trajectories are byte-identical; the two differences are expected (an "Edit already applied" reply and a reconciled external effect). |
+
+These fixtures were written before the fixes and were not edited afterwards. The first published snapshot (before the Phase 0 fixes) was: grounding 69.2%, dedup 65.0% / 60.0%, quote labels 88.0%, claim support 64.0%, code_edit 91.3%, validateDag 75.0%, globs 96.2%, hook matrix 72.3%, crash/resume 489/489.
+
+**These are component tests on our own labelled fixtures, not public benchmarks.** Public benchmark results (SWE-bench Pro, SWE-bench-Live, Terminal-Bench 2.0, SWT-bench, BrowseComp-Plus, RCAEval) are the headline numbers and are being added under `evals/external/`.
 
 ## L3 task suites
 
@@ -105,7 +109,11 @@ Fixed, each in its own `fix:` commit:
 - `verifyEvidence`: an empty or whitespace-only quote counted as verified evidence.
 - The eval runner's own `exec` grader counted a test file with no tests as a passing test. A grader unit test caught this.
 
-Open (reported by the evals, not small enough to fix here): text-only and generic-error dedup, grounding-gate field attribution, `validateDag` gaps (empty plan, ownership conflicts, malformed fields that throw), guard gaps through `shell_run`, absolute and case-variant paths, and the bypass regex.
+Fixed in Phase 0 (December 2026), each in its own commit: text-only and generic-error dedup, grounding by JSON pointer with faithful rounding and percent conversion, every `validateDag` gap, guard gaps through `shell_run` (plus a git-diff backstop), absolute and case-variant paths, the bypass parser, `code_edit` path normalisation and post-resume change detection, quote typography, and the multi-agent worker model.
+
+The refreshed `durable.crash_resume` run also caught a regression introduced while merging those fixes: repro capsules stored probe timestamps and the environment probe swallowed simulated crashes, so triage recovered 0/138 crash points. Fixed in `fix(env): keep crash/resume deterministic with environment probes`.
+
+Still open: see "Remaining misses" in the table above.
 
 ## Adding a task
 
