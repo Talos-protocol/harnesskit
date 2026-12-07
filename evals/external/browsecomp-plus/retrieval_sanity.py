@@ -19,13 +19,29 @@ sys.path.insert(0, os.getcwd())
 
 def ensure_java_home() -> None:
     """pyjnius needs JAVA_HOME (it looks for javac otherwise, which a JRE lacks)."""
-    if os.environ.get("JAVA_HOME"):
-        return
     import shutil
 
     java = shutil.which("java")
-    if java:
+    if java and not os.environ.get("JAVA_HOME"):
         os.environ["JAVA_HOME"] = os.path.dirname(os.path.dirname(os.path.realpath(java)))
+    # pyserini.encode builds an OpenAI client at import time and newer openai SDKs refuse
+    # a missing key. BM25 never calls it; give this process (only) an inert placeholder.
+    os.environ.setdefault("OPENAI_API_KEY", "unused-by-bm25-retrieval")
+
+
+def official_bm25_searcher(home: str):
+    """Import the OFFICIAL BM25Searcher without executing searcher/searchers/__init__.py,
+    which also imports the FAISS/Tevatron dense searchers (heavy deps BM25 does not need)."""
+    import types
+
+    for name, sub in (("searcher", "searcher"), ("searcher.searchers", os.path.join("searcher", "searchers"))):
+        if name not in sys.modules:
+            m = types.ModuleType(name)
+            m.__path__ = [os.path.join(home, sub)]
+            sys.modules[name] = m
+    from searcher.searchers.bm25_searcher import BM25Searcher  # official class
+
+    return BM25Searcher
 
 
 def main() -> None:
@@ -39,8 +55,7 @@ def main() -> None:
     os.makedirs(a.out, exist_ok=True)
 
     ensure_java_home()
-    from searcher.searchers.bm25_searcher import BM25Searcher  # official class
-
+    BM25Searcher = official_bm25_searcher(os.getcwd())
     searcher = BM25Searcher(argparse.Namespace(index_path=a.index))
     queries = []
     with open(a.queries, encoding="utf-8") as f:
