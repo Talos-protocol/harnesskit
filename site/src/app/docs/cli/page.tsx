@@ -103,7 +103,7 @@ function Command({ cmd, sub = false }: { cmd: CliCommand; sub?: boolean }) {
       {cmd.args.length > 0 && (
         <Table
           caption={`Arguments of harnesskit ${cmd.path}`}
-          head={["Argument", "Description", ""]}
+          head={["Argument", "Description", "Required"]}
           rows={cmd.args.map((a) => [
             <code key="a" className="font-mono text-[12.5px] whitespace-nowrap text-foreground">
               {a.variadic ? `<${a.name}...>` : `<${a.name}>`}

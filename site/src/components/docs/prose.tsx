@@ -117,7 +117,7 @@ export function CodeBlock({
         <span className="truncate">{title ?? labelFor(lang)}</span>
         <CopyButton value={toCopy} label="Copy code" describe={false} className="size-9" />
       </figcaption>
-      <pre className="overflow-x-auto px-4 py-3.5 font-mono text-[12.5px] leading-[1.7] text-foreground">
+      <pre tabIndex={0} className="overflow-x-auto px-4 py-3.5 font-mono text-[12.5px] leading-[1.7] text-foreground focus-visible:-outline-offset-2">
         <code>{text}</code>
       </pre>
     </figure>
@@ -204,7 +204,7 @@ export function Status({ kind, children }: { kind: "done" | "partial" | "planned
 
 export function Table({ head, rows, caption }: { head: React.ReactNode[]; rows: React.ReactNode[][]; caption?: string }) {
   return (
-    <div className="my-5 overflow-x-auto border border-border">
+    <div tabIndex={0} className="my-5 overflow-x-auto border border-border focus-visible:-outline-offset-2">
       <table className="w-full border-collapse text-left text-[13.5px]">
         {caption && <caption className="sr-only">{caption}</caption>}
         <thead>

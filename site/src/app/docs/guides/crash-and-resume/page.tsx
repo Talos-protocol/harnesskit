@@ -79,7 +79,7 @@ harnesskit run coding --repo ../calc2 --task "..." --run-id demo   # or re-run t
         head={["Status", "What to do"]}
         rows={[
           [<C key="s">incomplete</C>, <>Resume it. This is the crash case.</>],
-          [<C key="s">suspended</C>, <>An external effect may or may not have happened (exit <C>76</C>). Check by hand. Resuming will suspend again, because approval signals are not built.</>],
+          [<C key="s">suspended</C>, <>An external effect may or may not have happened (exit <C>76</C>). Check by hand. <span data-feature-status="planned">Resuming will suspend again, because approval signals are planned, not built.</span></>],
           [<C key="s">errored</C>, <>The harness threw, for example on an API error or a cassette miss, and the failure is journaled, so a resume would replay it. Fix the cause and start a fresh run with a new <C>--run-id</C>.</>],
           [<><C>success</C> / <C>failed</C></>, <>Finished. <C>runs resume</C> refuses; use <C>runs replay</C> to look at it.</>],
         ]}

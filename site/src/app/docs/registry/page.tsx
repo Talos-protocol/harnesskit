@@ -6,7 +6,7 @@ import { repoFile } from "@/lib/site";
 
 export const metadata = pageMetadata({
   path: "/docs/registry",
-  title: "Registry",
+  title: "Registry reference",
   description:
     "The HarnessKit component registry: the item manifest format, how harnesskit add resolves dependencies and rewrites imports, harnesskit diff, validation rules and how to contribute an item.",
 });

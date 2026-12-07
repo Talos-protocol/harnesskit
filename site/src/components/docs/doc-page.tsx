@@ -155,10 +155,10 @@ function Sidebar({ path }: { path: string }) {
 
 function Toc({ toc }: { toc: TocItem[] }) {
   return (
-    <ul className="space-y-1.5 text-[13px]">
+    <ul className="space-y-0.5 text-[13px]">
       {toc.map((t) => (
         <li key={t.id} className={t.depth === 3 ? "pl-3" : undefined}>
-          <a href={`#${t.id}`} className="block leading-snug text-muted-foreground transition-colors hover:text-foreground">
+          <a href={`#${t.id}`} className="block py-1 leading-snug text-muted-foreground transition-colors hover:text-foreground">
             {t.title}
           </a>
         </li>
