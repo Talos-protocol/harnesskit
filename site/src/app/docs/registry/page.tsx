@@ -136,11 +136,7 @@ harnesskit diff --json`}
         <li>a relative import resolves outside the item&apos;s closure;</li>
         <li>an npm import is not declared in the closure&apos;s dependencies, or a <C>node:</C> import has no <C>@types/node</C> in the closure.</li>
       </UL>
-      <CodeBlock
-        lang="console"
-        code={`$ node cli/scripts/build-registry.ts --check
-✓ 14 items valid (files exist, imports stay inside each item's closure, no cycles)`}
-      />
+      <CodeBlock code="node cli/scripts/build-registry.ts --check   # lists every problem and exits 1, or confirms every item is valid" />
 
       <H2 id="contribute">Contribute an item</H2>
       <OL>

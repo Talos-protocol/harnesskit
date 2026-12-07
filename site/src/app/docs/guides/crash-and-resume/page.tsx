@@ -38,7 +38,7 @@ export default function Page() {
         lang="console"
         code={`$ harnesskit runs ls --cwd ../calc2
   RUN   HARNESS  STATUS        STARTED (UTC)        DURATION  STEPS  TOOLS  TOKENS
-  demo  coding   ◌ incomplete  2026-12-07 06:31:55  892ms     11     11     1.3k
+  demo  coding   ◌ incomplete  2026-12-07 09:48:21  410ms     6      6      720
 
 1 run · details: harnesskit runs show <id> · 1 resumable: harnesskit runs resume <id>`}
       />
@@ -67,7 +67,12 @@ harnesskit run coding --repo ../calc2 --task "..." --run-id demo   # or re-run t
           Sandbox steps that started but never finished run again; the code tools and commits are written to be safe to repeat. External steps
           are reconciled or suspend the run.
         </li>
-        <li>Live output starts where the journal ends. The quickstart run resumed at the implementation phase after 118 journaled events.</li>
+        <li>Live output starts where the journal ends. The quickstart run resumed at the spec gate after 71 journaled events.</li>
+        <li>
+          The run keeps the environment hash it recorded at start, so it resumes even if the environment changed in between.{" "}
+          <C>harnesskit env diff &lt;run-id&gt;</C> shows what changed (see{" "}
+          <A href="/docs/concepts/sandbox-and-environments#drift">Drift</A>).
+        </li>
       </UL>
       <P>
         When the harness itself crashes (rather than being killed from outside), <C>harnesskit run</C> exits <C>75</C> and prints the resume
@@ -99,14 +104,14 @@ harnesskit run coding --repo ../calc2 --task "..." --run-id demo   # or re-run t
       <CodeBlock
         lang="console"
         code={`$ harnesskit runs replay coding-29 --cwd ../calc
-▲ HarnessKit · replaying coding-29d649399f98 (166 events, nothing re-executed)
+▲ HarnessKit · replaying coding-29d649399f98 (168 events, nothing re-executed)
 
-   0.0s  ▲ run started coding 0.1.0 · profile standard · sandbox local
+   0.0s  ▲ run started coding 0.1.0 · profile standard · sandbox local · env 70910eb867b0
    0.0s  ● intake
    …
-   1.3s  ✓ gate implementation passed · spec 0 · full 0 · lint 0
+   1.2s  ✓ gate implementation passed · spec 0 · full 0 · lint 0
    …
-✓ Succeeded in 1.7s · 5 phases · 14 steps · 14 tool calls · 1.7k tokens`}
+✓ Succeeded in 1.5s · 5 phases · 14 steps · 14 tool calls · 1.7k tokens`}
       />
 
       <H2 id="dont">Things not to do</H2>
