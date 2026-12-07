@@ -6,18 +6,50 @@
  *   HarnessSession.open(h, opts)     one durable run over one workspace (service-ready)
  *   runEmbedded(session, roles)      our model loop drives the session
  *
+ * Platform packages plug in through optional spec fields (`skills`, `memory`,
+ * `context`, `tools`): the session loads the skill pack, opens memory on its
+ * durable context and records both in `run.started`; the embedded driver
+ * routes tools, offloads large outputs and compiles every model call.
+ *
  * The kernel library (kernel/library/) holds the building blocks recipes
  * share: reusable guards (`guards.*`) and phases (`phases.*`), the
  * git-diff backstop, path globs, the case file, PhaseFailed, profiles and
  * the scripted test adapter. Shared gates live in the verify package
  * (`../verify/index.ts`).
  */
-export { defineHarness, DONE, type AgentPhase, type Budgets, type CodePhase, type DomainEvent, type Driver, type Gate, type GateResult, type Guard, type GuardDecision, type Harness, type HarnessSpec, type IntegrityCheck, type Next, type Phase, type RunOutcome, type SessionContext, type SubmitSpec, type ToolCallRecord } from "./harness.ts";
+export {
+  defineHarness,
+  DONE,
+  type AgentPhase,
+  type Budgets,
+  type CodePhase,
+  type ContextSpec,
+  type DomainEvent,
+  type Driver,
+  type Gate,
+  type GateResult,
+  type Guard,
+  type GuardDecision,
+  type Harness,
+  type HarnessSpec,
+  type IntegrityCheck,
+  type MemorySpec,
+  type Next,
+  type Phase,
+  type RunOutcome,
+  type SessionContext,
+  type SkillsSpec,
+  type SubmitSpec,
+  type ToolCallRecord,
+  type ToolsSpec,
+} from "./harness.ts";
+export { ALWAYS_LOADED, DEFAULT_CONTEXT, DEFAULT_SKILLS_ROOT, fencedRecall } from "./integration.ts";
 export {
   HarnessSession,
   RequestConflict,
   type Attempt,
   type GateRecord,
+  type Integration,
   type OpenOptions,
   type PhaseView,
   type SessionOutcome,

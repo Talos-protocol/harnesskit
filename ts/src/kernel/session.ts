@@ -1,16 +1,20 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { isAbsolute, join, resolve } from "node:path";
 import { hash } from "../core/jcs.ts";
 import type { Event, Message, ToolCallPart, ToolSpec } from "../core/types.ts";
 import { DurableContext, UnknownOutcome } from "../durable/context.ts";
 import { FileJournalStore, type JournalStore } from "../durable/journal.ts";
 import { recordRunEnv } from "../env/probe.ts";
 import { CaseFile, PhaseFailed, submitTool, type Profile } from "../harnesses/common.ts";
+import { openMemory, type Memory, type MemoryMode } from "../memory/index.ts";
 import { runToolCall } from "../runtime/loop.ts";
 import { createRedactor, identityRedactor, type Redactor } from "../runtime/redact.ts";
 import type { Tool } from "../runtime/tool.ts";
 import { LocalSandbox, type Sandbox } from "../sandbox/sandbox.ts";
+import { loadSkillPack, type Skill, type SkillPack } from "../skills/index.ts";
+import { BlobStore } from "../storage/index.ts";
+import { DEFAULT_CONTEXT, DEFAULT_SKILLS_ROOT, servedSkills, skillIndexText, skillsHash, type ContextSettings } from "./integration.ts";
 import {
   DONE,
   isCodePhase,
@@ -76,6 +80,30 @@ export type OpenOptions<I> = {
    * requests are refused. Use `checkGuards` and the read API.
    */
   readOnly?: boolean;
+  /**
+   * Override the harness's `memory.mode` (a benchmark pins `"frozen"` or ablates with `"off"`).
+   * Only for harnesses that set `memory`. Recorded in `run.started`; a run keeps its mode.
+   */
+  memoryMode?: MemoryMode;
+  /** Skill pack root, overriding the harness's `skills.root` and the repo default. Relative to `repo`. */
+  skillsRoot?: string;
+  /** Override the harness's `context.budgetTokens`. Recorded in `run.started`; a run keeps its budget. */
+  contextBudgetTokens?: number;
+};
+
+/**
+ * What the embedded driver needs to run the integrated path (any of the
+ * harness's `skills`, `memory`, `context`, `tools` set). Fixed for the run.
+ */
+export type Integration = {
+  context: { budgetTokens: number; clearAfterTurns: number; offloadChars: number };
+  deferAbove?: { tools?: number; schemaTokens?: number };
+  /** The served skills' index (`## Skills` + one line per skill), or "". */
+  skillIndex: string;
+  /** Notes this run proposes are marked untrusted. */
+  untrustedInput: boolean;
+  /** Offloaded tool outputs: `<runDir>/../../blobs` (`.harness/blobs` for the default run dir). */
+  blobs: BlobStore;
 };
 
 /** What an agent needs to work on the current phase. */
@@ -130,6 +158,8 @@ export type SessionStatus<C> = {
   /** Every gate and integrity verdict so far, in order. */
   gates: GateRecord[];
   case: C;
+  /** Skills that drive the current phase (harnesses with `skills`, while a phase is active): what a host agent should load. */
+  skills?: string[];
 };
 
 /** A `requestId` was reused for a different request. */
@@ -148,6 +178,8 @@ export type Attempt = { outcome: string; steps: number; payload?: unknown; messa
 type RequestOp = "call_tool" | "submit" | "verify" | "finish";
 type Cur = { id: string; label: string; attempt: number; brief: string; calls: number; log: ToolCallRecord[]; feedback?: string };
 type SessionFile = { harness: string; version: string; driver: Driver; profile: Profile; input: unknown };
+type SkillSet = { harness: string; pack: SkillPack; served: Skill[] };
+type Resolved = { input: unknown; runId: string; runDir: string; driver: Driver; profile: Profile; started: Record<string, unknown> | undefined };
 
 const DOMAIN_EVENTS: ReadonlySet<string> = new Set<DomainEvent>(["approval.requested", "approval.resolved", "agent.delegated", "agent.returned", "memory.read", "memory.write", "budget.warning", "error"]);
 const SESSION_FILE = "session.json";
@@ -179,6 +211,12 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
   private queue: Promise<unknown> = Promise.resolve();
   private readonly readOnly: boolean;
   private opened = false;
+  /** The run's memory (mode "off" unless the harness sets `memory`). Reads are journaled on the session's context. */
+  readonly memory: Memory;
+  private readonly skillSet: SkillSet | null;
+  private readonly integrated: Integration | null;
+  /** `run.started` fields for the integration (memory snapshot, skills hash, context settings). */
+  private readonly integrationManifest: Record<string, unknown>;
 
   /**
    * Create a session, or resume the run in its run dir. Records the
@@ -212,7 +250,9 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
       const file: SessionFile = { harness: spec.name, version: spec.version, driver, profile, input };
       writeFileSync(join(runDir, SESSION_FILE), `${JSON.stringify(file, null, 2)}\n`);
     }
-    const session = new HarnessSession<I, C, S>(harness, { ...opts, input, runId, runDir, driver, profile }, store);
+    // The recorded run.started pins the run's integration settings (memory mode and snapshot, skills hash, context budget).
+    const started = recorded[0]?.type === "run.started" ? recorded[0].data : undefined;
+    const session = new HarnessSession<I, C, S>(harness, { ...opts, input, runId, runDir, driver, profile, started }, store);
     try {
       await session.boot();
       if (driver === "service") {
@@ -226,7 +266,7 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
     return session;
   }
 
-  private constructor(harness: Harness<I, C, S>, opts: OpenOptions<I> & { input: I; runId: string; runDir: string; driver: Driver; profile: Profile }, store: JournalStore) {
+  private constructor(harness: Harness<I, C, S>, opts: OpenOptions<I> & Resolved & { input: I }, store: JournalStore) {
     this.harness = harness;
     this.runId = opts.runId;
     this.runDir = opts.runDir;
@@ -243,7 +283,70 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
     this.readOnly = opts.readOnly === true;
     if (this.readOnly) this.kase.flush = () => {};
     this.state = harness.spec.state(opts.input);
+    const manifest: Record<string, unknown> = {};
+    this.skillSet = this.loadSkills(opts, manifest);
+    this.memory = this.attachMemory(opts, manifest);
+    this.integrated = this.resolveIntegration(opts, manifest);
+    this.integrationManifest = manifest;
     this.sctx = this.makeContext();
+  }
+
+  /** Load the skill pack once. On resume the recorded hash is kept; an embedded run refuses a changed pack (its prompts would differ). */
+  private loadSkills(opts: OpenOptions<I> & Resolved, manifest: Record<string, unknown>): SkillSet | null {
+    const spec = this.harness.spec;
+    if (!spec.skills) return null;
+    const given = opts.skillsRoot ?? spec.skills.root;
+    const root = given === undefined ? DEFAULT_SKILLS_ROOT : isAbsolute(given) ? given : resolve(opts.repo, given);
+    const pack = loadSkillPack(root);
+    const served = servedSkills(pack, spec.skills.harness);
+    const recorded = opts.started?.["skills"] as { hash?: string } | undefined;
+    if (recorded) {
+      const now = skillsHash(root, served);
+      if (recorded.hash !== now && this.driver === "embedded" && !this.readOnly) {
+        throw new Error(`run ${this.runId}: the ${spec.skills.harness} skills changed since the run started (recorded ${recorded.hash}, now ${now}); restore them or start a new run`);
+      }
+      manifest["skills"] = recorded;
+    } else {
+      manifest["skills"] = { harness: spec.skills.harness, hash: skillsHash(root, served), count: served.length };
+    }
+    return { harness: spec.skills.harness, pack, served };
+  }
+
+  /** Open memory on the session's durable context. A resumed run keeps its recorded mode; a frozen one must find the same snapshot. */
+  private attachMemory(opts: OpenOptions<I> & Resolved, manifest: Record<string, unknown>): Memory {
+    const spec = this.harness.spec;
+    if (!spec.memory) return openMemory({ root: opts.repo, harness: spec.name, mode: "off" });
+    const recorded = opts.started?.["memory"] as { mode: MemoryMode; snapshot: string } | undefined;
+    if (recorded && opts.memoryMode !== undefined && opts.memoryMode !== recorded.mode) {
+      throw new Error(`run ${this.runId} runs with memory mode ${recorded.mode}; it cannot be reopened with memory mode ${opts.memoryMode}`);
+    }
+    const mode = recorded?.mode ?? opts.memoryMode ?? spec.memory.mode ?? "live";
+    const memory = openMemory({ root: opts.repo, harness: spec.name, mode, ctx: this.ctx, ...(mode === "frozen" && recorded ? { expectSnapshot: recorded.snapshot } : {}) });
+    manifest["memory"] = recorded ?? { mode, snapshot: memory.snapshot() };
+    return memory;
+  }
+
+  /** Context and tool settings for the embedded driver, when the harness opts into any platform package. */
+  private resolveIntegration(opts: OpenOptions<I> & Resolved, manifest: Record<string, unknown>): Integration | null {
+    const spec = this.harness.spec;
+    if (!spec.skills && !spec.memory && !spec.context && !spec.tools) return null;
+    const recorded = opts.started?.["context"] as ContextSettings | undefined;
+    if (recorded && opts.contextBudgetTokens !== undefined && opts.contextBudgetTokens !== recorded.budget_tokens) {
+      throw new Error(`run ${this.runId} runs with a context budget of ${recorded.budget_tokens} tokens; it cannot be reopened with ${opts.contextBudgetTokens}`);
+    }
+    const settings: ContextSettings = recorded ?? {
+      budget_tokens: opts.contextBudgetTokens ?? spec.context?.budgetTokens ?? DEFAULT_CONTEXT.budgetTokens,
+      clear_after_turns: spec.context?.clearAfterTurns ?? DEFAULT_CONTEXT.clearAfterTurns,
+      offload_chars: spec.context?.offloadChars ?? DEFAULT_CONTEXT.offloadChars,
+    };
+    manifest["context"] = settings;
+    return {
+      context: { budgetTokens: settings.budget_tokens, clearAfterTurns: settings.clear_after_turns, offloadChars: settings.offload_chars },
+      ...(spec.tools?.deferAbove ? { deferAbove: spec.tools.deferAbove } : {}),
+      skillIndex: this.skillSet ? skillIndexText(this.skillSet.served) : "",
+      untrustedInput: spec.memory?.untrustedInput === true,
+      blobs: new BlobStore(join(this.runDir, "..", "..", "blobs")),
+    };
   }
 
   /* ------------------------------- read API -------------------------------- */
@@ -290,7 +393,15 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
       ...(this.end?.reason !== undefined ? { reason: this.end.reason } : {}),
       gates: this.gateLog.map((g) => ({ ...g })),
       case: structuredClone(this.kase.data),
+      ...(this.skillSet && this.cur && !this.end ? { skills: this.skillsFor(this.cur.id).map((k) => k.name) } : {}),
     };
+  }
+
+  /** The skills that drive a phase (default: the current one): the harness's own, then shared. Empty without `skills`. */
+  skillsFor(phase?: string): Skill[] {
+    const id = phase ?? this.phaseId;
+    if (!this.skillSet || !id) return [];
+    return this.skillSet.pack.forPhase(this.skillSet.harness, id);
   }
 
   /** True while the run has a phase to work on. */
@@ -349,6 +460,11 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
   /** The run's durable context. Drivers run their loop on it; recipes never touch it. */
   get context(): DurableContext {
     return this.ctx;
+  }
+
+  /** Settings for the integrated embedded path, or null when the harness opts into no platform package (the legacy path). */
+  get integration(): Integration | null {
+    return this.integrated;
   }
 
   /** Runtime tools of a phase (default: the current one), built once per session from the phase's factory. */
@@ -447,6 +563,12 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
       get toolCalls() {
         return self.cur?.log ?? [];
       },
+      get memory() {
+        return self.memory;
+      },
+      get skills() {
+        return self.skillsFor();
+      },
       step: (name, input, fn, opts) => this.ctx.activity(name, input, fn, opts),
       verdict: (gate, pass, evidence, phase) => this.recordVerdict(phase ?? this.label ?? "run", gate, pass, evidence),
       event: (type, data) => {
@@ -465,6 +587,7 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
       profile: this.profile,
       ...(spec.manifest?.(this.sctx) ?? {}),
       ...this.extraManifest,
+      ...this.integrationManifest,
       driver: this.driver,
       sandbox: this.sandbox.driver,
       env_hash: envHash,
