@@ -29,11 +29,11 @@ function promotionReason(p: NoteProposal): "human" | "independent_runs" | undefi
   return undefined;
 }
 
-function promote(paths: MemoryPaths, p: NoteProposal, now: string): string {
+/** Write a note proposal into `notes/` (merging into an existing note of the same title); returns the note id. */
+export function promote(paths: MemoryPaths, p: NoteProposal, now: string, stamp: Provenance = { run_id: "consolidation", source: "consolidation", evidence: [p.id], ts: now }): string {
   const id = slugify(p.note.title);
   const file = join(paths.notes, `${id}.md`);
   const existing = existsSync(file) ? parseNote(paths.root, id, readFileSync(file, "utf8")) : undefined;
-  const stamp: Provenance = { run_id: "consolidation", source: "consolidation", evidence: [p.id], ts: now };
   writeAtomic(
     file,
     serializeNote({

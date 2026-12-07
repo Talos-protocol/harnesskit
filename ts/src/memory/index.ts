@@ -14,6 +14,7 @@ import { loadNotes, readNote, renderIndex, searchNotes } from "./notes.ts";
 import { memoryPaths, type MemoryPaths } from "./paths.ts";
 import { applyDelta, fold, type FoldedBullet, playbookPath, rank, readDeltas } from "./playbook.ts";
 import { proposeNote, quarantineBullet } from "./proposals.ts";
+import { memoryReview, type MemoryReview } from "./review.ts";
 import { snapshotEpisodeStore, snapshotHash, storedEpisodes, takeSnapshot } from "./snapshot.ts";
 import { memoryTools, type MemoryToolOptions, type RawMemory } from "./tools.ts";
 import type { Tool } from "../runtime/tool.ts";
@@ -34,6 +35,7 @@ import type {
 
 export type * from "./types.ts";
 export type { MemoryToolOptions } from "./tools.ts";
+export type { ApproveOptions, MemoryReview, ReviewApproval, ReviewItem, ReviewRejection } from "./review.ts";
 export { Bm25Index, tokenize } from "./bm25.ts";
 export { fts5Available } from "./episodic.ts";
 export { DEFAULT_ALLOWED_HOSTS, DEFAULT_LIMITS, gateBullet, gateNote, injectionFindings } from "./gate.ts";
@@ -77,6 +79,8 @@ export type Memory = {
   snapshot(): string;
   /** Offline: dedupe, promote (≥ 2 independent runs or a human), expire by TTL, report stale notes. */
   consolidate(): ConsolidationReport;
+  /** Human review of pending and quarantined proposals: list, approve (as `source: "human"`), reject. */
+  readonly review: MemoryReview;
   /** `memory_search` and `memory_note`; none when memory is off. */
   tools(opts?: MemoryToolOptions): Tool[];
   /** Close the episodic database, if one was opened. */
@@ -207,6 +211,15 @@ export function openMemory(opts: MemoryOptions): Memory {
       return snapshotHash(paths, loadNotes(paths.root, paths.notes), storedEpisodes(paths, backend, store));
     },
     consolidate: () => write("consolidate", EMPTY_REPORT(), () => consolidate(paths, clock(), opts.ttlDays ?? DEFAULT_TTL_DAYS)),
+    review: memoryReview(
+      paths,
+      clock,
+      (op, fn) => {
+        if (off) throw new Error(`memory is off: ${op} rejected; open memory in "live" mode to review`);
+        return write(op, undefined as never, fn);
+      },
+      off,
+    ),
     tools: (toolOpts) => (off ? [] : memoryTools(raw, toolOpts)),
     close: () => {
       store?.close();
