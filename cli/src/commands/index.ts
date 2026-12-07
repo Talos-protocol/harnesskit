@@ -5,6 +5,7 @@ import { doctor } from "./doctor.ts";
 import { env } from "./env.ts";
 import { hook, serve } from "./host.ts";
 import { init } from "./init.ts";
+import { memory } from "./memory.ts";
 import { conformance, evalCmd } from "./passthrough.ts";
 import { diff, list, search, view } from "./registry.ts";
 import { repro } from "./repro.ts";
@@ -44,4 +45,4 @@ const help: CommandSpec = {
   },
 };
 
-export const COMMANDS: CommandSpec[] = [init, add, list, search, view, diff, skills, run, runs, repro, serve, hook, env, evalCmd, conformance, doctor, help];
+export const COMMANDS: CommandSpec[] = [init, add, list, search, view, diff, skills, memory, run, runs, repro, serve, hook, env, evalCmd, conformance, doctor, help];
