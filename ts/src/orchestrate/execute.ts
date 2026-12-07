@@ -214,22 +214,31 @@ class Executor {
     return this.state.nodes[id]!;
   }
 
-  /** Enqueue every node whose producers are done, then dispatch up to the concurrency limit. */
+  /**
+   * Enqueue every node whose producers are done, then dispatch up to the
+   * concurrency limit. After a failure the executor drains: no new node
+   * starts, but nodes already running finish every unit (remaining map items,
+   * candidates, the selector), so paid work reaches the replan as done.
+   */
   private refill(): void {
-    if (this.failures.length) return; // draining: let in-flight units finish, then replan
-    for (let changed = true; changed; ) {
+    for (let changed = !this.failures.length; changed; ) {
       changed = false;
       for (const n of this.plan.nodes) {
         if (this.enqueued.has(n.id) || this.node(n.id).status !== "pending") continue;
         if (!this.graph.producers.get(n.id)!.every((p) => this.node(p).status === "done")) continue;
         this.enqueued.add(n.id);
         changed = this.expand(n) || changed;
-        if (this.failures.length) return;
+        if (this.failures.length) break;
       }
     }
     const r = (u: Unit) => this.rank.get(u.nodeId) ?? 0;
     this.queue.sort((a, b) => r(b) - r(a) || byStr(a.nodeId, b.nodeId) || (a.index ?? 0) - (b.index ?? 0) || (a.kind === "select" ? 1 : 0) - (b.kind === "select" ? 1 : 0));
-    while (this.running.length < this.concurrency && this.queue.length) this.dispatch(this.queue.shift()!);
+    const startable = (u: Unit) => !this.failures.length || this.node(u.nodeId).status === "running";
+    while (this.running.length < this.concurrency) {
+      const i = this.queue.findIndex(startable);
+      if (i < 0) break;
+      this.dispatch(this.queue.splice(i, 1)[0]!);
+    }
   }
 
   /** Turn a ready node into units. Returns true when the node finished without running anything. */

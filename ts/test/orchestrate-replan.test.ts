@@ -166,3 +166,48 @@ test("a failing fallback is reported", async () => {
     (err: unknown) => err instanceof PlanFailed && err.code === "fallback_failed" && /also broken/.test(err.message),
   );
 });
+
+test("nodes already running finish all their units before the replan; new ones do not start", async () => {
+  const cat: StepCatalog = {
+    ...catalog,
+    list: { inputs: [], outputs: ["items"], listOutputs: ["items"], description: "list things", estimateMs: 1 },
+    each: { inputs: ["item"], outputs: ["out"], description: "per item", estimateMs: 100 },
+    flaky: { inputs: [], outputs: ["data"], description: "fails", estimateMs: 1 },
+    both: { inputs: ["a", "b"], outputs: ["text"], description: "join", estimateMs: 1 },
+  };
+  const p: Plan = {
+    id: "drain",
+    goal: "g",
+    nodes: [
+      node("list", "list"),
+      { id: "each", kind: "map", step: "each", over: "list.items", inputs: { item: "$item" } },
+      node("flaky", "flaky"),
+      node("after", "parse", { data: "flaky.data" }),
+      { id: "end", kind: "join", step: "both", inputs: { a: "each.out", b: "after.rows" } },
+    ],
+  };
+  const ran: string[] = [];
+  const res = await executePlan(p, {
+    ctx: ctx(),
+    catalog: cat,
+    concurrency: 2,
+    runNode: async (n, inputs, _s, info) => {
+      ran.push(info.unit);
+      await new Promise((r) => setTimeout(r, n.step === "each" ? 5 : 1));
+      if (n.id === "flaky") throw new Error("flaked");
+      if (n.step === "list") return { outputs: { items: [1, 2, 3, 4, 5] } };
+      if (n.step === "each") return { outputs: { out: Number(inputs["item"]) * 10 } };
+      if (n.step === "fetch") return { outputs: { data: "ok" } };
+      if (n.step === "parse") return { outputs: { rows: ["r"] } };
+      return { outputs: { text: `${(inputs["a"] as number[]).join(",")}|${inputs["b"]}` } };
+    },
+    replan: async ({ state, unfinished }) => {
+      assert.equal(state.nodes["each"]!.status, "done", "the running map finished every item first");
+      assert.deepEqual(unfinished, ["flaky", "after", "end"]);
+      return [node("fetch", "fetch"), node("after", "parse", { data: "fetch.data" }), { id: "end", kind: "join", step: "both", inputs: { a: "each.out", b: "after.rows" } }];
+    },
+  });
+  assert.deepEqual(res.output, { text: "10,20,30,40,50|r" });
+  assert.equal(ran.filter((u) => u === "after").length, 1, "the failed node's consumer started only after the replan");
+  assert.equal(ran.filter((u) => u.startsWith("each[")).length, 5, "no item ran twice");
+});
