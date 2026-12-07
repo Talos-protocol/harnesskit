@@ -22,7 +22,7 @@ export const site = {
     "Source-owned agent-harness components you copy into your repository: a durable runtime, four reference harnesses and the evals that check them. Early development.",
   // NOTE: the repository is private today. It must be made public before
   // launch, or every GitHub and "Edit this page" link on the site will 404.
-  github: "https://github.com/Ansh1902396/harnesskit",
+  github: "https://github.com/Talos-protocol/harnesskit",
   branch: "main",
   nav: [
     { label: "Registry", href: "/registry" },
