@@ -14,7 +14,11 @@ Open-source infrastructure for building reliable AI agent harnesses: composable,
 | `ts/` | TypeScript reference implementation |
 | `python/` | Python implementation |
 | `rust/` | Rust implementation |
-| `site/` | Landing page (Next.js) |
+| `cli/` | `harnesskit` product CLI (init, add, diff, run, runs, repro, eval, doctor) |
+| `registry/` | Component registry: item manifests and schemas, built from `ts/src` |
+| `evals/` | Eval suites (L3), component-eval results and `results/latest.json` |
+| `capabilities/` | Provider model ids and pricing used for cost accounting |
+| `site/` | Website (Next.js) and its verification harness (`site/harness/`) |
 
 ## Development
 
@@ -23,17 +27,24 @@ make test          # all languages
 make conformance   # cross-language conformance
 ```
 
-## Running an agent (TypeScript reference)
+## The CLI
 
-Requires Node 22.18+, git, and `ANTHROPIC_API_KEY` for live runs.
+Requires Node 22.18+, git, and `ANTHROPIC_API_KEY` for live runs. The CLI is not published to npm yet; run it from a checkout:
 
 ```bash
-cd ts && pnpm install
-node src/cli.ts run coding --repo ../path/to/repo --task "add(2, 3) returns -1; fix it"
-node src/cli.ts run triage --repo <repo> --issue issue.json --tracker tracker.json [--observability obs.json]
-node src/cli.ts run research --question "..." --sources corpus.json
-node src/cli.ts run multi --repo <repo> --goal "..."
+(cd ts && pnpm install) && (cd cli && pnpm install)
+alias harnesskit="node $PWD/cli/src/index.ts"   # or: cd cli && pnpm link --global
+
+harnesskit init                       # writes harnesskit.json in your project
+harnesskit add coding-harness         # copies source into harness/, rewrites imports
+harnesskit run coding --repo . --task "add(2, 3) returns -1; fix it"
+harnesskit runs ls                    # runs journaled under .harness/runs/
+harnesskit runs resume <run-id>       # resume a crashed run from its journal
+harnesskit eval run coding-tasks --sanity oracle
+harnesskit doctor
 ```
+
+See [`cli/README.md`](cli/README.md) for every command, and `harnesskit help --json` for the machine-readable reference. `ts/src/cli.ts` is the older minimal entry point and still works.
 
 Defaults: `anthropic:claude-opus-5-5` main, `anthropic:claude-sonnet-5-5` reviewer, `anthropic:claude-haiku-5-5` worker. Server-side refusal fallbacks are on. Add `--cassette run.cassette --cassette-mode record` to record model I/O and `replay` to re-run offline. Re-running with the same `--run-id` resumes a crashed run from its journal.
 
@@ -52,5 +63,9 @@ Defaults: `anthropic:claude-opus-5-5` main, `anthropic:claude-sonnet-5-5` review
 | Multi-Agent | TS: DAG, worktree per task, git-derived results, merge queue, supervisor retry/drop, acceptance |
 | Container sandbox | Implemented, not yet exercised in CI (needs a Docker daemon) |
 | Live model runs | Adapter mapping unit-tested; no recorded live cassettes yet |
+| Product CLI (`cli/`) | init, add, list/search/view, diff, run with live progress, runs ls/show/resume/replay, repro run, eval, conformance, doctor, `help --json`. Runs from a checkout; not on npm yet |
+| Registry (`registry/`) | 14 TypeScript items with validated manifests (closure, cycles); served from a local checkout or any path/URL you pass |
+| Evals (`evals/`) | TS runner; L2 component evals with measured numbers; L3 suites coding-tasks, triage-labelled, research-qa, orchestration-projects with oracle/null sanity runs. Live-model scores are pending (see `evals/results/latest.json`) |
+| Site verification (`site/harness/`) | build, links, claims, docs-vs-reality, a11y, responsive, console, meta |
 
-**Not built yet** (designed in `docs/design/`): harness ports to Python and Rust; OpenAI / Google / OpenAI-compatible adapters; elite-profile machinery (parallel candidates + selection, fork/backtrack, model lead-judgment); queue executor, leases, timers and approval signals; checkpoints; memory layer (M2–M5 write path, snapshots); EnvSpec / env.lock builder and HTTP recording proxy; `harnesskit repro run`; eval runner and suites (L2–L4); registry and `npx harnesskit add`; live web search for research.
+**Not built yet** (designed in `docs/design/`): harness ports to Python and Rust; OpenAI / Google / OpenAI-compatible adapters; elite-profile machinery (parallel candidates + selection, fork/backtrack, model lead-judgment); queue executor, leases, timers and approval signals; checkpoints; memory layer (M2–M5 write path, snapshots); EnvSpec / env.lock builder and HTTP recording proxy; live-model eval results, the LLM judge and the L4 model matrix; npm publishing and a hosted registry; live web search for research.
