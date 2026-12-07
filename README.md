@@ -55,20 +55,20 @@ Defaults: `anthropic:claude-opus-5-5` main, `anthropic:claude-sonnet-5-5` review
 | Spec (`harnesskit/0.1`), canonical JSON, test vectors | Done |
 | Durable journal + positional replay, side-effect classes, reconcile, unknown-outcome suspension | Done in TS, Python, Rust |
 | Runtime loop, tools, budgets, hooks | Done in TS, Python, Rust |
-| Conformance: golden trajectories, crash at every position, cross-language resume | Done (165 checks) |
-| Adapters: scripted, cassette, Anthropic | TS (all), Python (scripted, Anthropic), Rust (scripted) |
+| Conformance: golden trajectories, crash at every position, cross-language resume | Done (187 checks) |
+| Adapters: scripted, cassette, Anthropic, OpenAI (Responses), Gemini (generateContent), OpenAI-compatible (Chat Completions: OpenRouter, Ollama, vLLM, LM Studio, Groq, Together, DeepSeek) | TS (all; OpenAI, Gemini and OpenAI-compatible are offline unit-tested against mocked transports and cassettes, **not yet live-verified**), Python (scripted, Anthropic), Rust (scripted). One `adapterFor(modelRef)` registry behind both CLIs and `doctor` |
 | Coding Agent | TS: intake, bootstrap, spec-first, localize, implement + gates + guards, lens review, bug-first commits |
 | Bug Triage | TS: fingerprint, enrichment, dedupe, repro capsule, on-demand observability, root cause, grounding gate, policy, actions |
 | Deep Research | TS: tiers, plan, waves + gap analysis, verbatim-quote claim graph, citation gate, report |
 | Multi-Agent | TS: DAG, worktree per task, git-derived results, merge queue, supervisor retry/drop, acceptance |
 | Container sandbox | Implemented, not yet exercised in CI (needs a Docker daemon); selected by `harnesskit.json` `"environment": "docker"` / `"devcontainer"` (your image; never built by HarnessKit) |
 | Environment detection | TS: probe + fingerprint (`env_hash`) in every run's `env.json` and every repro capsule, drift by severity, `env show` / `env diff`, `repro run` verdicts with `--at-recorded` (ADR-015) |
-| Live model runs | Adapter mapping unit-tested; no recorded live cassettes yet |
+| Live model runs | Adapter mapping unit-tested for every provider; live smoke tests exist (`HARNESSKIT_LIVE=1`) but have not been run; no recorded live cassettes yet |
 | Product CLI (`cli/`) | init, add, list/search/view, diff, run with live progress, runs ls/show/resume/replay, repro run, env show/diff, eval, conformance, doctor, `help --json`. Runs from a checkout; not on npm yet |
-| Registry (`registry/`) | 15 TypeScript items with validated manifests (closure, cycles); served from a local checkout or any path/URL you pass |
+| Registry (`registry/`) | 18 TypeScript items with validated manifests (closure, cycles); served from a local checkout or any path/URL you pass |
 | Evals (`evals/`) | TS runner; L2 component evals with measured numbers; L3 suites coding-tasks, triage-labelled, research-qa, orchestration-projects with oracle/null sanity runs. Live-model scores are pending (see `evals/results/latest.json`) |
 | Site verification (`site/harness/`) | build, links, claims, docs-vs-reality, a11y, responsive, console, meta |
 
-**Not built yet** (designed in `docs/design/`): harness ports to Python and Rust; OpenAI / Google / OpenAI-compatible adapters; elite-profile machinery (parallel candidates + selection, fork/backtrack, model lead-judgment); queue executor, leases, timers and approval signals; checkpoints; memory layer (M2–M5 write path, snapshots); HTTP recording proxy; live-model eval results, public-benchmark results, the LLM judge (including claim-support entailment for research) and the L4 model matrix; the MCP server, host-driven mode and `harnesskit init --agent` (ADR-014); npm publishing and a hosted registry; live web search for research.
+**Not built yet** (designed in `docs/design/`): harness ports to Python and Rust; OpenAI / Gemini / OpenAI-compatible adapters in Python and Rust; Azure, Vertex and Bedrock adapters; elite-profile machinery (parallel candidates + selection, fork/backtrack, model lead-judgment); queue executor, leases, timers and approval signals; checkpoints; memory layer (M2–M5 write path, snapshots); HTTP recording proxy; live-model eval results, public-benchmark results, the LLM judge (including claim-support entailment for research) and the L4 model matrix (the eval runner still accepts only `anthropic:` models); the MCP server, host-driven mode and `harnesskit init --agent` (ADR-014); npm publishing and a hosted registry; live web search for research.
 
 **Dropped by design** (ADR-015): the EnvSpec / env.lock builder, image builder and package mirror. HarnessKit detects environments; it does not manage them.

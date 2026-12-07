@@ -9,7 +9,7 @@ $ harnesskit run coding --repo . --task "add(2, 3) returns -1; fix it"
 $ harnesskit runs ls
 ```
 
-Written in TypeScript (ADR-013 in `docs/design/00-overview.md`). It runs on Node's built-in type stripping, uses only `node:` modules (`util.parseArgs`, `readline`, hand-rolled ANSI and spinner), and its one npm dependency, `@anthropic-ai/sdk`, is loaded only for live `anthropic:*` runs.
+Written in TypeScript (ADR-013 in `docs/design/00-overview.md`). It runs on Node's built-in type stripping, uses only `node:` modules (`util.parseArgs`, `readline`, hand-rolled ANSI and spinner), and its npm dependencies (`@anthropic-ai/sdk`, `openai`, `@google/genai`) are each loaded only for live runs on that provider. OpenAI-compatible endpoints use plain `fetch`.
 
 ## Install
 
@@ -102,6 +102,8 @@ harnesskit run coding --repo . --task "add(2, 3) returns -1; fix it"
 harnesskit run coding --task-file task.md --no-commit --profile elite
 harnesskit run coding --task "..." --cassette fix.cassette --cassette-mode record   # record model I/O
 harnesskit run coding --task "..." --cassette fix.cassette --cassette-mode replay   # offline, no API key
+harnesskit run coding --task "..." --model openai:gpt-6.2-sol --reviewer gemini:gemini-4-hydrogen
+harnesskit run coding --task "..." --model openai-compatible:ollama/qwen3:8b --reviewer openai-compatible:ollama/qwen3:8b
 harnesskit run triage --repo . --issue issue.json --tracker tracker.json --observability obs.json
 harnesskit run research --question "..." --sources corpus.json     # writes report.md into the run dir
 harnesskit run multi --repo . --goal "add CSV and JSON exporters"
@@ -114,7 +116,7 @@ harnesskit run multi --repo . --goal "add CSV and JSON exporters"
 | `--issue`, `--tracker`, `--observability` | triage | Issue JSON, local tracker JSON, observability fixture |
 | `--question`, `--sources` | research | Question and source corpus (live web search is not built) |
 | `--goal` | multi | Goal to decompose |
-| `--model`, `--reviewer`, `--worker` | all | Model refs; default from `harnesskit.json`, else opus/sonnet/haiku 5.5 |
+| `--model`, `--reviewer`, `--worker` | all | Model refs (see [Models and providers](#models-and-providers)); default from `harnesskit.json`, else opus/sonnet/haiku 5.5 |
 | `--profile fast\|standard\|elite` | all | Default `standard` |
 | `--run-id <id>` | all | Re-running with the same id resumes from the journal |
 | `--cassette <file>`, `--cassette-mode live\|record\|replay` | all | Record or replay model I/O. All roles share one cassette |
@@ -124,7 +126,26 @@ harnesskit run multi --repo . --goal "add CSV and JSON exporters"
 
 **Environment.** HarnessKit detects environments; it does not manage them (ADR-015). Every run writes `.harness/runs/<id>/env.json` (the environment fingerprint) at start and records its hash as `env_hash` in `run.started`; the live log shows it as `env <hash>`. By default commands run locally in the hermetic sandbox, with whatever toolchains the machine has. To isolate the coding and triage harnesses, point `harnesskit.json` at an image you already have: `"environment": "docker"` with `"image"`, or `"environment": "devcontainer"` to reuse the `image` of `.devcontainer/devcontainer.json`. HarnessKit never builds images: a devcontainer that builds its image (`build` / `dockerFile`) is rejected with a message asking you to build it and set `"image"`. The multi and research harnesses always run locally.
 
-The CLI checks inputs before anything is journaled: a missing `--task`, a missing `ANTHROPIC_API_KEY` for live runs, an unknown provider (only `anthropic` has an adapter), or `--repo` that is not a git repository (coding and multi).
+The CLI checks inputs before anything is journaled: a missing `--task`, a missing API key for any role's provider on a live run, an unknown provider or OpenAI-compatible profile, or `--repo` that is not a git repository (coding and multi).
+
+### Models and providers
+
+Every role takes a model ref `<provider>:<model-id>`. Both CLIs resolve refs through one registry, `adapterFor` in `ts/src/adapters/index.ts`.
+
+| Ref | API | Key (env var) |
+|---|---|---|
+| `anthropic:<model>` | Anthropic Messages API | `ANTHROPIC_API_KEY` (or `ANTHROPIC_AUTH_TOKEN`) |
+| `openai:<model>` | OpenAI Responses API, stateless (`store: false`) | `OPENAI_API_KEY` |
+| `gemini:<model>` (alias `google:`) | Gemini API `generateContent` | `GEMINI_API_KEY` (or `GOOGLE_API_KEY`) |
+| `openai-compatible:<profile>/<model>` | Chat Completions at the profile's `baseURL` | The profile's `apiKeyEnv` (none for local endpoints) |
+
+The model id is everything after the first `:` (for compatible refs, after the first `/`), so `openai-compatible:ollama/llama3.1:8b` and `openai-compatible:openrouter/openai/gpt-6.2-sol` both work. Roles may mix providers; one cassette records all of them.
+
+Built-in OpenAI-compatible profiles: `openrouter` (`OPENROUTER_API_KEY`), `deepseek` (`DEEPSEEK_API_KEY`), `groq` (`GROQ_API_KEY`), `together` (`TOGETHER_API_KEY`), `ollama` (`localhost:11434`, no key), `vllm` (`localhost:8000`, optional `VLLM_API_KEY`), `lmstudio` (`localhost:1234`, no key). Override one or add your own under `openaiCompatible` in `harnesskit.json`. Each profile records what the endpoint can do, and the adapter degrades honestly: a model marked `"tools": false` fails on its first step instead of looping; `"parallelToolCalls": false` sends `parallel_tool_calls: false`; responses stream only when `"stream"` and `"streamingUsage"` are both true, so usage is always real; `reasoningField` / `reasoningEcho` capture provider reasoning (DeepSeek `reasoning_content`, OpenRouter `reasoning_details`) and send it back only to the same profile and model.
+
+Every adapter echoes provider-bound reasoning (opaque parts and sidecars) only to the model that produced it. A model can only change between loops at a turn boundary: a loop whose history ends with unanswered tool calls refuses to start (`PendingToolCallsError`).
+
+The OpenAI, Gemini and OpenAI-compatible adapters are unit-tested offline but **not yet live-verified**. The live smoke tests run with `HARNESSKIT_LIVE=1 node --test test/live-adapters.test.ts` in `ts/`.
 
 The live log (sample from a cassette replay, `NO_COLOR`):
 
@@ -277,7 +298,7 @@ Runs `python3 conformance/run.py` inside a HarnessKit checkout. Outside one, it 
 
 ### `doctor`
 
-Checks Node ≥ 22.18, git, pnpm/npm (required), python3, uv, cargo and docker (optional), whether `ANTHROPIC_API_KEY` is set (the value is never printed), that `harnesskit.json` is valid, registry reachability, and that `.harness/` is writable. It then probes the environment harness commands run in (the same probe as `env show`) and prints an **Environment** section: the driver, its capabilities and the env hash. The `environment` check fails when the configured driver cannot work (a devcontainer that builds its own image, Docker unreachable for the container driver, or no shell). Exits 1 if a required check fails. `--json` returns `{ok, checks: [{id, label, status: ok|warn|fail|skip, required, detail, hint?}], environment: {driver, image, source, env_hash, capabilities, probed_ms, error}}`.
+Checks Node ≥ 22.18, git, pnpm/npm (required), python3, uv, cargo and docker (optional), whether the API key for each provider your configured models use is set (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` / `GOOGLE_API_KEY`, or an OpenAI-compatible profile's `apiKeyEnv`; values are never printed), that `harnesskit.json` is valid, registry reachability, and that `.harness/` is writable. It then probes the environment harness commands run in (the same probe as `env show`) and prints an **Environment** section: the driver, its capabilities and the env hash. The `environment` check fails when the configured driver cannot work (a devcontainer that builds its own image, Docker unreachable for the container driver, or no shell). Exits 1 if a required check fails. `--json` returns `{ok, checks: [{id, label, status: ok|warn|fail|skip, required, detail, hint?}], environment: {driver, image, source, env_hash, capabilities, probed_ms, error}}`.
 
 ```text
 ▲ harnesskit doctor
@@ -290,10 +311,10 @@ Checks Node ≥ 22.18, git, pnpm/npm (required), python3, uv, cargo and docker (
   ✓ cargo               1.93.1 (optional)
   ▲ docker              28.3.3, daemon not reachable (optional)
                         Start Docker to use the container sandbox.
-  ▲ ANTHROPIC_API_KEY   not set (optional)
+  ▲ ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN  not set for main, reviewer, worker (optional)
                         Needed for live runs; cassette replays run offline without it.
   ✓ harnesskit.json     valid · installDir harness/ (optional)
-  ✓ registry            15 items · ../harnesskit/registry (local checkout) (optional)
+  ✓ registry            18 items · ../harnesskit/registry (local checkout) (optional)
   ✓ .harness/ writable  will be created on first run
   ✓ environment         local · network unrestricted · env 3695a538a577
 
@@ -334,6 +355,14 @@ Environment  (detected, not managed: harnesskit env show for the full fingerprin
 | `models.main` / `.reviewer` / `.worker` | `<provider>:<model-id>` | Defaults for `run` |
 | `environment` (optional) | `"local"` \| `"docker"` \| `"devcontainer"` | Where `run` (coding, triage) and `repro run` execute commands. `local` (default): the hermetic local sandbox. `docker`: the container sandbox with `image`. `devcontainer`: the container sandbox with the `image` from `.devcontainer/devcontainer.json`. HarnessKit never builds images |
 | `image` (optional) | string | OCI image for `docker` (required), or the image you built from a devcontainer that builds its own |
+| `openaiCompatible` (optional) | object | OpenAI-compatible profiles by name, for `openai-compatible:<profile>/<model>` refs. Each entry overrides a built-in profile or defines a new one (`baseURL` required). Fields: `baseURL`, `apiKeyEnv` (env var name or `null`; never the key), `apiKeyOptional`, `tools`, `parallelToolCalls`, `streamingUsage`, `stream`, `reasoningField` (`reasoning_content` \| `reasoning_details` \| `reasoning` \| `null`), `reasoningEcho`, `effortLevels`, `headers`, `extraBody`, and `models` (per-model overrides of the flags) |
+
+```json
+"openaiCompatible": {
+  "ollama": { "models": { "gemma3:4b": { "tools": false } } },
+  "box": { "baseURL": "http://gpu-box:8000/v1", "apiKeyEnv": "BOX_API_KEY", "tools": true, "parallelToolCalls": true }
+}
+```
 
 Unknown keys are rejected. `doctor` validates the file.
 
@@ -371,7 +400,7 @@ An item manifest:
 - `dependencies` / `devDependencies` are npm specs (`name` or `name@range`). `registryDependencies` are item names, resolved transitively.
 - `docs` is a repo-relative design-doc path (no docs site is hosted yet).
 
-Items: `core-types`, `jcs`, `durable`, `runtime`, `anthropic-adapter`, `cassette-adapter`, `scripted-adapter`, `sandbox`, `code-tools`, `harness-common`, `coding-harness`, `triage-harness`, `research-harness`, `multi-agent-harness`.
+Items: `core-types`, `jcs`, `durable`, `runtime`, `anthropic-adapter`, `openai-adapter`, `openai-compatible-adapter`, `gemini-adapter`, `cassette-adapter`, `scripted-adapter`, `sandbox`, `code-tools`, `harness-common`, `coding-harness`, `triage-harness`, `research-harness`, `multi-agent-harness`.
 
 **Validate and build:**
 
@@ -412,6 +441,9 @@ Validation fails when any of the following is true, and nothing is written:
 | Variable | Effect |
 |---|---|
 | `ANTHROPIC_API_KEY` | Required for live `anthropic:*` runs (also accepted: `ANTHROPIC_AUTH_TOKEN`). Never printed |
+| `OPENAI_API_KEY` | Required for live `openai:*` runs. Never printed |
+| `GEMINI_API_KEY` | Required for live `gemini:*` runs (also accepted: `GOOGLE_API_KEY`). Never printed |
+| `OPENROUTER_API_KEY`, `DEEPSEEK_API_KEY`, `GROQ_API_KEY`, `TOGETHER_API_KEY`, `VLLM_API_KEY` | Keys for the built-in OpenAI-compatible profiles; custom profiles name their own with `apiKeyEnv`. Never printed |
 | `HARNESSKIT_REGISTRY` | Registry path or URL (see resolution order) |
 | `NO_COLOR`, `FORCE_COLOR` | Colour off / on |
 | `CI` | No spinners, no prompts |

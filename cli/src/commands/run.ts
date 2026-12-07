@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { join, resolve } from "node:path";
 import type { ModelAdapter } from "../../../ts/src/core/types.ts";
 import type { CommandContext, CommandSpec, FlagSpec } from "../lib/command.ts";
-import { DEFAULT_MODELS, loadConfig } from "../lib/config.ts";
+import { DEFAULT_MODELS, loadConfig, MODEL_REF, type HarnessKitConfig } from "../lib/config.ts";
 import { ensureDriverAvailable, makeSandbox, resolveEnvironment } from "../lib/environment.ts";
 import { CliError, EXIT, usageError } from "../lib/errors.ts";
 import { fmtMs, oneLine, truncate } from "../lib/output.ts";
@@ -53,6 +53,7 @@ export const run: CommandSpec = {
   flags: RUN_FLAGS,
   examples: [
     { description: "Fix a bug (needs ANTHROPIC_API_KEY)", command: 'harnesskit run coding --repo . --task "add(2, 3) returns -1; fix it"' },
+    { description: "Same, on another provider (needs OPENAI_API_KEY and GEMINI_API_KEY)", command: 'harnesskit run coding --task "..." --model openai:gpt-6.2-sol --reviewer gemini:gemini-4-hydrogen' },
     { description: "Record model I/O, then replay the run offline", command: 'harnesskit run coding --task "..." --cassette fix.cassette --cassette-mode record' },
     { description: "Triage an issue against a local tracker", command: "harnesskit run triage --repo . --issue issue.json --tracker tracker.json --observability obs.json" },
     { description: "Answer a question from a source corpus", command: 'harnesskit run research --question "..." --sources corpus.json' },
@@ -82,8 +83,6 @@ type Prepared = {
   start: () => Promise<Normalized>;
 };
 
-const MODEL_REF = /^[a-z][a-z0-9-]*:\S+$/;
-
 function s(flags: Record<string, string | boolean | undefined>, k: string): string | undefined {
   const v = flags[k];
   return typeof v === "string" && v !== "" ? v : undefined;
@@ -108,40 +107,39 @@ function requireGit(repo: string, why: string): void {
   }
 }
 
-/** Adapters for model refs, sharing one cassette per file so every role records into the same recording. */
-function adapterFactory(flags: Record<string, string | boolean | undefined>) {
+/**
+ * Adapters for model refs (ts/src/adapters/index.ts). One ModelRouter serves every
+ * role, and one cassette wraps it, so a mixed-provider run records into a single file.
+ * Live runs fail here on an unknown provider or a missing key, before anything starts.
+ */
+function adapterFactory(flags: Record<string, string | boolean | undefined>, config: HarnessKitConfig | undefined) {
   const cassette = s(flags, "cassette") ? resolve(s(flags, "cassette")!) : undefined;
   const mode = (s(flags, "cassette-mode") ?? "record") as "live" | "record" | "replay";
   if (cassette && mode === "replay" && !existsSync(cassette)) {
     throw new CliError(`Cassette not found: ${cassette}`, { hint: "Record one first with --cassette-mode record.", code: "file_missing" });
   }
-  let live: ModelAdapter | undefined;
-  const wrapped = new Map<string, ModelAdapter>();
+  const replay = !!cassette && mode === "replay";
+  let router: import("../../../ts/src/adapters/index.ts").ModelRouter | undefined;
+  let wrapped: ModelAdapter | undefined;
   return async (model: string): Promise<ModelAdapter> => {
-    const provider = model.split(":")[0]!;
-    if (provider !== "anthropic") {
-      throw usageError(`No adapter for provider "${provider}" yet (model ${model}).`, "Available: anthropic. OpenAI and Google adapters are designed but not built (docs/design/03-model-adapters.md).");
-    }
-    let inner: ModelAdapter | null = null;
-    if (!(cassette && mode === "replay")) {
-      if (!process.env["ANTHROPIC_API_KEY"] && !process.env["ANTHROPIC_AUTH_TOKEN"]) {
-        throw new CliError("ANTHROPIC_API_KEY is not set.", {
-          hint: "Export it for a live run, or replay a recording offline with --cassette <file> --cassette-mode replay.",
-          code: "missing_api_key",
-        });
+    const reg = await import("../../../ts/src/adapters/index.ts");
+    try {
+      reg.parseModelRef(model);
+      router ??= new reg.ModelRouter(config?.openaiCompatible ? { openaiCompatible: config.openaiCompatible } : {});
+      if (!replay) await router.prepare(model);
+    } catch (err) {
+      if (err instanceof reg.UnknownProviderError) throw usageError(err.message, "Model refs look like anthropic:<id>, openai:<id>, gemini:<id> or openai-compatible:<profile>/<id> (cli/README.md).");
+      if (err instanceof reg.MissingApiKeyError) {
+        throw new CliError(err.message, { hint: "Export it for a live run, or replay a recording offline with --cassette <file> --cassette-mode replay.", code: "missing_api_key" });
       }
-      if (!live) {
-        const { AnthropicAdapter } = await import("../../../ts/src/adapters/anthropic.ts");
-        live = new AnthropicAdapter();
-      }
-      inner = live;
+      throw usageError(err instanceof Error ? err.message : String(err));
     }
-    if (!cassette) return inner!;
-    if (!wrapped.has(provider)) {
+    if (!cassette) return router;
+    if (!wrapped) {
       const { CassetteAdapter } = await import("../../../ts/src/adapters/cassette.ts");
-      wrapped.set(provider, new CassetteAdapter(inner, cassette, mode));
+      wrapped = new CassetteAdapter(replay ? null : router, cassette, mode);
     }
-    return wrapped.get(provider)!;
+    return wrapped;
   };
 }
 
@@ -153,9 +151,9 @@ async function prepare(ctx: CommandContext, harness: HarnessName, flags: Record<
     worker: s(flags, "worker") ?? config?.models.worker ?? DEFAULT_MODELS.worker,
   };
   for (const [role, ref] of Object.entries(models)) {
-    if (!MODEL_REF.test(ref)) throw usageError(`Invalid --${role === "main" ? "model" : role} "${ref}".`, "Model refs look like <provider>:<model-id>, e.g. anthropic:claude-opus-5-5.");
+    if (!MODEL_REF.test(ref)) throw usageError(`Invalid --${role === "main" ? "model" : role} "${ref}".`, "Model refs look like <provider>:<model-id>, e.g. anthropic:claude-opus-5-5, openai:gpt-6.2-sol, gemini:gemini-4-hydrogen or openai-compatible:ollama/llama3.1:8b.");
   }
-  const adapter = adapterFactory(flags);
+  const adapter = adapterFactory(flags, config);
   const profile = (s(flags, "profile") ?? "standard") as "fast" | "standard" | "elite";
   const runIdFlag = s(flags, "run-id");
   const crash = s(flags, "crash-after") ? { crashAfterAppends: Number(s(flags, "crash-after")) } : {};

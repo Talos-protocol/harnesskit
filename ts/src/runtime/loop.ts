@@ -50,7 +50,46 @@ export type LoopResult = {
   usage: Usage;
 };
 
+/**
+ * Tool calls in `messages` that have no result yet: calls in the last assistant
+ * message whose ids no later `tool_result` answers.
+ */
+export function pendingToolCalls(messages: Message[]): ToolCallPart[] {
+  let last = -1;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i]!.role === "assistant") {
+      last = i;
+      break;
+    }
+  }
+  if (last < 0) return [];
+  const answered = new Set(messages.slice(last + 1).flatMap((m) => m.parts.flatMap((p) => (p.type === "tool_result" ? [p.call_id] : []))));
+  return messages[last]!.parts.filter((p): p is ToolCallPart => p.type === "tool_call" && !answered.has(p.id));
+}
+
+/**
+ * The model-switch rule (doc 14 §7): a loop, and so a model choice, may only start
+ * at a turn boundary. Opaque reasoning is echoed to the model that wrote it and
+ * dropped for any other, and some providers reject a turn whose pending calls lost
+ * their signatures (Gemini returns 400; DeepSeek needs `reasoning_content` inside a
+ * tool loop). So history handed to a loop must not end with unanswered tool calls;
+ * a caller that wants another model there starts a new segment instead.
+ */
+export class PendingToolCallsError extends Error {
+  readonly calls: string[];
+  constructor(model: string, calls: ToolCallPart[]) {
+    super(
+      `cannot start a loop on ${model}: history ends with ${calls.length} unanswered tool call(s) (${calls.map((c) => c.id).join(", ")}). ` +
+        "A model may only change at a turn boundary; answer the calls first or start a new segment.",
+    );
+    this.name = "PendingToolCallsError";
+    this.calls = calls.map((c) => c.id);
+  }
+}
+
 export async function runLoop(ctx: DurableContext, cfg: LoopConfig): Promise<LoopResult> {
+  const pending = pendingToolCalls(cfg.messages);
+  if (pending.length > 0) throw new PendingToolCallsError(cfg.model, pending);
   const messages: Message[] = [...cfg.messages];
   const tools = new Map(cfg.tools.map((t) => [t.spec.name, t]));
   const specs = [...cfg.tools].map((t) => t.spec).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));

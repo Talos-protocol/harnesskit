@@ -1,0 +1,24 @@
+{
+  "$schema": "../schema/item.schema.json",
+  "name": "gemini-adapter",
+  "type": "adapter",
+  "title": "Gemini adapter",
+  "description": "Gemini generateContent adapter: function calling, thought signatures kept per part as opaque sidecars, thinking-level effort, safety blocks as refusals.",
+  "status": "experimental",
+  "files": [
+    {
+      "path": "adapters/gemini.ts",
+      "target": "adapters/gemini.ts"
+    }
+  ],
+  "dependencies": [
+    "@google/genai@3.6.1"
+  ],
+  "devDependencies": [
+    "@types/node@^24"
+  ],
+  "registryDependencies": [
+    "core-types"
+  ],
+  "docs": "docs/design/03-model-adapters.md"
+}

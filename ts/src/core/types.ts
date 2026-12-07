@@ -7,8 +7,16 @@ export const SPEC_VERSION = "harnesskit/0.1";
 
 export type ModelRef = string; // "<provider>:<model-id>"
 
-export type TextPart = { type: "text"; text: string };
-export type ToolCallPart = { type: "tool_call"; id: string; name: string; input: unknown };
+/**
+ * Provider-bound data attached to a visible part (doc 14 §7.1). Some providers put
+ * their opaque data on the text or tool-call part itself (Gemini thought signatures,
+ * the original OpenAI output item, DeepSeek `reasoning_content`). Same echo rule as
+ * `OpaquePart`: sent back byte-for-byte only to the same provider and model, ignored
+ * by everyone else. Optional and additive, so harnesskit/0.1 data stays valid.
+ */
+export type OpaqueSidecar = { provider: string; model: string; payload: unknown };
+export type TextPart = { type: "text"; text: string; opaque?: OpaqueSidecar };
+export type ToolCallPart = { type: "tool_call"; id: string; name: string; input: unknown; opaque?: OpaqueSidecar };
 export type ToolResultPart = { type: "tool_result"; call_id: string; content: TextPart[]; is_error: boolean };
 /** Provider-bound content (e.g. reasoning blocks). Echoed byte-for-byte; never edited. */
 export type OpaquePart = { type: "opaque"; provider: string; model: string; payload: unknown };
@@ -45,11 +53,17 @@ export type StepRequest = {
 
 export type Stop = "end_turn" | "tool_use" | "max_tokens" | "refusal" | "pause" | "stop_sequence";
 
+/**
+ * Token usage for one step. `input_tokens` counts uncached input only: cache reads
+ * and cache writes are reported separately, so cost = sum of each count × its rate.
+ */
 export type Usage = {
   input_tokens: number;
   output_tokens: number;
   cache_read_tokens?: number;
   cache_write_tokens?: number;
+  /** Reasoning / thinking tokens, where the provider reports them. Already counted in `output_tokens`. */
+  reasoning_tokens?: number;
   cost_usd?: number;
 };
 

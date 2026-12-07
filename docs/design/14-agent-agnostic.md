@@ -384,6 +384,8 @@ OpaqueSidecar { provider, model, payload }      # same echo rule as OpaquePart
 
 Adapters that never produce sidecars ignore the field. Cassettes and RFC 8785 canonicalisation include it. A sidecar whose `provider`/`model` doesn't match is dropped with `adapter.dropped_part`, exactly like `OpaquePart`.
 
+**Implemented (2026-12-07) without a version bump.** The field is optional and additive, so it shipped under `harnesskit/0.1`: no existing message, journal or golden changed. See 03 §4.1 and the `opaque-sidecar` conformance case.
+
 ### 7.2 Provider identity
 
 `OpaquePart.provider` names the **endpoint that minted the data**, not the model vendor: `anthropic`, `openai`, `azure-openai`, `google` (AI Studio), `google-vertex`, `bedrock`, `oai-compat:<alias>`. Reasoning from `openai` is not echoed to `azure-openai` even for the same model name, and an OpenRouter `reasoning_details` entry is tied to `oai-compat:openrouter` plus the upstream model id. This is stricter than some providers require (OpenAI allows reuse within a model family) and never wrong.
@@ -420,7 +422,7 @@ Common mapping: `tool_calls[].function.arguments` (JSON string) → parsed input
 
 ### 7.5 Google Gemini — third
 
-Google now recommends the **Interactions API**; `generateContent` is legacy. The adapter targets Interactions and keeps a `generateContent` path for Vertex deployments that need it.
+Google now recommends the **Interactions API**; `generateContent` is legacy. The plan below targeted Interactions. **As built (2026-12-07), the adapter uses `generateContent`**: its finish reasons, block reasons and usage fields are documented, while the Interactions docs do not yet say how truncation or safety blocks are reported, and `generateContent` is stateless by construction. The reasoning is in 03 §4 "Gemini adapter notes". The Interactions column stays as the migration target.
 
 | Concern | Interactions (default) | generateContent (Vertex / legacy) |
 |---|---|---|
@@ -445,12 +447,12 @@ Google's OpenAI-compatible endpoint (`…/v1beta/openai/`) is **not** a substitu
 
 ### 7.7 Capabilities and conformance
 
-New files `capabilities/openai.json`, `capabilities/google.json`, `capabilities/oai-compat.json`, each following `spec/capabilities.schema.json` with `as_of` and a `source` URL, plus `reasoning.returns` (`opaque_required` / `opaque_optional` / `summary` / `none`) and, for compat dialects, `reasoning.echo` (`required_in_tool_loop` / `recommended` / `none`).
+New files `capabilities/openai.json`, `capabilities/gemini.json` (built, with alias `google`), `capabilities/oai-compat.json` (not built: OpenAI-compatible profiles live in the adapter and `harnesskit.json`), each following `spec/capabilities.schema.json` with `as_of` and a `source` URL, plus `reasoning.returns` (`opaque_required` / `opaque_optional` / `summary` / `none`) and, for compat dialects, `reasoning.echo` (`required_in_tool_loop` / `recommended` / `none`).
 
 Conformance additions (03 §1, run on cassettes in all three languages):
 
 - Opaque round-trip: payloads and sidecars come back byte-identical for the same model, and are dropped (with `adapter.dropped_part`) for a different model or provider.
-- Mid-turn switch: the runtime refuses to change model while tool calls are pending and starts a new segment instead.
+- Mid-turn switch: the runtime refuses to change model while tool calls are pending and starts a new segment instead. (Built in TS: `runLoop` raises `PendingToolCallsError` when handed history with unanswered calls; starting the new segment is the caller's job.)
 - Gemini parallel calls: responses are ordered all-calls-then-all-responses.
 - DeepSeek dialect: `reasoning_content` present on every assistant message inside a tool loop.
 - Malformed tool arguments (vLLM): become `is_error` tool results, never crashes.
