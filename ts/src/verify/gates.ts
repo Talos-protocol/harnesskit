@@ -288,8 +288,10 @@ function citationsResolve<P = any>(opts: CitationsResolveOptions<P>): Gate<any, 
 export type NumbersCitedOptions<P> = {
   /** The report text with `[c1]`-style markers. */
   report: From<P, string>;
-  /** The claims it may cite, with their text. */
-  claims: From<P, Iterable<{ id: string; text: string }>>;
+  /** The claims it may cite, with their text and (optionally) their verified evidence quotes. */
+  claims: From<P, Iterable<{ id: string; text: string; evidence?: readonly { quote: string }[] }>>;
+  /** Text the run was given (e.g. the research question): its numbers are not claims. */
+  given?: From<P, string>;
   /** Default `grounding.numbers`. */
   id?: string;
 };
@@ -299,9 +301,13 @@ function numbersCited<P = any>(opts: NumbersCitedOptions<P>): Gate<any, any, any
   return {
     id: opts.id ?? GATE_IDS.numbersCited,
     async check(s, p) {
-      const problems = numberProblems(opts.report(s, p), new Map([...opts.claims(s, p)].map((c) => [c.id, c.text])));
+      const claims = [...opts.claims(s, p)];
+      const problems = numberProblems(opts.report(s, p), new Map(claims.map((c) => [c.id, c.text])), {
+        evidence: new Map(claims.map((c) => [c.id, (c.evidence ?? []).map((e) => e.quote)])),
+        ...(opts.given ? { given: opts.given(s, p) } : {}),
+      });
       if (problems.length === 0) return pass({ problems });
-      return fail(`Number check failed:\n- ${problems.join("\n- ")}\nUse only numbers that appear in the claims a paragraph cites (cite the claim that states the number), or drop the number. Submit again.`, { problems });
+      return fail(`Number check failed:\n- ${problems.join("\n- ")}\nUse only numbers from the claims a paragraph cites or their quoted sources; a derived number (difference, sum, ratio, percent change) must cite every claim it is derived from. Otherwise drop the number. Submit again.`, { problems });
     },
   };
 }

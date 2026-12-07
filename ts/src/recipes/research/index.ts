@@ -365,7 +365,7 @@ export const researchHarness = defineHarness<ResearchInput, ResearchCase, Resear
           (s.state as ResearchState).problems = (r.evidence?.["problems"] as string[] | undefined) ?? [];
           s.case.set("open_questions", p.open_questions);
         }),
-        tap(gates.numbersCited<Report>({ report: (_s, r) => r.report, claims: (s) => (s.state as ResearchState).claims }), (s, r) => {
+        tap(gates.numbersCited<Report>({ report: (_s, r) => r.report, claims: (s) => (s.state as ResearchState).claims, given: (s) => (s.input as ResearchInput).question }), (s, r) => {
           (s.state as ResearchState).problems = (r.evidence?.["problems"] as string[] | undefined) ?? [];
         }),
       ],

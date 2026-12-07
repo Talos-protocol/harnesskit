@@ -54,5 +54,5 @@
       ]
     }
   },
-  "report": "Ingest 3.0 accepts at most 500 events per batch [c1].\n\nIngest 2.9 allowed at most 200 events per batch, so the limit grew by 300 events [c2]."
+  "report": "Ingest 3.0 accepts at most 500 events per batch [c1].\n\nIngest 2.9 allowed at most 200 events per batch, so the limit grew by 300 events [c1][c2]."
 }

@@ -34,3 +34,23 @@ test("PENDING_GATES: a one-line reason per pending gate id, keyed by harness", (
       assert.ok(reason.length > 10 && !reason.includes("\n"), `${harness}: ${id} needs a one-line reason`);
     }
 });
+
+test("numberProblems: numbers in a cited claim's verified evidence quotes are grounded (names like 'Ingest 3.0')", () => {
+  const claims = new Map([["c2", "The launch post's 99.99% figure is one quarter's measured uptime."]]);
+  const evidence = new Map([["c2", ["Ingest 3.0 launch: we measured 99.99% uptime last quarter."]]]);
+  const p = "The 99.99% figure in the Ingest 3.0 launch post is measured uptime [c2].";
+  assert.deepEqual(numberProblems(p, claims), ["number 3.0 is not in the claims this paragraph cites (c2)"], "without evidence the name looks like a number");
+  assert.deepEqual(numberProblems(p, claims, { evidence }), []);
+});
+
+test("numberProblems: a difference, sum or percent change of cited numbers is grounded; an invented one is not", () => {
+  const claims = new Map([["c1", "3.0 allows at most 500 events per batch."], ["c2", "2.9 allowed at most 200 events per batch."]]);
+  assert.deepEqual(numberProblems("The limit grew by 300 events, to 700 combined, a 150% increase [c1][c2].", claims), []);
+  assert.deepEqual(numberProblems("The limit grew by 300 events [c2].", claims), ["number 300 is not in the claims this paragraph cites (c2)"], "derive only from what the paragraph cites");
+  assert.deepEqual(numberProblems("The limit grew by 350 events [c1][c2].", claims), ["number 350 is not in the claims this paragraph cites (c1, c2)"]);
+});
+
+test("numberProblems: numbers in the research question itself are given, not claims", () => {
+  const claims = new Map([["c1", "The batch limit is 500 events."]]);
+  assert.deepEqual(numberProblems("In Ingest 3.0 the batch limit is 500 events [c1].", claims, { given: "What changed in Ingest 3.0?" }), []);
+});

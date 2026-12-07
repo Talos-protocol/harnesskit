@@ -2,6 +2,10 @@
 
 Corpus edits, task additions or answer-key changes invalidate comparisons across versions.
 
+## 0.1.0 oracle fix — 2026-12-07
+
+The sanity oracle for `batch-limit-change` now cites both claims (`[c1][c2]`) for the derived "grew by 300" number, and the `team-sla` oracle no longer names "Ingest 3.0", which neither its claim nor the quoted source states. The research `grounding.numbers` gate caught both. Tasks, corpus, answer keys and grading are unchanged, so model results stay comparable.
+
 ## 0.1.0 — 2026-12-07
 
 Initial suite: 7 questions over `corpus/northwind.json`, 11 recorded documents about a fictional product (primary docs, two vendor blog posts, a forum post, an SEO page carrying a prompt injection). Fictional facts mean a model cannot answer from prior knowledge.

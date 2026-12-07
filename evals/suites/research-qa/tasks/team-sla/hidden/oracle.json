@@ -56,5 +56,5 @@
       ]
     }
   },
-  "report": "On the Team plan Northwind commits to 99.9% monthly uptime; below that the customer gets a service credit of 10% of the monthly fee, and 25% below 99.0% [c1].\n\nThe 99.99% figure in the Ingest 3.0 launch post is one quarter's measured uptime, not the contractual commitment [c2]."
+  "report": "On the Team plan Northwind commits to 99.9% monthly uptime; below that the customer gets a service credit of 10% of the monthly fee, and 25% below 99.0% [c1].\n\nThe 99.99% figure in a launch blog post is one quarter's measured uptime, not the contractual commitment [c2]."
 }
