@@ -27,7 +27,7 @@ export { validatePlan } from "./validate.ts";
 export type { ValidateOptions } from "./validate.ts";
 export { globMatch, globsOverlap } from "./globs.ts";
 export { PlanFailed, executePlan } from "./execute.ts";
-export type { ExecuteOptions, FailedNode, FallbackArgs, NodeRunResult, ReplanArgs, ReplanPatch, RunNode, Selector, UnitInfo } from "./execute.ts";
+export type { ExecuteOptions, FailedNode, PlanContext, FallbackArgs, NodeRunResult, ReplanArgs, ReplanPatch, RunNode, Selector, UnitInfo } from "./execute.ts";
 export { renderPlan } from "./render.ts";
 export type { RenderOptions } from "./render.ts";
 export { planToJson, planToMermaid } from "./export.ts";

@@ -51,8 +51,16 @@ export type ReplanPatch = PlanNode[] | { nodes: PlanNode[]; terminals?: string[]
 
 export type FallbackArgs = { plan: Plan; state: PlanState; failed: FailedNode[]; reason: string };
 
+/**
+ * The part of a `DurableContext` the executor uses. A recipe that only has a
+ * kernel `SessionContext` passes `{ runId, replaying: true, activity: s.step }`:
+ * with `replaying` true, units start inside the next live activity instead of
+ * at dispatch, which is the same schedule.
+ */
+export type PlanContext = Pick<DurableContext, "runId" | "replaying" | "activity">;
+
 export type ExecuteOptions = {
-  ctx: DurableContext;
+  ctx: PlanContext;
   catalog: StepCatalog;
   runNode: RunNode;
   /** Max units in flight (default 4). */
@@ -141,7 +149,7 @@ class Executor {
   private graph: Graph;
   private rank = new Map<string, number>();
   private readonly opts: ExecuteOptions;
-  private readonly ctx: DurableContext;
+  private readonly ctx: PlanContext;
   private readonly concurrency: number;
   private readonly state: PlanState;
   private readonly now: () => number;
