@@ -35,7 +35,8 @@
     "kernel",
     "orchestrate",
     "verify",
-    "tools"
+    "tools",
+    "recipe-defaults"
   ],
   "docs": "docs/design/05-harnesses/deep-research.md"
 }

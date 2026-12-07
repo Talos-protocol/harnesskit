@@ -148,12 +148,14 @@ export type ProtectedCheck = { ok: boolean; changed: ProtectedChange[] };
  * Write the work tree (tracked and untracked, honoring .gitignore) as a tree
  * object via a private index. Seeded from a copy of the real index, whose stat
  * data lets `git add` skip unchanged files; the real index is never written.
+ * `cp -p` keeps the index mtime: git treats entries modified in the same
+ * second as the index as racy and re-hashes them, which a fresh mtime hides.
  */
 const WRITE_TREE = [
   `idx="$(git rev-parse --git-path harnesskit-snapshot.index)"`,
   `real="$(git rev-parse --git-path index)"`,
   `rm -f "$idx"`,
-  `if [ -f "$real" ]; then cp "$real" "$idx"; elif git rev-parse -q --verify HEAD >/dev/null; then GIT_INDEX_FILE="$idx" git read-tree HEAD; else GIT_INDEX_FILE="$idx" git read-tree --empty; fi`,
+  `if [ -f "$real" ]; then cp -p "$real" "$idx"; elif git rev-parse -q --verify HEAD >/dev/null; then GIT_INDEX_FILE="$idx" git read-tree HEAD; else GIT_INDEX_FILE="$idx" git read-tree --empty; fi`,
   `GIT_INDEX_FILE="$idx" git add -A -- . >/dev/null`,
   `tree="$(GIT_INDEX_FILE="$idx" git write-tree)"`,
   `rm -f "$idx"`,

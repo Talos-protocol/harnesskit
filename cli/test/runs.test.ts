@@ -39,7 +39,7 @@ test("runs ls lists runs with status and totals (human and --json)", () => {
   assert.equal(run.status, "success");
   assert.equal(run.phases, 5);
   assert.equal(run.steps, 14);
-  assert.deepEqual(run.gates, [{ gate: "spec", pass: true }, { gate: "implementation", pass: true }]);
+  assert.deepEqual(run.gates, [{ gate: "intake.mentioned-files-exist", pass: true }, { gate: "spec", pass: true }, { gate: "localize.paths-exist", pass: true }, { gate: "readonly.diff-empty", pass: true }, { gate: "implementation", pass: true }, { gate: "review.evidence", pass: true }, { gate: "finalize.tests", pass: true }, { gate: "finalize.probes", pass: true }]);
   assert.equal(run.resumable, false);
 
   const empty = tempDir("empty");
@@ -51,13 +51,13 @@ test("runs show prints the timeline; --type filters; --json carries events and t
   const r = cli(["runs", "show", "scripted", "--cwd", repo]);
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /scripted-run\s+✓ success/);
-  assert.match(r.stdout, /gates\s+✓ spec\s+✓ implementation/);
+  assert.match(r.stdout, /gates\s+✓ intake\.mentioned-files-exist\s+✓ spec\s+✓ localize\.paths-exist\s+✓ readonly\.diff-empty\s+✓ implementation\s+✓ review\.evidence\s+✓ finalize\.tests\s+✓ finalize\.probes/);
   assert.match(r.stdout, /phase\.started\s+intake/);
   assert.match(r.stdout, /tool\.result\s+error: Denied: In the specify phase/);
   assert.match(r.stdout, /events hidden; --all shows them/);
 
   const verify = cli(["runs", "show", "scripted-run", "--type", "verify", "--cwd", repo]).stdout;
-  assert.equal((verify.match(/verify\.result/g) ?? []).length, 2);
+  assert.equal((verify.match(/verify\.result/g) ?? []).length, 8, "every gate the coding skills promise is recorded");
 
   const j = JSON.parse(cli(["runs", "show", "scripted-run", "--json", "--all", "--cwd", repo]).stdout);
   const journal = readFileSync(join(repo, ".harness/runs/scripted-run/journal.jsonl"), "utf8").trim().split("\n");

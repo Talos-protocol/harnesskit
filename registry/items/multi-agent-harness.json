@@ -28,7 +28,8 @@
     "kernel",
     "orchestrate",
     "verify",
-    "coding-harness"
+    "coding-harness",
+    "recipe-defaults"
   ],
   "docs": "docs/design/05-harnesses/multi-agent.md"
 }

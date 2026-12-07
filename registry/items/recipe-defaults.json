@@ -1,0 +1,22 @@
+{
+  "$schema": "../schema/item.schema.json",
+  "name": "recipe-defaults",
+  "type": "primitive",
+  "title": "Recipe defaults",
+  "description": "Defaults the bundled recipes share, such as the memory mode of a recipe's run*Agent entry point (frozen: reads committed memory, writes none).",
+  "status": "experimental",
+  "files": [
+    {
+      "path": "recipes/platform.ts",
+      "target": "recipes/platform.ts"
+    }
+  ],
+  "dependencies": [],
+  "devDependencies": [
+    "@types/node@^24"
+  ],
+  "registryDependencies": [
+    "memory"
+  ],
+  "docs": "docs/design/16-platform-packages.md"
+}

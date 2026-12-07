@@ -150,7 +150,7 @@ async function runIntegratedEntry(session: HarnessSession, view: PhaseView, role
       pinned,
       skillIndex: integ.skillIndex,
       phaseSkill,
-      caseSummary: caseSummaryText(session.status().case as Record<string, unknown>),
+      caseSummary: caseSummaryText(caseViewOf(session)(session.status().case as Record<string, unknown>)),
       memory,
       history,
       blobs,
@@ -184,4 +184,9 @@ async function runIntegratedEntry(session: HarnessSession, view: PhaseView, role
     transcript.push(feedback);
     messages = [...loop.messages, feedback];
   }
+}
+
+/** The recipe's view of the case for the model's context (`context.caseView`), or the case itself. */
+function caseViewOf(session: HarnessSession): (data: Record<string, unknown>) => Record<string, unknown> {
+  return session.harness.spec.context?.caseView ?? ((d) => d);
 }

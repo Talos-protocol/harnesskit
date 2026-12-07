@@ -444,7 +444,14 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
   // Implement entries run long, so the full default budget; test logs above shell_run's cap go to the blob store.
   skills: { harness: "coding" },
   memory: {},
-  context: { budgetTokens: 150_000, clearAfterTurns: 8, offloadChars: 12_000 },
+  context: {
+    budgetTokens: 150_000,
+    clearAfterTurns: 8,
+    offloadChars: 12_000,
+    // The baseline's exit code matters to the model; its raw output carries test timings
+    // that differ on every run, which would break prompt caching and replay cassettes.
+    caseView: ({ baseline, ...rest }) => ({ ...rest, ...(baseline ? { baseline: { exit_code: (baseline as { exit_code: number }).exit_code } } : {}) }),
+  },
 
   // P1 Bootstrap (code): commands, baseline, repository map, the tests that exist before the run (kernel library).
   setup: phases.bootstrap<CodingInput, CodingCase, CodingState>({

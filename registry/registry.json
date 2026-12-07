@@ -200,6 +200,13 @@
       "title": "Agent hosts",
       "description": "Host detection and init --agent writers for Claude Code, Codex, Cursor, Copilot, Antigravity and Devin: MCP entries, pre-tool hooks, AGENTS.md blocks and compiled skills, with exact removal.",
       "status": "experimental"
+    },
+    {
+      "name": "recipe-defaults",
+      "type": "primitive",
+      "title": "Recipe defaults",
+      "description": "Defaults the bundled recipes share, such as the memory mode of a recipe's run*Agent entry point (frozen: reads committed memory, writes none).",
+      "status": "experimental"
     }
   ]
 }

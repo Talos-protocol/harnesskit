@@ -48,7 +48,8 @@
     "env-probe",
     "code-tools",
     "kernel",
-    "verify"
+    "verify",
+    "recipe-defaults"
   ],
   "docs": "docs/design/05-harnesses/bug-triage.md"
 }

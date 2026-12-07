@@ -153,3 +153,16 @@ test("a harness without integration fields sends the same requests as before", a
   assert.ok(!existsSync(join(repo, ".harness", "blobs")));
   rmSync(repo, { recursive: true, force: true });
 });
+
+test("context.caseView decides which case fields reach the model (volatile output such as test timings stays out)", async () => {
+  const repo = tmp();
+  seedMemory(repo);
+  const r = roles();
+  const h = itest({ context: { budgetTokens: 2_000, clearAfterTurns: 2, offloadChars: 200, caseView: (c) => ({ ...c, topic: "[hidden]" }) } });
+  const s = await HarnessSession.open(h, { repo, input: { topic: "tabs" }, runId: "view", driver: "embedded", redaction: false });
+  await runEmbedded(s, { roles: r.roles });
+  const sys = r.seen[0]!.system;
+  assert.match(sys, /## Case summary\n.*"topic":"\[hidden\]"/);
+  assert.doesNotMatch(sys, /"topic":"tabs"/);
+  assert.equal((s.status().case as { topic: string }).topic, "tabs", "the case file itself is unchanged");
+});

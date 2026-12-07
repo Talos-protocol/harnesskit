@@ -35,7 +35,9 @@
     "sandbox",
     "env-probe",
     "code-tools",
-    "kernel"
+    "kernel",
+    "recipe-defaults",
+    "verify"
   ],
   "docs": "docs/design/05-harnesses/coding-agent.md"
 }

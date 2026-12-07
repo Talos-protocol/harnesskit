@@ -145,6 +145,12 @@ export type ContextSpec = {
   clearAfterTurns?: number;
   /** Tool outputs longer than this many characters are offloaded to the blob store. Default 8000. */
   offloadChars?: number;
+  /**
+   * The case fields the model sees in its context (default: the whole case file).
+   * Leave out what the model doesn't need and what varies between identical runs
+   * (raw command output with timings): it would break prompt caching and cassettes.
+   */
+  caseView?: (data: Record<string, unknown>) => Record<string, unknown>;
 };
 
 export type ToolsSpec = {
