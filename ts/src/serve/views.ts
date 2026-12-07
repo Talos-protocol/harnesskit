@@ -28,6 +28,8 @@ export type CompactStatus = {
   label: string | null;
   attempt: number | null;
   brief?: string;
+  /** Installed skills (host folder names) that drive this phase: load them before working. */
+  skills?: string[];
   tools?: string[];
   complete_by?: CompleteBy;
   last_feedback?: string;
@@ -98,6 +100,8 @@ function build(s: HarnessSession, lim: Limits): CompactStatus {
     const phase = s.harness.spec.phases[view.id];
     const schema = view.submit.input_schema as JsonSchema;
     out.brief = cut(view.brief, lim.brief);
+    const skills = (st.skills ?? []).map((n) => (n.startsWith("harnesskit-") ? n : `harnesskit-${n}`));
+    if (skills.length) out.skills = skills;
     out.tools = view.tools.map((t) => t.name);
     out.complete_by = {
       tool: "hk_submit",
@@ -110,7 +114,7 @@ function build(s: HarnessSession, lim: Limits): CompactStatus {
     out.next =
       view.feedback !== undefined
         ? `Attempt ${view.attempt}: fix what last_feedback reports, then call hk_submit again with a new request_id.`
-        : `Work on the ${view.label} phase (hk_call_tool for this phase's tools, your own tools for edits), then call hk_submit. hk_status with detail "full" shows the instructions and schemas.`;
+        : `${skills.length ? `Follow the ${skills.join(", ")} skill${skills.length > 1 ? "s" : ""}. ` : ""}Work on the ${view.label} phase (hk_call_tool for this phase's tools, your own tools for edits), then call hk_submit. hk_status with detail "full" shows the instructions and schemas.`;
   } else {
     out.next = st.state === "succeeded" ? "The run succeeded: every gate passed. Call hk_finish to close it." : `The run is ${st.state}. Call hk_open to start a new run.`;
   }
