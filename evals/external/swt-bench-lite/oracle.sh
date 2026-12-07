@@ -44,12 +44,14 @@ while read -r iid; do
     --run_id "$run_id" > "$OUT/$iid.log" 2>&1
   echo "exit $? after $(( $(date +%s) - start ))s"
   grep -E "Instances (resolved|unresolved|with errors)" "$OUT/$iid.log" || true
-  # disk guard
+  # disk guard: the instance image is never reused, remove it (the harness's own
+  # --clean does not always catch it), then dangling layers
+  docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^(exec|sweb|swtb)\.eval\.' | xargs -r docker rmi -f > /dev/null 2>&1 || true
   docker image prune -f > /dev/null 2>&1 || true
   free_gb=$(df -BG --output=avail / | tail -1 | tr -dc 0-9)
   if [ "$free_gb" -lt "$MIN_FREE_GB" ]; then
     echo "disk guard: ${free_gb}G free < ${MIN_FREE_GB}G, removing env images"
-    docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^(sweb|swtb)\.env' | xargs -r docker rmi -f > /dev/null 2>&1 || true
+    docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^(exec|sweb|swtb)\.env\.' | xargs -r docker rmi -f > /dev/null 2>&1 || true
   fi
 done < "$OUT/instances.txt"
 
