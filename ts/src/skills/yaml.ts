@@ -134,7 +134,7 @@ class Parser {
     }
     const c = rest[0]!;
     if (c === "&") throw new YamlError("anchors (&name) are not supported", l.n);
-    if (c === "*") throw new YamlError("aliases (*name) are not supported", l.n);
+    if (c === "*") throw new YamlError(`aliases (*name) are not supported; write a literal star as "*"`, l.n);
     if (c === "!") throw new YamlError("tags (!tag) are not supported", l.n);
     if (c === "@" || c === "`" || c === "%") throw new YamlError(`"${c}" is reserved and cannot start a plain value; quote it`, l.n);
     if (c === "|" || c === ">") return this.blockScalar(rest, indent, l);
