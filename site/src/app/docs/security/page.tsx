@@ -59,7 +59,21 @@ export default function Page() {
           so API keys in your shell are not passed to them.
         </li>
         <li>
-          <strong>The container sandbox</strong> (via <C>harnesskit repro run --image</C> or code) runs with no network and a read-only root.
+          <strong>Your own image</strong>: with <C>--image</C> or <C>&quot;environment&quot;</C> in <C>harnesskit.json</C>, the coding and
+          triage harnesses and <C>repro run</C> run commands in a container with no network and a read-only root. The model is told about network
+          isolation only when the sandbox enforces it.
+        </li>
+        <li>
+          <strong>Two-layer tamper protection</strong>: guards deny edits to protected tests, including shell writes the analyzer can place, and a
+          git-diff backstop at every implementation gate catches any change to them, whatever tool made it (
+          <A href="/docs/concepts/tools-hooks-and-gates#guards">Tamper protection</A>).
+        </li>
+        <li>
+          <strong>Secret redaction</strong>: tool and gate output is redacted before it reaches the model and the journal (
+          <A href="/docs/concepts/tools-hooks-and-gates#redaction">Redaction</A>).
+        </li>
+        <li>
+          <strong>Your git hooks run</strong> on the Coding Agent&apos;s commits by default, and the model cannot bypass them.
         </li>
         <li>
           <strong>Untrusted input is fenced</strong>: issue text is wrapped as untrusted in Bug Triage prompts, and fetched research text is treated
@@ -80,11 +94,14 @@ export default function Page() {
           The default local sandbox is not an isolation boundary: commands run as your user and can reach the network.
         </li>
         <li>
-          Guards see tool calls only. Writes through <C>shell_run</C> and several path and flag variants get past them; see the{" "}
+          Shell-write detection is best effort: interpreter code, scripts and dynamic targets are not denied by the guards. For the Coding Agent the
+          git-diff backstop catches the result at the gate; the triage reproduce phase has no backstop. See the{" "}
           <A href="/docs/agents/coding#limitations">Coding Agent limitations</A>.
         </li>
-        <li>The Coding Agent&apos;s own commits skip git hooks.</li>
-        <li>Journals and case files contain tool output verbatim; there is no secret redaction yet.</li>
+        <li>
+          Redaction is pattern-based and TypeScript only; a secret with an unusual name or format can still reach a journal, case file or
+          cassette.
+        </li>
       </UL>
     </DocPage>
   );
