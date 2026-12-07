@@ -1,5 +1,5 @@
 /**
- * `memory.search` and `memory.note` as plain runtime `Tool`s.
+ * `memory_search` and `memory_note` as plain runtime `Tool`s.
  *
  * They read memory directly, NOT through `ctx.activity`: the runtime loop already
  * runs every tool call inside its own durable activity, and an activity nested in
@@ -51,7 +51,7 @@ function runIdOf(key: string): string {
 export function memoryTools(raw: RawMemory, opts: MemoryToolOptions = {}): Tool[] {
   const search: Tool<{ query?: string; k?: number; scope?: "all" | "notes" | "episodes"; id?: string }> = {
     spec: toolSpec({
-      name: "memory.search",
+      name: "memory_search",
       description:
         "Search project memory: reviewed project notes and summaries of past runs (symptom, cause, fix). " +
         "Use before planning to find known conventions, gotchas and similar past failures. " +
@@ -88,7 +88,7 @@ export function memoryTools(raw: RawMemory, opts: MemoryToolOptions = {}): Tool[
 
   const note: Tool<{ title?: string; body?: string; tags?: string[]; anchors?: string[]; evidence?: string[] }> = {
     spec: toolSpec({
-      name: "memory.note",
+      name: "memory_note",
       description:
         "Propose a durable project note: a fact, convention or gotcha that future runs on this repository should know. " +
         "It is a proposal, not a write: it becomes a note only after another independent run confirms it or a human approves it. " +

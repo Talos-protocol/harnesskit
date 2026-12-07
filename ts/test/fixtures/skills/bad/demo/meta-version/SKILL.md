@@ -8,7 +8,7 @@ metadata:
     phase: run
     gates: [demo.passed]
     guards: [no-source-edits]
-    tools: [shell.run, code.view]
+    tools: [shell_run, code_view]
     version: one
 ---
 # Demo

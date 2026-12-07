@@ -22,7 +22,7 @@ test("offload: small outputs pass through unchanged", () => {
   done();
 });
 
-test("offload: a large output becomes head + tail + handle, and artifact.read round-trips it", async () => {
+test("offload: a large output becomes head + tail + handle, and artifact_read round-trips it", async () => {
   const { store, done } = blobs();
   const out = offloadOutput({ content: big }, store, { maxChars: 1000 });
   assert.ok(out.content.length <= 1300, `model-visible output stays near maxChars (got ${out.content.length})`);
@@ -36,9 +36,9 @@ test("offload: a large output becomes head + tail + handle, and artifact.read ro
   // Same content, same handle: offloading is deterministic under replay.
   assert.equal(offloadOutput({ content: big }, store, { maxChars: 1000 }).content, out.content);
 
-  // Page through the whole artifact with artifact.read and reassemble it.
+  // Page through the whole artifact with artifact_read and reassemble it.
   const read = artifactReadTool(store);
-  assert.equal(read.spec.name, "artifact.read");
+  assert.equal(read.spec.name, "artifact_read");
   assert.equal(read.spec.effect, "pure");
   let offset = 0;
   let rebuilt = "";
@@ -56,7 +56,7 @@ test("offload: a large output becomes head + tail + handle, and artifact.read ro
   done();
 });
 
-test("offload: artifact.read errors name the fix", async () => {
+test("offload: artifact_read errors name the fix", async () => {
   const { store, done } = blobs();
   const read = artifactReadTool(store);
   const bad = await read.run({ handle: "not-a-handle" }, ctx);
@@ -75,7 +75,7 @@ test("offload: artifact.read errors name the fix", async () => {
 test("offload: withOffload wraps a tool so its large results are offloaded inside the tool call", async () => {
   const { store, done } = blobs();
   const t = defineTool<{ n: number }>({
-    name: "demo.log_dump",
+    name: "demo_log_dump",
     description: "Dump a log.",
     input: { type: "object", properties: { n: { type: "integer" } }, required: ["n"] },
     effect: "pure",

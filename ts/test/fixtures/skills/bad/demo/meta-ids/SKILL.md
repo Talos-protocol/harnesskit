@@ -8,7 +8,7 @@ metadata:
     phase: run
     gates: demo.passed
     guards: [no-source-edits]
-    tools: [Shell Run, shell.run]
+    tools: [Shell Run, shell_run]
     version: 0.1.0
 ---
 # Demo

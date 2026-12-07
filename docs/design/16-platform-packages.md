@@ -26,6 +26,8 @@ Packages live under `ts/src/<package>/` with a public `index.ts`. **Across packa
 
 ## 2. Rules for every package
 
+- **Names.** Tool names are what goes on the wire, so they are `namespace_resource_action` in lower snake case: Anthropic and OpenAI accept only `[a-zA-Z0-9_-]`. Gate, guard and capability ids are internal and stay dotted (`repro.red`, `web.search`).
+
 - **Test first.** Write the failing test in `ts/test/<package>-*.test.ts`, then the code. Node's built-in `node:test`.
 - **Node type stripping:** no `enum`, no constructor parameter properties, `.ts` import extensions, `import type` for types.
 - **Determinism:** anything that reads outside state during a run (memory search, clock, network) goes through `DurableContext.activity` when a context is supplied. Pure computations (BM25 over a static catalog, DAG validation) need not.
@@ -58,7 +60,7 @@ metadata:
     phase: reproduce                   # kernel phase id this skill drives (omit for shared)
     gates: [repro.red, repro.symptom-match]
     guards: [no-source-edits]
-    tools: [shell.run, repro.run, code.view]
+    tools: [shell_run, repro_run, code_view]
     version: 0.1.0
 ---
 ```
@@ -82,7 +84,7 @@ type HostId = "claude-code" | "agents" | "cursor" | "copilot" | "devin"
 
 ```ts
 defineTool<I>({
-  name: "repro.run",                       // namespace.resource_action
+  name: "repro_run",                       // namespace_resource_action: wire-safe, no dots
   description, input: JsonSchema,
   examples?: I[],                          // 1–5, rendered into the spec
   effect: Effect,                          // pure | sandbox | idempotent_external | external
@@ -93,7 +95,7 @@ new ToolRouter(tools, { deferAbove?: { tools: 10, schemaTokens: 10_000 } })
 router.forPhase(allow: string[] /* globs on names */): { loaded: Tool[]; deferred: Tool[]; search?: Tool }
 capabilities: registerProvider(capability, provider, { costUsd?, priority? }); resolve(capability, policy)
 offloadOutput(output, blobs, { maxChars }): ToolOutput   // head + tail + "handle: sha256:…"
-artifactReadTool(blobs): Tool                            // artifact.read(handle, offset, length)
+artifactReadTool(blobs): Tool                            // artifact_read(handle, offset, length)
 ```
 
 ### 3.4 Blob store (`storage`)
@@ -123,7 +125,7 @@ memory.project: { index(): string /* ≤ 200 lines */; read(id); search(q, k); p
 memory.procedural: { top(phase, k): Bullet[]; propose(delta: BulletDelta, provenance) }  // ACE-style deltas
 memory.episodic: { record(episode); search(q, k): Episode[] }        // node:sqlite FTS5
 memory.consolidate(): ConsolidationReport                             // offline; promotes or drops proposals
-memory.tools(): Tool[]                                                // memory.search, memory.note
+memory.tools(): Tool[]                                                // memory_search, memory_note
 Provenance { run_id, source: "agent" | "human" | "consolidation", evidence: string[], ts, untrusted?: boolean }
 ```
 

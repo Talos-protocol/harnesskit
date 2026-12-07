@@ -8,19 +8,19 @@ import { defineTool } from "./define.ts";
  *
  * A phase allows tools by glob. When the allowed set is small, every tool is
  * loaded. When it exceeds a tool-count or schema-token threshold, the tools
- * are deferred: the model gets `tool.search` (plus any `alwaysLoad` tools),
+ * are deferred: the model gets `tool_search` (plus any `alwaysLoad` tools),
  * searches the catalog in task words, and the matches are loaded for later
  * turns. Loading many tool definitions up front costs context and lowers
  * tool-selection accuracy; searching keeps both in check.
  *
  * Search is BM25 over name, description and examples: a pure function of the
  * static catalog, so it needs no durable activity. Because a replayed loop
- * returns the journaled `tool.search` result without running it, a resumed
+ * returns the journaled `tool_search` result without running it, a resumed
  * phase calls `restore(history)` to rebuild the loaded set from the
- * `tool.search` calls in its history.
+ * `tool_search` calls in its history.
  */
 
-export const SEARCH_TOOL = "tool.search";
+export const SEARCH_TOOL = "tool_search";
 export const DEFAULT_DEFER_ABOVE = { tools: 10, schemaTokens: 10_000 };
 
 export type ToolRouterOptions = {
@@ -30,24 +30,24 @@ export type ToolRouterOptions = {
   alwaysLoad?: string[];
   /** Token counter for schema size. Default: characters / 4. */
   countTokens?: (text: string) => number;
-  /** Default number of tools `tool.search` returns. */
+  /** Default number of tools `tool_search` returns. */
   searchLimit?: number;
 };
 
 export type ToolHit = { name: string; score: number };
 
-/** The tools of one phase. `loaded` and `deferred` are live: `tool.search` moves tools from one to the other. */
+/** The tools of one phase. `loaded` and `deferred` are live: `tool_search` moves tools from one to the other. */
 export interface PhaseTools {
   loaded: Tool[];
   deferred: Tool[];
   search?: Tool;
-  /** The tools to offer the model on this turn: loaded tools plus `tool.search` when tools are deferred. */
+  /** The tools to offer the model on this turn: loaded tools plus `tool_search` when tools are deferred. */
   current(): Tool[];
   isLoaded(name: string): boolean;
   loadedNames(): string[];
   /** Mark deferred tools loaded; returns the tools that were newly loaded. */
   load(names: string[]): Tool[];
-  /** Re-apply the `tool.search` calls in `history` (for a resumed or replayed run). */
+  /** Re-apply the `tool_search` calls in `history` (for a resumed or replayed run). */
   restore(history: Message[]): void;
 }
 

@@ -27,7 +27,7 @@ export const packs = {
   shell(sb: Sandbox, opts: { timeoutMs?: number } = {}): Tool[] {
     return [shellTool(sb, opts.timeoutMs)];
   },
-  /** `artifact.read`: ranges of outputs offloaded to the blob store. */
+  /** `artifact_read`: ranges of outputs offloaded to the blob store. */
   artifact(blobs: BlobStore): Tool[] {
     return [artifactReadTool(blobs)];
   },

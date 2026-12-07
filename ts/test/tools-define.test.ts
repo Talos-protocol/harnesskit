@@ -9,7 +9,7 @@ const ctx = { key: "run:1" };
 type In = { text: string };
 const echo = (extra: Partial<DefineToolInit<In>> = {}) =>
   defineTool<In>({
-    name: "demo.text_echo",
+    name: "demo_text_echo",
     description: "Echo text back.",
     input: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
     examples: [{ text: "hello" }],
@@ -20,10 +20,10 @@ const echo = (extra: Partial<DefineToolInit<In>> = {}) =>
     ...extra,
   });
 
-test("tools: names must be namespaced ns.resource_action", () => {
-  for (const ok of ["repro.run", "code.view", "tool.search", "web.page_fetch", "a1.b2_c3"]) assert.doesNotThrow(() => validateToolName(ok), ok);
-  for (const bad of ["run", "code_view", "Code.view", "code.View", "code..view", "code.view.x", "code.view_", ".view", "code-x.view", `ns.${"a".repeat(64)}`]) {
-    assert.throws(() => validateToolName(bad), /namespace\.resource_action/, bad);
+test("tools: names are namespaced ns_resource_action, safe on every provider wire", () => {
+  for (const ok of ["repro_run", "code_view", "tool_search", "web_page_fetch", "a1_b2_c3"]) assert.doesNotThrow(() => validateToolName(ok), ok);
+  for (const bad of ["run", "code.view", "Code_view", "code_View", "code__view", "code_view_", "_view", "code-x_view", `ns_${"a".repeat(64)}`]) {
+    assert.throws(() => validateToolName(bad), /namespace_resource_action/, bad);
   }
   assert.throws(() => echo({ name: "echo" }), /Rename it/);
 });
@@ -79,7 +79,7 @@ test("tools: errors come back as is_error outputs that name the fix", async () =
 
   const b = await thrower(new Error("boom")).run({ text: "x" }, ctx);
   assert.equal(b.is_error, true);
-  assert.match(b.content, /^Error: boom\nFix: .*demo\.text_echo.*\{"text":"hello"\}/s);
+  assert.match(b.content, /^Error: boom\nFix: .*demo_text_echo.*\{"text":"hello"\}/s);
 
   const c = await echo().run({} as { text: string }, ctx);
   assert.equal(c.is_error, true);

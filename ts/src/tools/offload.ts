@@ -6,7 +6,7 @@ import { defineTool, ToolError } from "./define.ts";
 /**
  * Output offload (design doc 16 §3.3). A large tool result goes to the blob
  * store; the model sees its head, its tail and `handle: sha256:…`, and reads
- * any other range with `artifact.read`. Nothing is lost, unlike truncation.
+ * any other range with `artifact_read`. Nothing is lost, unlike truncation.
  *
  * Content addressing makes this replay-safe: the same output always gets the
  * same handle, so the text the model saw is reproducible byte for byte.
@@ -38,7 +38,7 @@ export function offloadOutput(output: ToolOutput, blobs: BlobStore, opts: Offloa
   const omitted = all.length - headLen - tailLen;
   const marker =
     `[… ${omitted} characters omitted (${all.length} total). Full output stored, handle: ${ref}\n` +
-    ` Read any range with artifact.read {"handle":"${ref}","offset":${headLen}}]`;
+    ` Read any range with artifact_read {"handle":"${ref}","offset":${headLen}}]`;
   const text = `${all.slice(0, headLen).join("")}\n${marker}\n${all.slice(all.length - tailLen).join("")}`;
   return output.is_error ? { content: text, is_error: true } : { content: text };
 }
@@ -60,11 +60,11 @@ export function withOffload<I>(tool: Tool<I>, blobs: BlobStore, opts: Partial<Of
 export const ARTIFACT_READ_DEFAULT = 4000;
 export const ARTIFACT_READ_MAX = 16_000;
 
-/** `artifact.read(handle, offset, length)`: a character range of an offloaded output. */
+/** `artifact_read(handle, offset, length)`: a character range of an offloaded output. */
 export function artifactReadTool(blobs: BlobStore): Tool<{ handle: string; offset?: number; length?: number }> {
   const example = `sha256:${"0".repeat(64)}`;
   return defineTool<{ handle: string; offset?: number; length?: number }>({
-    name: "artifact.read",
+    name: "artifact_read",
     description:
       `Read a range of a stored artifact, such as a tool output that was too large to show in full. ` +
       `Pass the handle printed as "handle: sha256:…", a character offset (default 0) and a length (default ${ARTIFACT_READ_DEFAULT}, at most ${ARTIFACT_READ_MAX}).`,
@@ -92,7 +92,7 @@ export function artifactReadTool(blobs: BlobStore): Tool<{ handle: string; offse
         throw new ToolError(`offset ${start} is past the end of ${ref} (${all.length} characters).`, `Use an offset below ${all.length}.`);
       }
       const end = Math.min(all.length, start + Math.min(Math.max(1, Math.floor(length)), ARTIFACT_READ_MAX));
-      const more = end < all.length ? `\n[more: call artifact.read with {"handle":"${ref}","offset":${end}}]` : "";
+      const more = end < all.length ? `\n[more: call artifact_read with {"handle":"${ref}","offset":${end}}]` : "";
       return `[artifact ${ref} chars ${start}-${end} of ${all.length}]\n${all.slice(start, end).join("")}${more}`;
     },
   });

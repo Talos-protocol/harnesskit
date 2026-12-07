@@ -7,7 +7,7 @@ metadata:
     harness: demo
     gates: [demo.passed]
     guards: [no-source-edits]
-    tools: [shell.run, code.view]
+    tools: [shell_run, code_view]
     version: 0.1.0
 ---
 # Demo

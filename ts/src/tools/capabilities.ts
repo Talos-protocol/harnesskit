@@ -131,7 +131,7 @@ export function capabilityTool<I>(
   init: { description: string; input: JsonSchema; examples?: I[]; effect: Effect; policy: CapabilityPolicy; name?: string },
 ): Tool<I> {
   return defineTool<I>({
-    name: init.name ?? capability,
+    name: init.name ?? capability.replace(/\./g, "_"),
     description: init.description,
     input: init.input,
     ...(init.examples ? { examples: init.examples } : {}),

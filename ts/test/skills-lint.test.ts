@@ -200,3 +200,21 @@ test("lintPack: duplicate names, description overlap and load problems", () => {
 test("lint: fixtures directory listing matches the expectations table", () => {
   assert.deepEqual(readdirSync(join(FIX, "bad", "demo")).sort(), Object.keys(EXPECTED).sort());
 });
+
+/* -------------------- wire-safe tool ids, numbered headings ------------------- */
+
+test("lint meta-ids: tool ids are wire-safe namespace_action names; dotted names are rejected", () => {
+  const ok = lintSkill(skillWith(`${FM("probe", "    tools: [hk_status, code_view, web_page_fetch]")}\n\n# Probe\n\nRun \`hk_submit\`.\n${RECOVERY}`));
+  assert.deepEqual(ok.filter((i) => i.rule === "meta-ids"), []);
+  const bad = lintSkill(skillWith(`${FM("probe", "    tools: [code.view, view]")}\n\n# Probe\n\nRun \`hk_submit\`.\n${RECOVERY}`));
+  const msgs = bad.filter((i) => i.rule === "meta-ids").map((i) => i.message);
+  assert.equal(msgs.length, 2);
+  assert.match(msgs[0]!, /"code\.view".*namespace_action/);
+});
+
+test("lint evals-ablation-section: a section matches a numbered step heading by its title", () => {
+  const md = `${FM()}\n\n# Probe\n\nCall \`hk_submit\`.\n\n### 1. Run the probe\n\nRun \`scripts/check.sh\`.\n\nDone when: \`scripts/check.sh\` exits 0.\n\n## Step 2: Submit\n\nCall \`hk_submit\`.\n\nDone when: the \`demo.passed\` gate passes.\n${RECOVERY}`;
+  const s = skillWith(md);
+  writeFileSync(join(s.dir, "evals", "ablation.json"), JSON.stringify({ sections: ["Run the probe", "Submit", "Recovery"], models: ["tier-a"] }));
+  assert.deepEqual(lintSkill(loadSkill(s.dir, "demo")).filter((i) => i.rule === "evals-ablation-section"), []);
+});

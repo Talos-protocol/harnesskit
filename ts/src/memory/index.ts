@@ -77,7 +77,7 @@ export type Memory = {
   snapshot(): string;
   /** Offline: dedupe, promote (≥ 2 independent runs or a human), expire by TTL, report stale notes. */
   consolidate(): ConsolidationReport;
-  /** `memory.search` and `memory.note`; none when memory is off. */
+  /** `memory_search` and `memory_note`; none when memory is off. */
   tools(opts?: MemoryToolOptions): Tool[];
   /** Close the episodic database, if one was opened. */
   close(): void;

@@ -57,15 +57,19 @@ export function fail(message: string, fix: string): ToolOutput {
 }
 
 const SEGMENT = "[a-z][a-z0-9]*";
-const NAME = new RegExp(`^${SEGMENT}\\.${SEGMENT}(?:_[a-z0-9]+)*$`);
+const NAME = new RegExp(`^${SEGMENT}(?:_[a-z0-9]+)+$`);
 export const MAX_TOOL_NAME = 64;
 
-/** Throws unless `name` is `namespace.resource_action` in lower snake case, at most 64 characters. */
+/**
+ * Throws unless `name` is `namespace_resource_action` in lower snake case, at most 64 characters.
+ * Underscores, not dots: Anthropic and OpenAI accept only [a-zA-Z0-9_-] in tool names, and MCP
+ * tool names travel the same wire. The first segment is the namespace.
+ */
 export function validateToolName(name: string): void {
   if (NAME.test(name) && name.length <= MAX_TOOL_NAME) return;
   throw new Error(
-    `invalid tool name ${JSON.stringify(name)}: names are namespace.resource_action in lower snake case, at most ${MAX_TOOL_NAME} characters ` +
-      `(e.g. "repro.run", "web.page_fetch"). Rename it.`,
+    `invalid tool name ${JSON.stringify(name)}: names are namespace_resource_action in lower snake case, at most ${MAX_TOOL_NAME} characters ` +
+      `(e.g. "repro_run", "web_page_fetch"). Rename it.`,
   );
 }
 

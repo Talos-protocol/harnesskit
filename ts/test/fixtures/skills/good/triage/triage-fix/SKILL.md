@@ -10,7 +10,7 @@ metadata:
     phase: fix
     gates: [tests.pass, repro.green, diff.scoped]
     guards: [protected-unchanged]
-    tools: [shell.run, code.edit, code.view]
+    tools: [shell_run, code_edit, code_view]
     version: 0.1.0
 ---
 

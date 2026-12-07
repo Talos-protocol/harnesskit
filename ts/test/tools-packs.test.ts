@@ -27,7 +27,7 @@ test("packs: code, shell and artifact packs wrap the existing tools unchanged an
   assert.equal(shell[0]!.spec.max_result_chars, 12_000);
 
   const blobs = new BlobStore(join(dir, ".harness", "blobs"));
-  assert.deepEqual(packs.artifact(blobs).map((t) => t.spec.name), ["artifact.read"]);
+  assert.deepEqual(packs.artifact(blobs).map((t) => t.spec.name), ["artifact_read"]);
 
   const router = new ToolRouter([...code, ...shell, ...packs.artifact(blobs)]);
   assert.deepEqual(router.forPhase(["code_view", "code_search", "shell_*"]).loaded.map((t) => t.spec.name), ["code_search", "code_view", "shell_run"]);

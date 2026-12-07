@@ -69,7 +69,8 @@ Done when: it exits 0: at least one file changed, no violation, acceptance exit 
 
 Report the attempt to the multi run (`hk_call_tool(run_id, "task_submit",
 {"task_id": "<task>"}, request_id)` in host mode; the code phase picks it up in
-embedded mode). The server repeats step 4 itself, then merges.
+embedded mode). The server repeats step 4 itself, then merges. Call
+`hk_verify(run_id)` to read the `task.scope` and `task.acceptance` verdicts.
 Done when: `case.runs` has this attempt with `violations: []` and
 `acceptance_exit: 0`; then follow `multi-integrate-merge`.
 

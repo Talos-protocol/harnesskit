@@ -90,7 +90,7 @@ export function renderIndex(notes: Note[]): string {
   const line = (n: Note) => `- [${n.id}] ${oneLine(n.title, HOOK_CHARS)}${n.hook ? ` — ${n.hook}` : ""}${n.stale ? " (stale)" : ""}`;
   if (notes.length <= INDEX_MAX_LINES) return notes.map(line).join("\n");
   const shown = notes.slice(0, INDEX_MAX_LINES - 1).map(line);
-  shown.push(`- … ${notes.length - shown.length} more notes (use memory.search)`);
+  shown.push(`- … ${notes.length - shown.length} more notes (use memory_search)`);
   return shown.join("\n");
 }
 

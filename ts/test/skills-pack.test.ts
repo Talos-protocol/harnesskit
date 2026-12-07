@@ -31,7 +31,7 @@ test("pack: a skill carries its parsed frontmatter, body and harnesskit metadata
     phases: ["reproduce"],
     gates: ["repro.red", "repro.symptom-match"],
     guards: ["no-source-edits"],
-    tools: ["shell.run", "repro.run", "code.view"],
+    tools: ["shell_run", "repro_run", "code_view"],
     version: "0.1.0",
   });
 });

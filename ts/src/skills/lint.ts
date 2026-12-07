@@ -86,7 +86,8 @@ export const NAME_PREFIX = "harnesskit-";
 const MAX_NAME = 64 - NAME_PREFIX.length;
 const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const ID = /^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)*$/;
-const TOOL_ID = /^[a-z][a-z0-9_-]*(\.[a-z][a-z0-9_-]*)+$/;
+/** Tool ids are the names on the wire: `namespace_action` (Anthropic and OpenAI reject dots). */
+const TOOL_ID = /^[a-z][a-z0-9]*(_[a-z0-9]+)+$/;
 const PHASE_ID = /^[a-z][a-z0-9_-]*$/;
 const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
 const CASE_KINDS = new Set(["golden", "real", "judged"]);
@@ -191,7 +192,7 @@ function lintMeta(skill: Skill, add: Add, keyLine: (p: string) => number | undef
     const seen = new Set<string>();
     for (const id of v) {
       if (typeof id !== "string" || !re.test(id)) {
-        add("meta-ids", `${field}: ${JSON.stringify(id)} is not a ${field === "tools" ? "namespaced tool id (namespace.action)" : "dotted id (lowercase segments joined by '.')"}`, line(field));
+        add("meta-ids", `${field}: ${JSON.stringify(id)} is not a ${field === "tools" ? "wire-safe tool id (namespace_action, lower snake case)" : "dotted id (lowercase segments joined by '.')"}`, line(field));
       } else if (seen.has(id)) {
         add("meta-ids", `${field}: "${id}" is listed twice`, line(field));
       }
@@ -510,9 +511,11 @@ function lintEvals(skill: Skill, b: Body, add: Add) {
     add("evals-ablation", 'evals/ablation.json must be {"sections": [non-empty list of headings], "models": [non-empty list of model tiers]}', undefined, ablPath);
     return;
   }
-  const headings = new Set(b.headings.map((h) => h.text.trim().toLowerCase()));
+  // Step headings carry a number (`1. Run it`, `Step 2: Submit`); a section names the title.
+  const title = (t: string) => t.trim().toLowerCase().replace(/^(step\s+)?\d+\s*[.:)]\s*/, "");
+  const headings = new Set(b.headings.flatMap((h) => [h.text.trim().toLowerCase(), title(h.text)]));
   for (const s of o.sections as string[]) {
-    if (!headings.has(s.trim().toLowerCase())) add("evals-ablation-section", `ablation section "${s}" is not a heading in SKILL.md`, undefined, ablPath);
+    if (!headings.has(s.trim().toLowerCase()) && !headings.has(title(s))) add("evals-ablation-section", `ablation section "${s}" is not a heading in SKILL.md`, undefined, ablPath);
   }
 }
 

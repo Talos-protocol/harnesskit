@@ -70,7 +70,7 @@ test("capabilities: re-registering a provider id replaces it", () => {
 test("capabilities: capabilityTool gives the model one task-named tool backed by the provider chain", async () => {
   const backing = (id: string, fails: boolean): Tool<{ query: string }> =>
     defineTool<{ query: string }>({
-      name: `${id}.web_search`,
+      name: `${id}_web_search`,
       description: `${id} search`,
       input: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
       effect: "idempotent_external",
@@ -88,7 +88,7 @@ test("capabilities: capabilityTool gives the model one task-named tool backed by
     effect: "idempotent_external",
     policy: {},
   });
-  assert.equal(tool.spec.name, "web.search");
+  assert.equal(tool.spec.name, "web_search");
   const out = await tool.run({ query: "x" }, { key: "k" });
   assert.equal(out.content, "pricey results for x");
   const none = capabilityTool(new CapabilityRegistry<Tool<{ query: string }>>(), "web.search", { description: "d", input: { type: "object" }, effect: "pure", policy: {} });
