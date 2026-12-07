@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { FileJournalStore } from "../src/durable/journal.ts";
 import { PhaseScriptAdapter, turn } from "../src/harnesses/common.ts";
-import { citationProblems, runResearchAgent } from "../src/harnesses/research/index.ts";
+import { citationProblems, contentTerms, relevanceProblem, runResearchAgent, verifyEvidence } from "../src/harnesses/research/index.ts";
 import { FixtureSources } from "../src/harnesses/research/sources.ts";
 
 const corpus = new FixtureSources([
@@ -41,7 +41,11 @@ const script = () =>
     "research.w1.s2": [
       turn.call("b1", "web_fetch", { url: "https://example.org/quic-explained" }),
       turn.call("b2", "submit_findings", {
-        findings: [{ text: "HTTP/3 runs on QUIC, which runs over UDP instead of TCP.", evidence: [{ url: "https://example.org/quic-explained", quote: "QUIC runs over UDP rather than TCP." }], confidence: 0.85 }],
+        findings: [
+          { text: "HTTP/3 runs on QUIC, which runs over UDP instead of TCP.", evidence: [{ url: "https://example.org/quic-explained", quote: "QUIC runs over UDP rather than TCP." }], confidence: 0.85 },
+          // Verbatim, but about something else: rejected by the relevance floor.
+          { text: "HTTP/3 was standardized in June 2022.", evidence: [{ url: "https://example.org/quic-explained", quote: "QUIC runs over UDP rather than TCP." }], confidence: 0.6 },
+        ],
         leads: [],
         dead_ends: [],
       }),
@@ -67,6 +71,7 @@ test("deep research: verbatim-quote verification, claim graph, citation gate", a
   assert.equal(out.outcome, "success", out.reason);
   assert.equal(out.case.claims?.length, 2, "fabricated quote rejected");
   assert.equal(out.case.waves?.[0]?.rejected[0]?.reason, "quote not found verbatim in https://www.rfc-editor.org/rfc/rfc9114");
+  assert.match(out.case.waves?.[0]?.rejected[1]?.reason ?? "", /^quotes not relevant to the claim: none of its numbers or names \(HTTP, 3, June, 2022\)/);
   assert.equal(out.case.citation?.attempts, 2, "first report rejected for [c9]");
   assert.match(out.report!, /> "QUIC runs over UDP rather than TCP\." \(https:\/\/example\.org\/quic-explained\)/);
   assert.doesNotMatch(out.report!, /900%/);
@@ -86,4 +91,61 @@ test("deep research resumes after crashes with the same report", async () => {
     rmSync(dir, { recursive: true, force: true });
   }
   rmSync(ref, { recursive: true, force: true });
+});
+
+const docs = new FixtureSources([
+  { url: "https://d.example/cli", title: "CLI", type: "primary", text: "The CLI’s “--dry-run” flag validates a batch without sending it — no events are stored.\nRetries take 5–10 seconds… then   stop." },
+  { url: "https://d.example/notes", title: "Notes", type: "primary", text: "Northwind Ingest 3.0 was released on 14 March 2026.\nThe maximum event size is now 1 MiB, up from 256 KiB in 2.x." },
+]);
+const verify = async (quote: string, url = "https://d.example/cli", claim?: string) => (await verifyEvidence(docs, [{ url, quote }], claim)).problem;
+
+test("quote verifier: case and typography differences match", async () => {
+  for (const quote of [
+    `The CLI's "--dry-run" flag validates a batch`, // straight vs curly quotes
+    "the cli’s “--DRY-RUN” FLAG", // case
+    "without sending it - no events are stored", // hyphen vs em dash
+    "without sending it -- no events are stored", // double hyphen vs em dash
+    "without sending it—no events are stored", // unspaced em dash
+    "Retries take 5-10 seconds... then stop", // en dash, NBSP, ellipsis character, whitespace run
+    "Retries take 5 – 10 seconds… then stop.", // trailing period, spaced en dash
+    "  “validates a batch without sending it”  ", // wrapping quote marks
+    "validates a\n\tbatch", // whitespace run
+  ])
+    assert.equal(await verify(quote), null, quote);
+});
+
+test("quote verifier: changed, added or removed words still fail", async () => {
+  for (const quote of [
+    "flag validates the batch without sending it", // word changed
+    "flag validates a single batch without sending it", // word added
+    "flag validates batch without sending it", // word removed
+    "Retries take 5-11 seconds", // number changed
+    "Retries take 510 seconds", // dash removed between numbers
+    "The CLI's --dry-run flag ... no events are stored", // ellipsis splice
+    "flag validates a batch without sending it - events are stored", // negation dropped
+  ])
+    assert.match((await verify(quote)) ?? "", /quote not found verbatim/, quote);
+  assert.match((await verify("— … “”")) ?? "", /quote not found|empty quote/);
+  assert.match((await verify("   ")) ?? "", /empty quote/);
+});
+
+test("relevance: verbatim but irrelevant quotes fail; relevant ones pass", async () => {
+  const notes = "https://d.example/notes";
+  assert.equal(await verify("The maximum event size is now 1 MiB", notes, "Ingest 3.0 raised the maximum event size to 1 MiB."), null);
+  assert.match((await verify("Northwind Ingest 3.0 was released on 14 March 2026.", notes, "The maximum event size is 1 MiB.")) ?? "", /not relevant.*numbers or names \(1, MiB\)/);
+  assert.match((await verify("The maximum event size is now 1 MiB", notes, "Batches hold at most 500 events.")) ?? "", /not relevant.*\(500\)/);
+  assert.match((await verify("validates a batch", undefined, "Dry runs are rate limited.")) ?? "", /not relevant to the claim: 0 of its 4 content words.*need 2\); missing: Dry, runs, rate, limited/);
+  assert.match((await verify("no events are stored", undefined, "Dry runs store nothing permanently.")) ?? "", /1 of its 5 content words/);
+  assert.equal(await verify("no events are stored", undefined, "A dry run stores no events."), null, "stores/stored stem together");
+  assert.equal(await verify("no events are stored", undefined, "It is what it is."), null, "a claim with no content words is not judged");
+  // Without a claim only the quote is checked.
+  assert.equal(await verify("Northwind Ingest 3.0 was released on 14 March 2026.", notes), null);
+});
+
+test("relevance terms: stopwords, stems, negations, numbers and named entities", () => {
+  const terms = (s: string) => contentTerms(s).map((t) => `${t.anchor ? "*" : ""}${t.term}`);
+  assert.deepEqual(terms("The release notes say it was not stored."), ["releas", "not", "say", "!not", "stor"], "'notes' never collides with the negation 'not'");
+  assert.deepEqual(terms("In Ingest 3.0, batches of 1,000 events use TLS."), ["*ingest", "*3.0", "batch", "*1000", "event", "use", "*tls"]);
+  assert.deepEqual(terms("Northwind shipped it. Northwind runs it."), ["northwind", "ship", "northwind", "run"], "sentence-initial capitals are not names");
+  assert.equal(relevanceProblem("Ingest 3.0 removed /v1/collect.", ["The legacy /v1/collect endpoint is deprecated and will be removed in 4.0."])?.includes("3.0"), true, "a claim about 3.0 needs a quote that mentions it");
 });
