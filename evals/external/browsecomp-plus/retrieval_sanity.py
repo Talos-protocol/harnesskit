@@ -1,0 +1,94 @@
+"""BrowseComp-Plus wiring sanity (no model): BM25 retrieval with the OFFICIAL searcher
+class and the OFFICIAL prebuilt Lucene index, scored with pyserini's trec_eval against
+the OFFICIAL evidence and gold qrels. If our wiring is right, these numbers reproduce
+the retriever-only rows the BrowseComp-Plus paper reports for BM25.
+
+Run from the BrowseComp-Plus checkout with its venv:
+    .venv-hk/bin/python <this file> --out <dir> [--k 1000] [--limit N]
+"""
+import argparse
+import json
+import os
+import platform
+import subprocess
+import sys
+import time
+
+sys.path.insert(0, os.getcwd())
+
+
+def ensure_java_home() -> None:
+    """pyjnius needs JAVA_HOME (it looks for javac otherwise, which a JRE lacks)."""
+    if os.environ.get("JAVA_HOME"):
+        return
+    import shutil
+
+    java = shutil.which("java")
+    if java:
+        os.environ["JAVA_HOME"] = os.path.dirname(os.path.dirname(os.path.realpath(java)))
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--index", default="indexes/bm25")
+    ap.add_argument("--queries", default="topics-qrels/queries.tsv")
+    ap.add_argument("--k", type=int, default=1000)
+    ap.add_argument("--limit", type=int, default=0)
+    a = ap.parse_args()
+    os.makedirs(a.out, exist_ok=True)
+
+    ensure_java_home()
+    from searcher.searchers.bm25_searcher import BM25Searcher  # official class
+
+    searcher = BM25Searcher(argparse.Namespace(index_path=a.index))
+    queries = []
+    with open(a.queries, encoding="utf-8") as f:
+        for line in f:
+            qid, q = line.rstrip("\n").split("\t", 1)
+            queries.append((qid, q))
+    if a.limit:
+        queries = queries[: a.limit]
+    run_path = os.path.join(a.out, "bm25.trec")
+    t0 = time.time()
+    with open(run_path, "w") as out:
+        for qid, q in queries:
+            for rank, hit in enumerate(searcher.searcher.search(q, a.k), start=1):
+                out.write(f"{qid} Q0 {hit.docid} {rank} {hit.score:.6f} bm25\n")
+    elapsed = time.time() - t0
+
+    metrics = {}
+    for qrel in ("qrel_evidence", "qrel_golds"):
+        res = subprocess.run(
+            [sys.executable, "-m", "pyserini.eval.trec_eval", "-c", "-m", "recall.5,100,1000", "-m", "ndcg_cut.10",
+             f"topics-qrels/{qrel}.txt", run_path],
+            capture_output=True, text=True,
+        )
+        vals = {}
+        for line in res.stdout.splitlines():
+            parts = line.split()
+            if len(parts) == 3 and parts[1] == "all":
+                vals[parts[0]] = float(parts[2])
+        metrics[qrel] = vals or {"error": res.stderr[-2000:]}
+
+    ref = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    summary = {
+        "benchmark": "browsecomp-plus",
+        "kind": "retrieval-wiring-sanity",
+        "is_sanity": True,
+        "retriever": "BM25 via official searcher.searchers.bm25_searcher.BM25Searcher (pyserini LuceneSearcher, default k1=0.9 b=0.4) over the official prebuilt index Tevatron/browsecomp-plus-indexes bm25/",
+        "scorer": "pyserini.eval.trec_eval -c against official topics-qrels",
+        "bcp_commit": ref,
+        "queries": len(queries),
+        "k": a.k,
+        "seconds": round(elapsed, 1),
+        "metrics": metrics,
+        "host": {"platform": platform.platform(), "machine": platform.machine(), "cpus": os.cpu_count()},
+    }
+    with open(os.path.join(a.out, "summary.json"), "w") as f:
+        json.dump(summary, f, indent=2)
+    print(json.dumps(summary, indent=2))
+
+
+if __name__ == "__main__":
+    main()

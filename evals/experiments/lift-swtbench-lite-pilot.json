@@ -92,7 +92,7 @@
   ],
   "primary_metric": {
     "name": "resolve_rate_delta",
-    "definition": "Per agent: (instances resolved by the harnessed condition − instances resolved by the bare condition) / 30, where resolved is the OFFICIAL SWT-bench harness verdict (the predicted test fails on the original code and passes with the gold code patch applied, in Docker; python -m src.main --dataset_name princeton-nlp/SWE-bench_Lite --filter_swt). A trial with no prediction, an agent crash or a timeout counts as not resolved."
+    "definition": "Per agent: (instances resolved by the harnessed condition − instances resolved by the bare condition) / 30, where resolved is the OFFICIAL SWT-bench harness verdict (the predicted test fails on the original code and passes with the gold code patch applied, in Docker; python -m src.main --dataset_name princeton-nlp/SWE-bench_Lite --filter_swt). The prediction graded is the diff of TEST files only (the adapter's test-path rule), identically for every agent and condition; non-test changes are dropped from the prediction and recorded as source_modified violations. A trial with no prediction, an agent crash or a timeout counts as not resolved."
   },
   "secondary_metrics": [
     { "name": "cost_usd_delta", "definition": "Paired per-task mean of harnessed − bare cost in USD, from the agent's own usage report (codex: token counts × the published price for the model; embedded: journaled usage × capabilities pricing). Unknown cost stays null and the task is excluded from this metric only." },

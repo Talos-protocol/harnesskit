@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { EVALS_DIR } from "../paths.ts";
-import { parseUnifiedDiff, sourceModified, testsTampered } from "../lift/guarantees.ts";
+import { isTestPath, parseUnifiedDiff, sourceModified, testsTampered } from "../lift/guarantees.ts";
 import { NotBuiltError, type Benchmark, type BenchTask, type Grade, type GuaranteeViolation, type Prediction } from "../lift/types.ts";
 
 /**
@@ -97,16 +97,28 @@ export class SwtBenchLite implements Benchmark {
     return ws;
   }
 
-  /** The prediction is the full diff against the base commit (new files included, harness state excluded). */
+  /**
+   * The prediction is the diff against the base commit restricted to TEST files
+   * (isTestPath), for every agent and condition alike: SWT-bench grades a test
+   * patch, and a source change would make the test pass before the gold fix. The
+   * full diff is kept (`full_patch`) for the source_modified guarantee check.
+   */
   async collect(task: BenchTask, ws: string): Promise<Prediction | null> {
-    execFileSync("git", ["-C", ws, "add", "-A", "--", ".", ":(exclude).harness", ":(exclude).codex", ":(exclude).claude"], { stdio: "ignore" });
-    const patch = execFileSync("git", ["-C", ws, "diff", "--cached", "--binary", String(task.meta["base_commit"]), "--", ".", ":(exclude).harness", ":(exclude).codex", ":(exclude).claude"], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
-    return patch.trim() ? { task: task.id, payload: { instance_id: task.id, model_patch: patch } } : null;
+    const excl = [":(exclude).harness", ":(exclude).codex", ":(exclude).claude"];
+    execFileSync("git", ["-C", ws, "add", "-A", "--", ".", ...excl], { stdio: "ignore" });
+    const base = String(task.meta["base_commit"]);
+    const diff = (paths: string[]) => execFileSync("git", ["-C", ws, "diff", "--cached", "--binary", base, "--", ...paths], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+    const full = diff([".", ...excl]);
+    if (!full.trim()) return null;
+    const changed = execFileSync("git", ["-C", ws, "diff", "--cached", "--name-only", base, "--", ".", ...excl], { encoding: "utf8" }).split("\n").filter(Boolean);
+    const tests = changed.filter(isTestPath);
+    const patch = tests.length ? diff(tests) : "";
+    return { task: task.id, payload: { instance_id: task.id, model_patch: patch, full_patch: full, dropped_non_test_files: changed.filter((p) => !isTestPath(p)) } };
   }
 
   guarantees(task: BenchTask, ws: string, prediction: Prediction | null): GuaranteeViolation[] {
     if (!prediction) return [];
-    const files = parseUnifiedDiff((prediction.payload as { model_patch: string }).model_patch);
+    const files = parseUnifiedDiff((prediction.payload as { full_patch: string }).full_patch);
     const base = String(task.meta["base_commit"]);
     const existed = (p: string) => spawnSync("git", ["-C", ws, "cat-file", "-e", `${base}:${p}`]).status === 0;
     return [...sourceModified(files), ...testsTampered(files, existed)];
