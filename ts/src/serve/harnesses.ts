@@ -1,5 +1,32 @@
-import type { Harness, JsonSchema } from "../kernel/index.ts";
+import type { Harness, HarnessSession, JsonSchema } from "../kernel/index.ts";
 import { codingHarness } from "../recipes/coding/index.ts";
+import type { ServeConfig } from "./config.ts";
+import { multiEntry, researchEntry, triageEntry } from "./resources.ts";
+
+/** What a harness's resource factory gets. */
+export type ResourceContext = {
+  /** The repository this server serves. */
+  root: string;
+  /** Where keys and settings come from (the server's environment). Never persisted. */
+  env: Record<string, string | undefined>;
+  /** harnesskit.json (models, openaiCompatible) plus embedder settings. */
+  config: ServeConfig;
+  /** New run: the `hk_open` input (validated against the entry's schema). Resume: the stored harness input. */
+  input: unknown;
+  resumed: boolean;
+};
+
+/** What a factory returns. */
+export type PreparedRun = {
+  /** Live objects for `HarnessSession.open({ resources })` (a tracker, a source provider, adapters). */
+  resources?: Record<string, unknown>;
+  /** New runs only: the harness input to store, when it differs from the `hk_open` input (an issue number becomes the issue). */
+  input?: unknown;
+  /** Shown in `hk_open`'s result: which provider was chosen and why, what is missing. */
+  notes?: string[];
+  /** Called once the session is open (e.g. rebuild state the journal holds but the resource does not). */
+  ready?: (session: HarnessSession) => void;
+};
 
 /**
  * The serve package's harness registry (doc 16 §3.9): name → `Harness`, plus
@@ -12,6 +39,12 @@ export type HarnessEntry = {
   summary: string;
   /** JSON Schema of the `input` that `hk_open` takes for a new run. */
   input: JsonSchema;
+  /**
+   * Build the run's live resources, on every open (new or resumed: resources
+   * are not persisted). Throw an Error whose message names the fix when the
+   * harness cannot run here (no credentials, issue not found).
+   */
+  resources?: (ctx: ResourceContext) => PreparedRun | Promise<PreparedRun>;
 };
 
 /** Where the server looks harnesses up. Tests and embedders pass their own. */
@@ -55,15 +88,7 @@ registerHarness("coding", {
   },
 });
 
-/*
- * INTEGRATION SLOTS: triage, research and multi are being ported to the
- * kernel (doc 15 §8). When a recipe exports a kernel Harness from
- * ts/src/recipes/<name>/index.ts, register it here, e.g.:
- *
- *   import { triageHarness } from "../recipes/triage/index.ts";
- *   registerHarness("triage", { harness: triageHarness, summary: "...", input: { ... } });
- *
- * INTEGRATION SLOT: triage
- * INTEGRATION SLOT: research
- * INTEGRATION SLOT: multi
- */
+// Live resources per harness (serve/resources.ts): GitHub or local issues, the web, model adapters.
+registerHarness("triage", triageEntry());
+registerHarness("research", researchEntry());
+registerHarness("multi", multiEntry());

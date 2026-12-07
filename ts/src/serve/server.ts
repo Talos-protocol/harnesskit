@@ -1,5 +1,6 @@
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { CallToolRequestSchema, ListToolsRequestSchema, type CallToolResult, type Tool as McpTool } from "@modelcontextprotocol/sdk/types.js";
+import { redactDeep } from "../runtime/redact.ts";
 import { fullView } from "./views.ts";
 import { SessionManager, ToolError } from "./sessions.ts";
 
@@ -82,10 +83,11 @@ export function createMcpServer(manager: SessionManager, info: { version?: strin
   server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: toolList(manager) }));
   server.setRequestHandler(CallToolRequestSchema, async (req) => {
     const args = (req.params.arguments ?? {}) as Record<string, unknown>;
+    // Every response is redacted: briefs quote issue bodies and sources, errors quote inputs.
     try {
-      return await dispatch(manager, req.params.name, args);
+      return redactDeep(await dispatch(manager, req.params.name, args), manager.redact);
     } catch (err) {
-      if (err instanceof ToolError) return result({ error: err.message, ...(err.data !== undefined ? { data: err.data } : {}) }, true, err.message);
+      if (err instanceof ToolError) return redactDeep(result({ error: err.message, ...(err.data !== undefined ? { data: err.data } : {}) }, true, err.message), manager.redact);
       throw err;
     }
   });
@@ -96,8 +98,8 @@ async function dispatch(m: SessionManager, name: string, a: Record<string, unkno
   const id = () => need(a, "run_id");
   switch (name) {
     case "hk_open": {
-      const { session, resumed } = await m.start(need(a, "harness"), a["input"] ?? {}, opt(a, "run_id"));
-      return result({ ...fullView(session), resumed });
+      const { session, resumed, notes } = await m.start(need(a, "harness"), a["input"] ?? {}, opt(a, "run_id"));
+      return result({ ...fullView(session), resumed, ...(notes.length ? { notes } : {}) });
     }
     case "hk_status": {
       const detail = a["detail"] === "full" ? "full" : "compact";
