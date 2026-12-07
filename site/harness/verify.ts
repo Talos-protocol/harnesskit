@@ -11,6 +11,8 @@
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { buildFindings, hasExistingBuild, readRoutes, runBuild } from "./checks/build.ts";
+import { claimsCheck } from "./checks/claims.ts";
+import { docsCheck } from "./checks/docs.ts";
 import { linksCheck } from "./checks/links.ts";
 import { metaCheck } from "./checks/meta.ts";
 import { closeBrowser } from "./lib/browser.ts";
@@ -176,6 +178,8 @@ async function main(): Promise<number> {
           }
         };
         await run("links", () => linksCheck(ctx));
+        await run("claims", () => claimsCheck(ctx));
+        await run("docs", () => docsCheck(ctx));
         await run("meta", () => metaCheck(ctx));
       }
     }
