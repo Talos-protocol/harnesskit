@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "harnesskit": {
+      "type": "local",
+      "command": "npx",
+      "args": [
+        "--no-install",
+        "harnesskit",
+        "serve",
+        "--stdio"
+      ],
+      "tools": [
+        "*"
+      ]
+    }
+  }
+}

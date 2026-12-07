@@ -1,0 +1,4 @@
+[mcp_servers.harnesskit]
+command = "npx"
+args = ["--no-install", "harnesskit", "serve", "--stdio"]
+startup_timeout_sec = 30

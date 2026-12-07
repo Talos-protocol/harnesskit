@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "harnesskit": {
+      "command": "npx",
+      "args": [
+        "--no-install",
+        "harnesskit",
+        "serve",
+        "--stdio",
+        "--root",
+        "${workspaceFolder}"
+      ]
+    }
+  }
+}
