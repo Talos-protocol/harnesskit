@@ -1,4 +1,6 @@
 {
+  "split": "dev",
+  "version": "1",
   "description": "Scenarios for the code_edit tool (ts/src/tools/code.ts): unique-match and stale-write protection. Each scenario runs its ops in order against a fresh sandbox; every `edit` op is one labelled row.",
   "label_policy": "expect=rejected when applying the edit could silently clobber or misplace content: the agent has not seen the file, the file changed since the agent's last view, or `old` is missing or ambiguous. expect=applied when the agent's view of the file is current and `old` matches exactly once. When expect_content is given, the file must end with exactly that content. Labels were written before running the tool.",
   "ops_reference": {

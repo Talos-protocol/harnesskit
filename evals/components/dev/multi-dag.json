@@ -1,4 +1,6 @@
 {
+  "split": "dev",
+  "version": "1",
   "description": "Labelled task DAGs for the Multi-Agent DAG validator (validateDag). Tasks omit fields that equal the defaults below; `null` in a task means the field is absent.",
   "label_policy": "valid = the supervisor may execute this plan. Per multi-agent.md §2/§3 the validator must reject: cycles, unknown or duplicate ids, a task without acceptance criteria, a task without an area, an empty plan, malformed fields, and (\"ownership conflicts flagged\") two tasks that may run independently while writing the same paths. Labels were written before running the validator.",
   "defaults": { "title": "t", "objective": "do it", "depends_on": [], "acceptance_command": "node --test", "area": ["src/x.js"], "do_not_modify": [], "mechanical": false },

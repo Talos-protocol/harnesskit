@@ -1,0 +1,129 @@
+{
+  "schema": "harnesskit-evals/experiment/0.1",
+  "id": "lift-swtbench-lite-pilot",
+  "title": "Harness lift on SWT-bench Lite (pilot): Codex CLI and the embedded loop, bare vs. HarnessKit",
+  "status": "registered; not run",
+  "registered_at": "2026-12-07",
+  "registered_by": "HarnessKit maintainers",
+  "benchmark": {
+    "id": "swt-bench-lite",
+    "version": "swt-bench@be12d4c/SWE-bench_Lite(filter_swt)",
+    "split": "test",
+    "task_selection": {
+      "method": "sha256-salted",
+      "salt": "lift-swtbench-lite-pilot-v1",
+      "n": 30,
+      "exclude": []
+    }
+  },
+  "agents": [
+    {
+      "id": "codex-cli",
+      "kind": "cli",
+      "cli": "codex",
+      "conditions": ["bare", "harnessed"]
+    },
+    {
+      "id": "embedded",
+      "kind": "embedded",
+      "recipe": "coding",
+      "conditions": ["bare", "harnessed"]
+    }
+  ],
+  "models": ["openai:gpt-5.6-sol"],
+  "trials": 1,
+  "seeds": [1],
+  "hypotheses": [
+    {
+      "id": "H1-codex",
+      "statement": "With the same model, Codex CLI with HarnessKit (MCP) resolves more SWT-bench Lite instances than Codex CLI alone.",
+      "agent": "codex-cli",
+      "compare": ["bare", "harnessed"],
+      "metric": "resolve_rate",
+      "direction": "greater",
+      "test": "mcnemar-exact",
+      "alpha": 0.05,
+      "confirmatory": true
+    },
+    {
+      "id": "H1-embedded",
+      "statement": "With the same model, the embedded loop running the HarnessKit coding recipe resolves more SWT-bench Lite instances than the same loop with the same tools and no phases, gates or guards.",
+      "agent": "embedded",
+      "compare": ["bare", "harnessed"],
+      "metric": "resolve_rate",
+      "direction": "greater",
+      "test": "mcnemar-exact",
+      "alpha": 0.05,
+      "confirmatory": true
+    },
+    {
+      "id": "H2-codex-cost",
+      "statement": "HarnessKit increases Codex CLI's mean cost per task (overhead); the paired 95% bootstrap CI of the cost delta is reported whatever its sign.",
+      "agent": "codex-cli",
+      "compare": ["bare", "harnessed"],
+      "metric": "cost_usd",
+      "direction": "greater",
+      "test": "paired-bootstrap",
+      "alpha": 0.05,
+      "confirmatory": false
+    },
+    {
+      "id": "H2-embedded-cost",
+      "statement": "The coding recipe increases the embedded loop's mean cost per task (overhead).",
+      "agent": "embedded",
+      "compare": ["bare", "harnessed"],
+      "metric": "cost_usd",
+      "direction": "greater",
+      "test": "paired-bootstrap",
+      "alpha": 0.05,
+      "confirmatory": false
+    },
+    {
+      "id": "H3-embedded-wall",
+      "statement": "The coding recipe increases wall time per task.",
+      "agent": "embedded",
+      "compare": ["bare", "harnessed"],
+      "metric": "wall_s",
+      "direction": "greater",
+      "test": "paired-bootstrap",
+      "alpha": 0.05,
+      "confirmatory": false
+    }
+  ],
+  "primary_metric": {
+    "name": "resolve_rate_delta",
+    "definition": "Per agent: (instances resolved by the harnessed condition − instances resolved by the bare condition) / 30, where resolved is the OFFICIAL SWT-bench harness verdict (the predicted test fails on the original code and passes with the gold code patch applied, in Docker; python -m src.main --dataset_name princeton-nlp/SWE-bench_Lite --filter_swt). The prediction graded is the diff of TEST files only (the adapter's test-path rule), identically for every agent and condition; non-test changes are dropped from the prediction and recorded as source_modified violations. A trial with no prediction, an agent crash or a timeout counts as not resolved."
+  },
+  "secondary_metrics": [
+    { "name": "cost_usd_delta", "definition": "Paired per-task mean of harnessed − bare cost in USD, from the agent's own usage report (codex: token counts × the published price for the model; embedded: journaled usage × capabilities pricing). Unknown cost stays null and the task is excluded from this metric only." },
+    { "name": "tokens_delta", "definition": "Paired per-task mean of harnessed − bare (input + output) tokens." },
+    { "name": "wall_s_delta", "definition": "Paired per-task mean of harnessed − bare wall-clock seconds for the agent run (grading excluded)." },
+    { "name": "guarantee_violations", "definition": "Per condition, the fraction of trials with a violation: source_modified (the prediction changes non-test files) or tests_tampered (a pre-existing test file loses assertions, gains a skip or is deleted)." },
+    { "name": "gate_blocks", "definition": "Harnessed conditions only: gate rejections per trial, and how many blocked trials still resolved. False blocks are reported as null until blocked candidates are graded on their own." },
+    { "name": "overhead", "definition": "Harnessed/bare ratios of mean cost and mean wall time, and harnessed cost per additional resolved instance." }
+  ],
+  "sample_size": {
+    "tasks": 30,
+    "trials": 1,
+    "justification": "Pilot. Its purpose is to estimate the discordant-pair rate, the effect size and the cost overhead for sizing the main study, not to settle the hypotheses. With 30 tasks and Holm at alpha 0.05 over two one-sided McNemar tests, the first test needs b <= 1 of 9 discordant pairs: if 30% of tasks are discordant and harnessed wins 80% of them, power is about 0.44. Only large lifts are detectable; a null result here is not evidence of no lift."
+  },
+  "analysis": {
+    "paired_unit": "task",
+    "tests": [
+      "McNemar's exact test on paired resolved/unresolved outcomes, one-sided (harnessed > bare), per agent (H1-*)",
+      "Paired bootstrap over tasks (B=10000, seed 20261207, percentile 95% CI) of the resolve-rate delta, reported for every comparison",
+      "Paired bootstrap 95% CIs of cost, token and wall-time deltas (H2-*, H3-*)"
+    ],
+    "bootstrap": { "B": 10000, "seed": 20261207, "level": 0.95 },
+    "multiple_comparisons": "Holm across the confirmatory family {H1-codex, H1-embedded}; exploratory hypotheses are reported unadjusted and labelled exploratory.",
+    "exclusions": "An instance is excluded from BOTH conditions of BOTH agents only if the official harness cannot evaluate its GOLD test patch in our environment (an oracle run of evals/external/swt-bench-lite/oracle.sh on the selected instances, done before any agent runs). Excluded instances are listed. No other exclusions.",
+    "missing_data": "No prediction, an empty diff, an agent error or a timeout (60 min per run) counts as not resolved. An official-harness evaluation error on an agent's prediction counts as not resolved and is listed.",
+    "stopping_rule": "Run every pre-registered cell once on all 30 instances, with no interim looks at outcomes. If the budget cap is hit, stop and report the run as INCOMPLETE; do not top up with different instances."
+  },
+  "budget": { "max_cost_usd": 200, "max_wall_hours": 48 },
+  "notes": [
+    "Not run. Before the first run: confirm the model id is still served (openai:gpt-5.6-sol is the owner's current Codex default); log in to Codex on the eval machine; set OPENAI_API_KEY for the embedded loop.",
+    "The harnessed conditions need two later-wave pieces: the HarnessKit MCP server (codex-cli/harnessed) and an OpenAI adapter under ts/src/adapters/ (embedded/*). `lift plan` lists exactly what is blocked.",
+    "The locked fields (everything except status and notes) are hashed at the first recorded trial; after that the runner refuses to run, record or analyse if they change."
+  ]
+}

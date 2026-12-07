@@ -1,3 +1,14 @@
 # Local run directories: full workspaces, nested git repos and journals.
 # Reproduce with the command recorded in each result.
 results/runs/
+
+# Raw public-dataset downloads used to build frozen test splits (licence-bound;
+# the converted samples and their hashes are committed, the raw data is not).
+components/sources/.cache/
+
+# Public-benchmark caches: datasets, official harness checkouts, Docker logs,
+# workspaces. Summaries that are committed live in external/<bench>/results/.
+external/*/cache/
+
+# Lift-experiment workspaces (trial records and results are committed).
+experiments/results/*/workspaces/

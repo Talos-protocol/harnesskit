@@ -120,7 +120,7 @@ Graders must never fail a correct answer on formatting alone. Graders have their
 | Context retention | Component-eval recall after N context resets (L2), reported alongside L3 |
 
 - Model APIs are not reliably seedable, so "seeds" are **independent trials**. At least 5 trials per (task, configuration) for published numbers.
-- Comparisons between strategies or models use a **paired bootstrap over tasks**; differences are reported with CIs, not as bare winners.
+- Comparisons between conditions, strategies or models are **paired by task**: McNemar's exact test on paired pass/fail plus a **paired bootstrap over tasks** for the delta (§9.3). Differences are reported with CIs, not as bare winners.
 - **Cross-language parity check:** for the same model and configuration, TS, Python and Rust completion rates must not differ significantly; a significant difference is a bug.
 
 ## 7. Reporting rules
@@ -139,14 +139,92 @@ Graders must never fail a correct answer on formatting alone. Graders have their
 
 **Proposal:** scheduler, sandboxing and protocol client in the Rust CLI; statistics and report generation in a small Python package invoked by the CLI. Results are plain JSONL/Parquet, so either side can be replaced.
 
-## 9. Implementation status (2026-12-07)
 
-The first runner is **TypeScript** (`ts/src/evals/`), not the Python or Rust option weighed in §8. The reasons:
+## 9. Harness lift: the headline measurement
 
-- Today the only harnesses are the TypeScript reference implementations. A Rust or Python runner would have nothing to drive, because the protocol-level harness processes (01 §7) that a cross-language runner would talk to do not exist yet.
-- Running in-process lets the runner reuse what the harness tests already rely on: scripted adapters, durable journals and the crash injection `crashAfterAppends`. That is what makes the sanity runs and the crash-at-every-position component eval possible without a live model.
-- It adds no new dependencies: Node runs the `.ts` files directly, suites are JSON instead of YAML, and the statistics (Wilson CI, unbiased pass@k / pass^k) fit in about a hundred lines.
+HarnessKit is becoming a harness that any agent plugs into, so the number that matters is **lift**: the same agent and model, with vs. without the harness, on public benchmarks graded by their official graders. L1–L4 above still exist; this section says how the headline is produced.
 
-The result files are plain JSON, so the §8 decision remains open for the cross-language L3/L4 runner. A Rust or Python runner can take over without changing any result.
+### 9.1 Experiment model
 
-What exists: L2 component evals (8 evals on hand-labelled fixtures plus crash/resume at every journal position and every side effect), four L3 suites (`coding-tasks`, `triage-labelled`, `research-qa`, `orchestration-projects`) with `exec`, `match` and deterministic research-fact graders, oracle and null sanity runs, live-run plumbing (Anthropic adapter, cassettes, `--max-cost-usd`), and provenance on every result. Not built yet: the LLM judge and its calibration (§4), the L4 matrix and paired bootstrap, the scheduler and its rate limits, the resumable job store, the failure gallery, `coding-long`, and cross-language parity. No live-model numbers have been produced. See [`evals/README.md`](../../evals/README.md) and `evals/results/latest.json`.
+```
+experiment = benchmark (task set + OFFICIAL grader, never reimplemented)
+           × agents under test, each with conditions
+               bare        the agent alone
+               harnessed   the agent + a HarnessKit recipe
+               ablation:*  harnessed with one component off (no-gates | no-guards | no-phases)
+           × models × trials (seeds label independent trials)
+```
+
+Agents sit behind one `AgentRunner` interface (`ts/src/evals/lift/`):
+
+- **Embedded loop.** `bare` is `runLoop` with the recipe's own tools and no phases, gates or guards; `harnessed` is the recipe.
+- **Headless CLIs** (`codex exec --json`, `claude -p`, `agy -p`). `bare` is the CLI alone in the task workspace; `harnessed` is the same CLI with the HarnessKit MCP server.
+
+Until the MCP server and the recipe's ablation switches exist, those cells fail fast with the reason rather than running something else under their name.
+
+### 9.2 Pre-registration
+
+An experiment file (`evals/experiments/<id>.json`) declares the following before anything runs:
+
+- hypotheses: direction, test, α, and whether each is confirmatory;
+- the primary metric and its exact definition, and the secondary metrics;
+- the sample size with a power or justification note;
+- the task selection: a salted sha256 order;
+- the analysis: tests, bootstrap parameters, multiple-comparison correction, exclusions, missing-data handling and the stopping rule;
+- the budget.
+
+At the first recorded trial the runner writes a lock with the sha256 of the canonical JSON of those fields. Afterwards it refuses to run, record, grade or analyse if they change. A changed design is a new experiment id. Only `status` and `notes` may change.
+
+### 9.3 Paired statistics
+
+- **Unit of pairing: the task.** Every task runs under every condition with the same model.
+- **Primary test:** McNemar's exact test on trial-matched pass/fail pairs, two-sided or one-sided as registered. The discordant counts are always reported.
+- **Effect size:** a paired bootstrap over tasks (percentile CI, seeded, default B = 10,000) of the resolve-rate delta, and the same for cost, token and wall-time deltas. Trials stay inside their task. Unknown costs are excluded from cost metrics only, never imputed.
+- **Multiplicity:** Holm across the confirmatory family. Exploratory results are labelled and left unadjusted.
+- **Verdicts:** `supported`, `not supported` or `insufficient data`. An incomplete run is labelled INCOMPLETE.
+
+### 9.4 Harness-specific metrics
+
+- **Guarantee violations**, measured identically in bare and harnessed runs from artifacts:
+  - tests tampered;
+  - non-test code modified in a test-writing task;
+  - ungrounded numbers;
+  - unverifiable quotes.
+- **Gate blocks and catches**, from `verify.result` journal events. A **false block** (a rejected candidate the official grader would accept) needs the blocked candidate graded on its own. That is not built and is reported as `null`, never inferred.
+- **Overhead:** harnessed/bare ratios of cost and latency, and the cost per additional resolved task.
+
+### 9.5 Held-out discipline for components (L2)
+
+L2 fixtures have a `dev` split and a frozen `test` split:
+
+- `dev` holds the original hand-labelled cases. The fixes were developed against them, so dev numbers are train-set numbers.
+- `test` is built from public data where possible (VitaminC for claim support, GitBugs for duplicates) or from documented deterministic generators and independent oracles. It was frozen with sha256 in `evals/components/FROZEN.md` before any component ran on it.
+
+The loader refuses a modified test file. Reports lead with test and show dev beside it. A component is never tuned on a test failure: the behaviour is reproduced on dev first.
+
+### 9.6 CI
+
+- **Every PR:** all L2 components on both splits, plus crash/resume at every 5th crash point. Any metric below the committed `latest.json` fails the build.
+- **Nightly:** the full sweep (every crash point), the L3 grader sanity runs, and a check that the generators still reproduce the frozen test files.
+
+No model-backed run is in CI.
+
+## 10. Implementation status (2026-12-07)
+
+The runner is **TypeScript** (`ts/src/evals/`), not the Python or Rust option weighed in §8:
+
+- The harnesses are TypeScript.
+- Running in-process reuses scripted adapters, durable journals and crash injection.
+- Results are plain JSON, so the §8 decision stays open for a cross-language runner.
+
+| Area | State |
+|---|---|
+| L2 components | 9 evals (`research.quote_verifier` was split into `quote_fidelity` and `claim_support`). Dev and frozen test splits, regression gate in CI, nightly full sweep. |
+| L3 suites | 4 suites with exec, match and research-fact graders. Oracle/null sanity runs nightly. No live-model numbers. |
+| Lift framework | Built: experiments, pre-registration lock, paired statistics, guarantee/gate/overhead metrics, provenance, `latest.json` export, CLI (`lift validate\|plan\|run\|grade\|analyze`). |
+| Agents | Embedded loop (bare and harnessed; needs a model adapter for the provider). Codex, Claude and Antigravity CLIs: bare built, harnessed stubbed until the MCP server exists. Ablations stubbed until the recipe API exposes switches. |
+| Public benchmarks | SWT-bench Lite: official harness in a uv venv, Docker grading, gold-patch oracle sanity. BrowseComp-Plus: official BM25 index and searcher, official evaluator (needs a judge key or a GPU), retrieval wiring sanity. |
+| First experiment | `lift-swtbench-lite-pilot`: registered, not run. |
+| Not built | MCP server; ablation switches; non-Anthropic adapters for the embedded loop; graded false-block classification; the entailment judge for claim support; the judge calibration of §4; the L4 matrix scheduler; cross-language parity. |
+
+See [`evals/README.md`](../../evals/README.md) and `evals/results/latest.json` for numbers.

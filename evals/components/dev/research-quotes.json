@@ -1,4 +1,6 @@
 {
+  "split": "dev",
+  "version": "1",
   "description": "Labelled findings for the Deep Research evidence verifier (verifyEvidence). Each case is a finding: a claim plus evidence quotes with URLs into the corpus below.",
   "label_policy": "Two independent labels per case. quote_present: a careful human would say every quoted passage appears in the named source (case, whitespace and typographic quote/dash differences do not matter; changed words or numbers, splices and wrong URLs do). supports_claim: the quotes, read in context, establish the claim as stated. Labels were written before running the verifier.",
   "corpus": [

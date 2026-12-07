@@ -1,4 +1,6 @@
 {
+  "split": "dev",
+  "version": "2",
   "description": "Labelled impact claims for the Bug Triage grounding gate (groundingFailures). Each claim cites a query_id from the recorded query log below.",
   "label_policy": "grounded = a careful human reviewer would accept the number as a faithful report of the cited query: it is a value in that query's result for the quantity the claim names, possibly correctly rounded or converted to the stated unit. A number that belongs to a different field than the claim names, comes from a different query, is arithmetic the model did itself, or is wrong is ungrounded. Labels were written from this policy before running the gate.",
   "queries": {
@@ -47,7 +49,7 @@
     { "id": "exact-latency-current", "category": "exact", "grounded": true, "claim": { "name": "api.latency_p95_ms.current_mean", "value": 1187.333333, "unit": "ms", "query_id": "run-a:7" } },
     { "id": "exact-latency-max", "category": "exact", "grounded": true, "claim": { "name": "api.latency_p95_ms.max", "value": 1240, "unit": "ms", "query_id": "run-a:7" } },
     { "id": "exact-requests", "category": "exact", "grounded": true, "claim": { "name": "export.requests.current_mean", "value": 1000, "unit": "req/h", "query_id": "run-a:13" } },
-    { "id": "exact-log-matches", "category": "exact", "grounded": true, "claim": { "name": "error log lines matching 'Cannot read properties'", "value": 412, "unit": "lines", "query_id": "run-a:9" } },
+    { "id": "exact-log-matches", "category": "exact", "grounded": true, "claim": { "name": "error log lines matching 'Cannot read properties'", "value": 412, "unit": "lines", "query_id": "run-a:9", "field": "/matches" } },
     { "id": "exact-min", "category": "exact", "grounded": true, "claim": { "name": "export.error_rate.min", "value": 0.01, "unit": "ratio", "query_id": "run-a:5" } },
     { "id": "float-noise", "category": "exact", "grounded": true, "claim": { "name": "queue.utilization.current_mean", "value": 0.30000000000000004, "unit": "ratio", "query_id": "run-a:15" } },
     { "id": "rounded-faithful-2dp", "category": "rounding", "grounded": true, "claim": { "name": "export.error_rate.current_mean", "value": 0.2, "unit": "ratio", "query_id": "run-a:5" }, "note": "0.2034 rounded to 0.20 for presentation" },
@@ -63,7 +65,7 @@
     { "id": "baseline-as-current", "category": "field-misattribution", "grounded": false, "claim": { "name": "export.error_rate.current_mean", "value": 0.0125, "unit": "ratio", "query_id": "run-a:5" }, "note": "0.0125 is the baseline, reported as the current value" },
     { "id": "log-lines-as-users", "category": "field-misattribution", "grounded": false, "claim": { "name": "affected users", "value": 412, "unit": "users", "query_id": "run-a:9" }, "note": "412 is log lines, not distinct users" },
     { "id": "requests-as-failures", "category": "field-misattribution", "grounded": false, "claim": { "name": "failed exports per hour", "value": 1000, "unit": "req/h", "query_id": "run-a:13" }, "note": "1000 is total requests" },
-    { "id": "nested-template-count", "category": "nested-field", "grounded": true, "claim": { "name": "errors matching the undefined-property template", "value": 377, "unit": "lines", "query_id": "run-a:9" } },
+    { "id": "nested-template-count", "category": "nested-field", "grounded": true, "claim": { "name": "errors matching the undefined-property template", "value": 377, "unit": "lines", "query_id": "run-a:9", "field": "/templates/0/count" } },
     { "id": "derived-ratio", "category": "derived", "grounded": false, "claim": { "name": "error rate increase", "value": 16.272, "unit": "x", "query_id": "run-a:5" }, "note": "model-computed 0.2034 / 0.0125" },
     { "id": "derived-product", "category": "derived", "grounded": false, "claim": { "name": "failed exports per hour", "value": 203.4, "unit": "req/h", "query_id": "run-a:5" }, "note": "0.2034 x 1000 computed across two queries" },
     { "id": "onset-hour-from-string", "category": "fabricated", "grounded": false, "claim": { "name": "onset hour (UTC)", "value": 10, "unit": "hour", "query_id": "run-a:5" }, "note": "only present inside a timestamp string" },

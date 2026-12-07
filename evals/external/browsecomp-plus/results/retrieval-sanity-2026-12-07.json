@@ -1,0 +1,68 @@
+{
+  "benchmark": "browsecomp-plus",
+  "kind": "retrieval-wiring-sanity",
+  "is_sanity": true,
+  "date": "2026-12-07",
+  "host": "rudy-laptop (WSL2 Ubuntu 24.04, x86_64, 20 threads, ~8 GB RAM)",
+  "command": "cd ~/bench/BrowseComp-Plus && .venv-hk/bin/python <repo>/evals/external/browsecomp-plus/retrieval_sanity.py --out <dir> --max-queries 100   # repeat until summary.json exists",
+  "headline": "BM25 evidence R@5/R@100/R@1000/nDCG@10 = 1.18/4.66/13.65/1.63 vs paper 1.2/4.7/13.7/1.6 \u2014 reproduced",
+  "reproduces_paper": true,
+  "diff_vs_paper_pts": {
+    "qrel_evidence": {
+      "recall_5": -0.02,
+      "recall_100": -0.04,
+      "recall_1000": -0.05,
+      "ndcg_cut_10": 0.03
+    },
+    "qrel_golds": {
+      "recall_5": -0.01,
+      "recall_100": 0.0,
+      "recall_1000": -0.02,
+      "ndcg_cut_10": -0.04
+    }
+  },
+  "run_file_sha256": "5a46f91d204029ef34515f6e30e51b060a70ffc948efbcfbd87d5ac4aa09dfef",
+  "note": "Validates our wiring to the official queries, corpus index, searcher and qrels. It is not an agent or model score. Answer grading needs the official LLM judge (OPENAI_API_KEY for evaluate_with_openai.py, or a GPU for evaluate_run.py); the gold-answer oracle through the judge is pending.",
+  "retriever": "BM25 via official searcher.searchers.bm25_searcher.BM25Searcher (pyserini LuceneSearcher, default k1=0.9 b=0.4) over the official prebuilt index Tevatron/browsecomp-plus-indexes bm25/",
+  "scorer": "trec_eval measures via pytrec_eval against the official topics-qrels (qrel_evidence.txt, qrel_golds.txt); percentages, mean over all qrel queries",
+  "paper_bm25_reference": {
+    "source": "BrowseComp-Plus (arXiv:2508.06600) Table 2, BM25, percentages",
+    "qrel_evidence": {
+      "recall_5": 1.2,
+      "recall_100": 4.7,
+      "recall_1000": 13.7,
+      "ndcg_cut_10": 1.6
+    },
+    "qrel_golds": {
+      "recall_5": 1.4,
+      "recall_100": 6.1,
+      "recall_1000": 17.3,
+      "ndcg_cut_10": 1.7
+    }
+  },
+  "bcp_commit": "046949032b0328319cc9a02663a759ec601d9402",
+  "queries": 830,
+  "k": 1000,
+  "seconds_last_invocation": 0.8,
+  "metrics": {
+    "qrel_evidence": {
+      "recall_5": 1.18,
+      "recall_100": 4.66,
+      "recall_1000": 13.65,
+      "ndcg_cut_10": 1.63,
+      "queries": 830
+    },
+    "qrel_golds": {
+      "recall_5": 1.39,
+      "recall_100": 6.1,
+      "recall_1000": 17.28,
+      "ndcg_cut_10": 1.66,
+      "queries": 830
+    }
+  },
+  "machine": {
+    "platform": "Linux-5.15.167.4-microsoft-standard-WSL2-x86_64-with-glibc2.39",
+    "machine": "x86_64",
+    "cpus": 20
+  }
+}

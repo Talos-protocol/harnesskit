@@ -1,4 +1,6 @@
 {
+  "split": "dev",
+  "version": "1",
   "description": "Labelled issue pairs for the Bug Triage duplicate scorer (fingerprint() + similarity()). Text is `title\\n\\nbody`, as the harness builds it.",
   "label_policy": "duplicate = a maintainer would close one as a duplicate of the other because both have the same root cause. Same symptom with a different cause is NOT a duplicate. Labels were written before running the scorer.",
   "operating_points": {
