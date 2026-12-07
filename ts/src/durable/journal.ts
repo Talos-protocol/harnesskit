@@ -1,4 +1,4 @@
-import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, writeSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, truncateSync, writeSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Event } from "../core/types.ts";
 
@@ -30,14 +30,18 @@ export class FileJournalStore implements JournalStore {
 
   load(): Event[] {
     if (!existsSync(this.path)) return [];
-    const lines = readFileSync(this.path, "utf8").split("\n").filter((l) => l.trim() !== "");
+    const raw = readFileSync(this.path);
+    // Every complete event ends in "\n". Bytes after the last newline are a torn
+    // write: the process died mid-append, so that event never happened. Cut them
+    // off, or the next append would be glued onto the partial line.
+    const end = raw.lastIndexOf(0x0a) + 1;
+    if (end < raw.length) truncateSync(this.path, end);
+    const lines = raw.subarray(0, end).toString("utf8").split("\n").filter((l) => l.trim() !== "");
     const out: Event[] = [];
     for (const [i, line] of lines.entries()) {
       try {
         out.push(JSON.parse(line) as Event);
       } catch {
-        // A torn final line means the process died mid-write: the event never happened.
-        if (i === lines.length - 1) break;
         throw new Error(`journal ${this.path}: corrupt line ${i + 1}`);
       }
     }
