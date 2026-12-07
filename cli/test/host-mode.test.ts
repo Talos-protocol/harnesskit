@@ -67,7 +67,7 @@ test("init --agent: dry run, write, idempotent re-run, remove", () => {
   assert.equal(wrote.code, 0, wrote.stderr);
   const out = JSON.parse(wrote.stdout);
   assert.deepEqual(out.hosts, ["claude-code", "codex"]);
-  assert.deepEqual(out.harnesses, ["coding"]);
+  assert.deepEqual(out.harnesses, ["coding", "triage", "research", "multi"]);
   const paths = out.changes.map((c: { path: string; action: string }) => `${c.action} ${c.path}`);
   for (const p of ["created .mcp.json", "created .claude/settings.json", "created .codex/config.toml", "created .codex/hooks.json", "created AGENTS.md", "created CLAUDE.md"]) assert.ok(paths.includes(p), p);
   const mcp = JSON.parse(readFileSync(join(repo, ".mcp.json"), "utf8"));
