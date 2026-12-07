@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -8,6 +8,9 @@ import { FixtureSources } from "../src/harnesses/research/sources.ts";
 import { minimalFromSchema, NullAdapter } from "../src/evals/adapters.ts";
 import { crashEverywhere } from "../src/evals/components/durable.ts";
 import { runComponentEvals } from "../src/evals/components/index.ts";
+import { frozenManifest, sha256 } from "../src/evals/components/types.ts";
+import { COMPONENTS_DIR } from "../src/evals/paths.ts";
+import { checkAgainstBaseline } from "../src/evals/regression.ts";
 import { execGrade, factIn, matchGrade, numbersIn, researchGrade, tapCounts } from "../src/evals/graders.ts";
 import { listSuites, renderReport, runSuite } from "../src/evals/index.ts";
 import { costOf } from "../src/evals/pricing.ts";
@@ -200,14 +203,39 @@ test("runSuite: trials > 1 produce pass@k and pass^k; split filters tasks", asyn
 
 /* -------------------------------- components ------------------------------- */
 
-test("component evals produce measured metrics with counts", async () => {
+test("component evals produce measured metrics with counts on both splits", async () => {
   const run = await runComponentEvals({ only: ["triage", "research", "coding.code", "multi", "hooks"] });
-  assert.equal(run.results.length, 7);
-  for (const r of run.results) {
+  assert.equal(run.results.length, 8, "test split (headline)");
+  assert.equal(run.dev_results.length, 8, "dev split");
+  for (const r of [...run.results, ...run.dev_results]) {
     const main = Object.values(r.metrics)[0] as { n: number; tp: number; fp: number; tn: number; fn: number };
     assert.equal(main.tp + main.fp + main.tn + main.fn, main.n, r.id);
-    assert.ok(main.n >= 20, `${r.id} has a real fixture set`);
+    assert.ok(main.n >= (r.split === "test" ? 90 : 12), `${r.id} [${r.split}] has a real fixture set (n=${main.n})`);
   }
+  for (const r of run.results) {
+    assert.equal(r.split, "test");
+    assert.equal(r.frozen, true, `${r.id}: test fixtures match FROZEN.md`);
+  }
+  assert.ok(run.dev_results.every((r) => r.split === "dev" && !r.frozen));
+});
+
+test("FROZEN.md pins every test split by sha256", () => {
+  const m = frozenManifest();
+  const names = ["code-edit", "hook-guards", "multi-dag", "multi-globs", "research-quotes", "triage-dedup", "triage-grounding"];
+  assert.deepEqual([...m.keys()].sort(), names.map((n) => `test/${n}.json`));
+  for (const [rel, { sha256: want }] of m) assert.equal(sha256(readFileSync(join(COMPONENTS_DIR, rel))), want, rel);
+});
+
+test("regression check flags any drop against the baseline", async () => {
+  const run = await runComponentEvals({ only: ["multi.ownership_globs"] });
+  assert.equal(checkAgainstBaseline(run, { results: run.results, dev_results: run.dev_results }).ok, true);
+  const better = structuredClone(run);
+  const m = better.results[0]!.metrics["main"] as { accuracy: number };
+  m.accuracy = 1.01; // baseline claims more than the run achieves
+  const report = checkAgainstBaseline(run, { results: better.results, dev_results: better.dev_results });
+  assert.equal(report.ok, false);
+  assert.equal(report.regressions[0]!.id, "multi.ownership_globs");
+  assert.equal(report.regressions[0]!.split, "test");
 });
 
 test("durable component: crash points recover (sample of research positions)", async () => {
