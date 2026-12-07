@@ -2,7 +2,8 @@
  * HarnessKit memory (doc 16 §3.6): project notes, procedural playbooks and an
  * episodic index, behind a write gate, with journaled reads and frozen/off modes.
  */
-import { gateBullet } from "./gate.ts";
+import { Bm25EpisodeStore, episodeId, type EpisodeStore, FtsEpisodeStore, fts5Available, normalizeEpisode } from "./episodic.ts";
+import { gateBullet, redactorOf } from "./gate.ts";
 import { loadNotes, readNote, renderIndex, searchNotes } from "./notes.ts";
 import { memoryPaths, type MemoryPaths } from "./paths.ts";
 import { applyDelta, fold, type FoldedBullet, playbookPath, rank, readDeltas } from "./playbook.ts";
@@ -10,6 +11,7 @@ import { proposeNote, quarantineBullet } from "./proposals.ts";
 import type {
   Bullet,
   BulletDelta,
+  Episode,
   GateOptions,
   MemoryMode,
   MemoryOptions,
@@ -22,6 +24,7 @@ import type {
 
 export type * from "./types.ts";
 export { Bm25Index, tokenize } from "./bm25.ts";
+export { fts5Available } from "./episodic.ts";
 export { DEFAULT_ALLOWED_HOSTS, DEFAULT_LIMITS, gateBullet, gateNote, injectionFindings } from "./gate.ts";
 
 export type ProjectMemory = {
@@ -39,12 +42,22 @@ export type ProceduralMemory = {
   propose(delta: BulletDelta, provenance: Provenance): ProposalResult;
 };
 
+export type EpisodicMemory = {
+  readonly backend: "fts5" | "bm25";
+  /** Store a past run. Secrets are redacted; identical episodes are stored once. */
+  record(episode: Episode): { status: "recorded" | "duplicate" | "rejected" | "skipped"; id?: string; reasons: string[] };
+  search(q: string, k?: number): Promise<Episode[]>;
+};
+
 export type Memory = {
   readonly mode: MemoryMode;
   readonly harness: string;
   readonly root: string;
   readonly project: ProjectMemory;
   readonly procedural: ProceduralMemory;
+  readonly episodic: EpisodicMemory;
+  /** Close the episodic database, if one was opened. */
+  close(): void;
 };
 
 export class MemoryFrozenError extends Error {
@@ -111,5 +124,23 @@ export function openMemory(opts: MemoryOptions): Memory {
     },
   };
 
-  return { mode, harness, root, project, procedural };
+  const backend: "fts5" | "bm25" =
+    opts.episodic === "fts5" || opts.episodic === "bm25" ? opts.episodic : fts5Available() ? "fts5" : "bm25";
+  let store: EpisodeStore | undefined;
+  const episodes = (): EpisodeStore =>
+    (store ??= backend === "fts5" ? new FtsEpisodeStore(paths.db) : new Bm25EpisodeStore(paths.episodesFallback));
+
+  const episodic: EpisodicMemory = {
+    backend,
+    record: (episode) => {
+      if (off) return { status: "skipped", reasons: ["memory.off"] };
+      const { episode: e, problems } = normalizeEpisode(episode, redactorOf(gate));
+      if (!e) return { status: "rejected", reasons: problems };
+      const id = episodeId(e);
+      return { status: episodes().add(e) ? "recorded" : "duplicate", id, reasons: [] };
+    },
+    search: (q, k = DEFAULT_K) => journaled("episodes.search", { q, k }, () => (off ? [] : episodes().search(q, k))),
+  };
+
+  return { mode, harness, root, project, procedural, episodic, close: () => store?.close() };
 }

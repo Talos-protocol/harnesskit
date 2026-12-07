@@ -112,10 +112,12 @@ export function provenanceProblems(p: Provenance | undefined): string[] {
   return out;
 }
 
-const defaultRedactor = (() => {
-  let r: Redactor | undefined;
-  return () => (r ??= createRedactor());
-})();
+let processRedactor: Redactor | undefined;
+
+/** The configured redactor, or one built from `process.env` once per process. */
+export function redactorOf(opts: GateOptions): Redactor {
+  return opts.redactor ?? (processRedactor ??= createRedactor());
+}
 
 function secretKinds(texts: string[], redact: Redactor): string[] {
   const kinds = new Set<string>();
@@ -135,7 +137,7 @@ function verdict(
   provTexts: string[],
   opts: GateOptions,
 ): GateVerdict {
-  const redact = opts.redactor ?? defaultRedactor();
+  const redact = redactorOf(opts);
   const hard = [...provenanceProblems(prov), ...secretKinds([...texts, ...provTexts], redact), ...sizeProblems];
   const injection = injectionFindings(texts.join("\n"), opts);
   const untrusted = prov?.untrusted === true;
