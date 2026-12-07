@@ -14,7 +14,7 @@ Best hypothesis: the export worker reuses a closed DB handle after a pool resize
 - Config loader: `git log -n 5 -- config/` shows no change in the window → not config.
 
 ## Next action
-`hk_call_tool(run_id, "code_view", {"path": "src/export/worker.ts", "start": 70, "end": 120}, <new id>)`;
+`hk_call_tool(run_id, "code_view", {"path": "src/export/worker.ts", "line": 70}, <new id>)`;
 expect `pool.acquire()` outside the retry block near line 88.
 
 ## Open questions
