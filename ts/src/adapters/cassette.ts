@@ -49,10 +49,14 @@ export class CassetteAdapter implements ModelAdapter {
     if (!this.inner) throw new Error("CassetteAdapter: no inner adapter for live/record mode");
     const result = await this.inner.step(req);
     if (this.mode === "record") {
-      const entry: Entry = { request_hash: h, request: req, result };
+      // Store a snapshot (the loop appends to req.messages after this call), and hand
+      // back the canonical form replay will return, so a recorded run and its replay
+      // see byte-identical results (key order included) and request the same hashes.
+      const entry: Entry = { request_hash: h, request: JSON.parse(canonicalize(req)) as StepRequest, result: JSON.parse(canonicalize(result)) as StepResult };
       this.entries.set(h, entry);
       mkdirSync(dirname(this.path), { recursive: true });
       writeFileSync(this.path, [...this.entries.values()].map((e) => canonicalize(e)).join("\n") + "\n");
+      return structuredClone(entry.result);
     }
     return result;
   }
