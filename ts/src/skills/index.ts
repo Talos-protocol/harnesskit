@@ -7,3 +7,5 @@ export { EVERY_PHASE, loadSkill, loadSkillPack, SHARED_HARNESS, SkillLoadError }
 export type { HarnessKitSkillMeta, LoadProblem, Skill, SkillPack } from "./pack.ts";
 export { parseYaml, stringifyYaml, YamlError } from "./yaml.ts";
 export type { YamlValue } from "./yaml.ts";
+export { BODY_MAX_LINES, BODY_WARN_LINES, CLAUDE_CODE_FIELDS, DESCRIPTION_MAX, HK_TOOLS, LINT_RULES, lintPack, lintSkill, NAME_PREFIX, SPEC_FIELDS } from "./lint.ts";
+export type { LintIssue, RuleId, Severity } from "./lint.ts";
