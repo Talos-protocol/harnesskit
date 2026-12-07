@@ -167,7 +167,15 @@ test("deep research as a service: an external agent drives the same recipe, entr
   assert.equal((await submit({ report: "Published in 2022 [c7].", open_questions: [] })).status, "feedback");
   const done = await submit({ report: "HTTP/3 was published as RFC 9114 in June 2022 [c1].", open_questions: [] });
   assert.deepEqual([done.status, s.outcome().state], ["accepted", "succeeded"]);
-  assert.deepEqual(s.status().gates.map((g) => [g.gate, g.pass]), [["research.citations", false], ["research.citations", true]]);
+  // Gate ids are the ones the research skills list (plan.distinct, research.quotes, research.primary-source, citations, grounding.numbers).
+  assert.deepEqual(s.status().gates.map((g) => [g.gate, g.pass]), [
+    ["plan.distinct", true],
+    ["research.quotes", true],
+    ["research.primary-source", true],
+    ["citations", false],
+    ["citations", true],
+    ["grounding.numbers", true],
+  ]);
   assert.match(s.status().case.report ?? "", /> "RFC 9114 was published/);
   // Kill and reopen: the fold of the journal gives the same state, nothing is appended.
   const len = s.events().length;

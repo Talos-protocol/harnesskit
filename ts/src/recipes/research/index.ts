@@ -2,7 +2,8 @@ import { join } from "node:path";
 import { hash } from "../../core/jcs.ts";
 import type { ModelAdapter } from "../../core/types.ts";
 import { Crash, UnknownOutcome } from "../../durable/context.ts";
-import { defineHarness, DONE, HarnessSession, PhaseFailed, runEmbedded, type Models, type Next, type Profile, type SessionContext } from "../../kernel/index.ts";
+import { defineHarness, DONE, HarnessSession, PhaseFailed, runEmbedded, type Gate, type Models, type Next, type Profile, type SessionContext } from "../../kernel/index.ts";
+import type { NodeState, Plan, PlanNode, PlanState, StepCatalog } from "../../orchestrate/index.ts";
 import { gates, tap, verifyEvidence, type Evidence } from "../../verify/index.ts";
 import { sourceTools, type Document, type SourceProvider, type SourceType } from "./sources.ts";
 
@@ -18,11 +19,23 @@ export { citationProblems, contentTerms, normalizeForMatch, relevanceProblem, RE
  *
  * Grounding is enforced in code: a claim enters the graph only if each quoted
  * passage exists verbatim in a source the researcher actually fetched (the
- * `claims.verify` step), and the report may only cite claims in the graph
- * (gate `research.citations`, up to three attempts).
+ * `claims.verify` step, recorded as the soft verdict `research.quotes`), and
+ * the report may only cite claims in the graph (gate `citations`) with only
+ * the numbers those claims state (gate `grounding.numbers`), up to three
+ * attempts. `plan.distinct` and `gaps.claims-exist` gate the plan and the gap
+ * analysis; `research.primary-source` records whether an entry's claims rest
+ * on a primary source.
+ *
+ * The waves stay a phase loop (one agent-phase entry per sub-question) rather
+ * than an orchestrate `map`: each researcher is an agent phase the driver runs
+ * (our loop, or a host agent over MCP), with its own tools, budget and
+ * submission, which an `executePlan` unit inside a code phase cannot be. The
+ * case file records each wave's sub-questions as they finish, so
+ * `planOf(case)` gives the same plan view (scope -> plan -> map -> gaps -> ...
+ * -> write) for `renderPlan`.
  */
 
-export const HARNESS_VERSION = "0.3.0";
+export const HARNESS_VERSION = "0.4.0";
 
 const TIERS = {
   lookup: { researchers: 1, waves: 1, calls: 8 },
@@ -55,12 +68,17 @@ type Gaps = { saturated: boolean; next: SubQuestion[]; contradictions: { a: stri
 type Report = { report: string; open_questions: string[] };
 export type Claim = { id: string; text: string; sub_question: string; evidence: Evidence[]; sources: { url: string; type: SourceType; publisher?: string }[]; confidence: number };
 type Wave = NonNullable<ResearchCase["waves"]>[number];
+/** One sub-question of a wave: pending until its research entry is accepted. */
+export type WaveItem = { id: string; question: string; status: "pending" | "done"; accepted: number; rejected: number };
 
 export type ResearchCase = {
   question: string;
   scope?: { tier: Tier; assumptions: string[]; boundaries: string[]; date: string };
   plan?: SubQuestion[];
-  waves?: { n: number; sub_questions: string[]; accepted: number; rejected: { text: string; reason: string }[] }[];
+  /** Each wave from its start: its sub-questions as they finish (`items`), and `done` at the wave's end. */
+  waves?: { n: number; sub_questions: string[]; accepted: number; rejected: { text: string; reason: string }[]; items: WaveItem[]; done: boolean }[];
+  /** Each gap analysis: after which wave, whether it saturated, and the next wave's sub-question ids. */
+  gaps?: { wave: number; saturated: boolean; next: string[] }[];
   claims?: Claim[];
   contradictions?: { a: string; b: string; note: string }[];
   open_questions?: string[];
@@ -82,9 +100,8 @@ export type ResearchState = {
   sq: number;
   /** Sources fetched in the current research entry (a cache for web_fetch; fresh per entry). */
   fetched: Map<string, Document>;
-  accepted: number;
-  rejected: Wave["rejected"];
   waves: Wave[];
+  gaps: NonNullable<ResearchCase["gaps"]>;
   claims: Claim[];
   /** The last citation problems (for the exhausted message). */
   problems: string[];
@@ -107,16 +124,46 @@ const sources = (s: S) => s.resource<SourceProvider>("sources");
 
 /* -------------------------------- routing --------------------------------- */
 
-/** Start wave `n` on the current plan, or go to writing when there is nothing left to research. */
+/** Start wave `n` on the current plan, or go to writing when there is nothing left to research. The wave is recorded from its start. */
 function startWave(s: S, n: number): Next {
   const st = s.state;
   if (n > limits(s).waves || st.plan.length === 0) return toWrite(s);
   st.wave = n;
   st.sq = 0;
-  st.accepted = 0;
-  st.rejected = [];
+  st.waves.push({ n, sub_questions: st.plan.map((p) => p.id), accepted: 0, rejected: [], items: st.plan.map((p) => ({ id: p.id, question: p.question, status: "pending", accepted: 0, rejected: 0 })), done: false });
+  s.case.set("waves", structuredClone(st.waves));
   return researchEntry(s);
 }
+
+/* ---------------------------------- gates ---------------------------------- */
+
+const norm = (q: string) => q.toLowerCase().replace(/\s+/g, " ").trim();
+
+/** `plan.distinct`: the kept sub-questions have distinct ids (they name entries and claims) and distinct questions. */
+const planDistinct: Gate<ResearchInput, ResearchCase, ResearchState, { sub_questions: SubQuestion[] }> = {
+  id: "plan.distinct",
+  async check(s, out) {
+    const kept = out.sub_questions.slice(0, limits(s as S).researchers);
+    const problems: string[] = [];
+    const dup = <T>(xs: T[]) => xs.filter((x, i) => xs.indexOf(x) !== i);
+    for (const id of new Set(dup(kept.map((q) => q.id)))) problems.push(`sub-question id ${JSON.stringify(id)} is used more than once; give each sub-question its own id`);
+    if (kept.some((q) => !q.id.trim())) problems.push("every sub-question needs a non-empty id");
+    for (const q of new Set(dup(kept.map((x) => norm(x.question))))) problems.push(`the question ${JSON.stringify(q)} appears more than once; split by angle or entity instead`);
+    if (problems.length === 0) return { pass: true, evidence: { sub_questions: kept.length } };
+    return { pass: false, feedback: `The plan's sub-questions are not distinct:\n- ${problems.join("\n- ")}\nSubmit the plan again.`, evidence: { problems } };
+  },
+};
+
+/** `gaps.claims-exist`: every claim id a recorded contradiction names is a verified claim. */
+const gapsClaimsExist: Gate<ResearchInput, ResearchCase, ResearchState, Gaps> = {
+  id: "gaps.claims-exist",
+  async check(s, gap) {
+    const ids = new Set((s.state as ResearchState).claims.map((c) => c.id));
+    const unknown = [...new Set(gap.contradictions.flatMap((c) => [c.a, c.b]).filter((id) => !ids.has(id)))];
+    if (unknown.length === 0) return { pass: true, evidence: { contradictions: gap.contradictions.length } };
+    return { pass: false, feedback: `Contradictions must name verified claims from the digest; unknown: ${unknown.join(", ")}. Use the ids exactly as listed (c plus a number), then submit again.`, evidence: { unknown } };
+  },
+};
 
 /** One research entry per sub-question per wave, labelled `research.w<n>.<id>`, with a fresh fetch cache. */
 function researchEntry(s: S): Next {
@@ -143,7 +190,7 @@ export const researchHarness = defineHarness<ResearchInput, ResearchCase, Resear
   defaultProfile: "standard",
   runId: (input) => defaultRunId(input),
   case: (input) => ({ question: input.question }),
-  state: () => ({ today: "", tier: "lookup", plan: [], wave: 0, sq: 0, fetched: new Map(), accepted: 0, rejected: [], waves: [], claims: [], problems: [], cited: [] }),
+  state: () => ({ today: "", tier: "lookup", plan: [], wave: 0, sq: 0, fetched: new Map(), waves: [], gaps: [], claims: [], problems: [], cited: [] }),
   manifest: (s) => ({ question_hash: hash(s.input.question) }),
 
   // The date every prompt states: given, or the journaled clock.
@@ -183,7 +230,9 @@ export const researchHarness = defineHarness<ResearchInput, ResearchCase, Resear
         description: "Submit the research plan.",
         schema: { properties: { sub_questions: { type: "array", items: subQuestionSchema } }, required: ["sub_questions"] },
       },
-      budgets: { maxSteps: 3 },
+      gates: [planDistinct],
+      budgets: { maxSteps: 3, maxAttempts: 3 },
+      exhausted: () => "the plan's sub-questions were still not distinct after 3 attempts",
       accept(s, out: { sub_questions: SubQuestion[] }) {
         s.state.plan = out.sub_questions.slice(0, limits(s).researchers);
         s.case.set("plan", s.state.plan);
@@ -234,12 +283,25 @@ export const researchHarness = defineHarness<ResearchInput, ResearchCase, Resear
           },
           { effect: "pure" },
         );
+        const wave = st.waves.at(-1)!;
+        const item = wave.items[st.sq]!;
+        let primary = 0;
         for (const v of verified) {
           if (v.claim) {
             st.claims.push({ ...v.claim, id: `c${st.claims.length + 1}` });
-            st.accepted++;
-          } else if (v.rejected) st.rejected.push(v.rejected);
+            wave.accepted++;
+            item.accepted++;
+            if (v.claim.sources.some((x) => x.type === "primary")) primary++;
+          } else if (v.rejected) {
+            wave.rejected.push(v.rejected);
+            item.rejected++;
+          }
         }
+        item.status = "done";
+        // Soft verdicts: a rejected finding or a claim without a primary source is a finding about the entry, not a retry.
+        s.verdict("research.quotes", item.rejected === 0, { accepted: item.accepted, rejected: verified.flatMap((v) => (v.rejected ? [v.rejected.reason] : [])) });
+        s.verdict("research.primary-source", primary > 0, { claims: item.accepted, primary });
+        s.case.set("waves", structuredClone(st.waves));
       },
       next(s) {
         s.state.sq++;
@@ -252,8 +314,8 @@ export const researchHarness = defineHarness<ResearchInput, ResearchCase, Resear
       kind: "code",
       run(s) {
         const st = s.state;
-        st.waves.push({ n: st.wave, sub_questions: st.plan.map((p) => p.id), accepted: st.accepted, rejected: st.rejected });
-        s.case.set("waves", [...st.waves]);
+        st.waves.at(-1)!.done = true;
+        s.case.set("waves", structuredClone(st.waves));
         s.case.set("claims", [...st.claims]);
         if (st.wave === limits(s).waves) return toWrite(s);
         return { to: "gaps", label: `gaps.w${st.wave}` };
@@ -276,9 +338,13 @@ export const researchHarness = defineHarness<ResearchInput, ResearchCase, Resear
           required: ["saturated", "next", "contradictions"],
         },
       },
-      budgets: { maxSteps: 3 },
+      gates: [gapsClaimsExist],
+      budgets: { maxSteps: 3, maxAttempts: 3 },
+      exhausted: () => "the gap analysis still named unknown claims after 3 attempts",
       accept(s, gap: Gaps) {
         if (gap.contradictions.length) s.case.set("contradictions", gap.contradictions);
+        s.state.gaps.push({ wave: s.state.wave, saturated: gap.saturated, next: gap.saturated ? [] : gap.next.slice(0, limits(s).researchers).map((q) => q.id) });
+        s.case.set("gaps", structuredClone(s.state.gaps));
       },
       next(s, gap: Gaps) {
         if (gap.saturated) return toWrite(s);
@@ -295,13 +361,16 @@ export const researchHarness = defineHarness<ResearchInput, ResearchCase, Resear
       submit: { name: "submit_report", description: "Submit the report.", schema: { properties: { report: { type: "string" }, open_questions: strArr }, required: ["report", "open_questions"] } },
       // Open questions are recorded on every attempt; the last problems feed the exhausted message.
       gates: [
-        tap(gates.citationsResolve<Report>({ report: (_s, r) => r.report, claims: (s) => (s.state as ResearchState).claims.map((c) => c.id) }), (s, r, p) => {
+        tap(gates.citationsResolve<Report>({ id: "citations", report: (_s, r) => r.report, claims: (s) => (s.state as ResearchState).claims.map((c) => c.id) }), (s, r, p) => {
           (s.state as ResearchState).problems = (r.evidence?.["problems"] as string[] | undefined) ?? [];
           s.case.set("open_questions", p.open_questions);
         }),
+        tap(gates.numbersCited<Report>({ report: (_s, r) => r.report, claims: (s) => (s.state as ResearchState).claims }), (s, r) => {
+          (s.state as ResearchState).problems = (r.evidence?.["problems"] as string[] | undefined) ?? [];
+        }),
       ],
       budgets: { maxSteps: 3, maxAttempts: 3 },
-      exhausted: (s) => `citations still invalid: ${s.state.problems.join("; ")}`,
+      exhausted: (s) => `citations or numbers still invalid: ${s.state.problems.join("; ")}`,
       accept(s, r: Report) {
         const st = s.state;
         st.cited = [...new Set([...r.report.matchAll(/\[(c\d+)\]/g)].map((m) => m[1]!))];
@@ -356,6 +425,56 @@ export async function runResearchAgent(cfg: ResearchConfig): Promise<ResearchOut
     if (err instanceof UnknownOutcome) return result("suspended", err.message);
     throw err;
   }
+}
+
+/* -------------------------------- plan view -------------------------------- */
+
+const RESEARCH_STEPS: StepCatalog = {
+  "research.scope": { inputs: ["question"], outputs: ["scope"], description: "Interpret the question, record assumptions, pick the tier" },
+  "research.plan": { inputs: ["scope"], outputs: ["sub_questions"], listOutputs: ["sub_questions"], description: "Split into distinct sub-questions" },
+  "research.sub_question": { inputs: ["sub_question"], outputs: ["claims"], description: "One researcher: search, read, quote; code verifies every quote" },
+  "research.gaps": { inputs: ["claims"], outputs: ["next", "contradictions"], listOutputs: ["next"], description: "Gap analysis on the claim graph" },
+};
+
+/**
+ * The run as an orchestrate plan view, from its case file alone: scope →
+ * plan → a `map` over each wave's sub-questions (items done as their entries
+ * are accepted, with their claim counts) → gaps → the next wave … → write.
+ * Before a phase runs, its node is pending; waves not started yet are not
+ * shown beyond the first. For `renderPlan(plan, state, { catalog })`,
+ * `planToJson` or `planToMermaid`.
+ */
+export function planOf(kase: ResearchCase): { plan: Plan; state: PlanState; catalog: StepCatalog } {
+  const waves = kase.waves ?? [];
+  const gaps = kase.gaps ?? [];
+  const at = (status: NodeState["status"]): NodeState => ({ status, costUsd: 0, generation: 0 });
+  const nodes: PlanNode[] = [
+    { id: "scope", kind: "task", step: "research.scope", inputs: { question: "$input.question" }, role: "main" },
+    { id: "plan", kind: "task", step: "research.plan", inputs: { scope: "scope.scope" }, role: "main" },
+  ];
+  const state: Record<string, NodeState> = { scope: at(kase.scope ? "done" : "pending"), plan: at(kase.plan ? "done" : "pending") };
+  const writeInputs: Record<string, string> = {};
+  const count = Math.max(1, waves.length);
+  let over = "plan.sub_questions";
+  for (let n = 1; n <= count; n++) {
+    const id = `w${n}`;
+    const w = waves.find((x) => x.n === n);
+    nodes.push({ id, kind: "map", step: "research.sub_question", inputs: { sub_question: "$item" }, over, role: "worker" });
+    writeInputs[id] = `${id}.claims`;
+    state[id] = w
+      ? { ...at(w.done ? "done" : w.items.some((i) => i.status === "done") ? "running" : "pending"), items: w.items.map((i) => (i.status === "done" ? { ok: true, outputs: { claims: i.accepted } } : null)) }
+      : at("pending");
+    if (gaps.some((g) => g.wave === n)) {
+      nodes.push({ id: `gaps${n}`, kind: "task", step: "research.gaps", inputs: { claims: `${id}.claims` }, role: "main" });
+      state[`gaps${n}`] = at("done");
+      over = `gaps${n}.next`;
+      if (n === count) writeInputs["contradictions"] = `gaps${n}.contradictions`;
+    }
+  }
+  nodes.push({ id: "write", kind: Object.keys(writeInputs).length >= 2 ? "join" : "task", step: "research.write", inputs: writeInputs, role: "main" });
+  state["write"] = at(kase.report !== undefined ? "done" : "pending");
+  const catalog: StepCatalog = { ...RESEARCH_STEPS, "research.write": { inputs: Object.keys(writeInputs), outputs: ["report"], description: "Write from the claim graph behind the citation and number gates" } };
+  return { plan: { id: "research", goal: kase.question, inputs: ["question"], nodes, terminals: ["write"] }, state: { planId: "research", nodes: state, replans: 0, badReplans: 0, costUsd: 0 }, catalog };
 }
 
 function claimDigest(claims: Claim[]): string {
