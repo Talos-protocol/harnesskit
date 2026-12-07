@@ -107,17 +107,19 @@ export function planInit(opts: InitOptions): InitPlan {
   const remaining = remove ? installedHosts(root).filter((h) => !hosts.includes(h)) : [...new Set([...installedHosts(root), ...hosts])];
   const targets = new Set<SkillTarget>(remaining.map((h) => HOSTS[h].skills));
 
-  if (remaining.length) fs.set("AGENTS.md", mdUpsertBlock(fs.get("AGENTS.md"), agentsBlock(opts.harnesses)));
-  else fs.set("AGENTS.md", mdRemoveBlock(fs.get("AGENTS.md")));
+  if (remove) {
+    // Shared files go only with the last host that uses them; otherwise they stay as they are.
+    if (!remaining.length) fs.set("AGENTS.md", mdRemoveBlock(fs.get("AGENTS.md")));
+    if (!remaining.includes("claude-code")) fs.set("CLAUDE.md", mdRemoveBlock(fs.get("CLAUDE.md")));
+    for (const target of ["agents", "claude-code"] as const) if (!targets.has(target)) syncSkills(fs, SKILL_ROOTS[target], new Map());
+    return { changes: fs.changes(), notes };
+  }
 
-  if (remaining.includes("claude-code")) planClaudeMd(fs, opts.claudeVersion);
-  else fs.set("CLAUDE.md", mdRemoveBlock(fs.get("CLAUDE.md")));
-
-  for (const target of ["agents", "claude-code"] as const) {
-    if (targets.has(target)) {
-      const files = installer.files(opts.harnesses, target);
-      if (files.size) syncSkills(fs, SKILL_ROOTS[target], files);
-    } else syncSkills(fs, SKILL_ROOTS[target], new Map());
+  fs.set("AGENTS.md", mdUpsertBlock(fs.get("AGENTS.md"), agentsBlock(opts.harnesses)));
+  if (hosts.includes("claude-code")) planClaudeMd(fs, opts.claudeVersion);
+  for (const target of targets) {
+    const files = installer.files(opts.harnesses, target);
+    if (files.size) syncSkills(fs, SKILL_ROOTS[target], files);
   }
   notes.push(...installer.notes());
   return { changes: fs.changes(), notes: [...new Set(notes)] };

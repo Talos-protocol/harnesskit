@@ -25,7 +25,9 @@ export function detectHosts(opts: DetectOptions): DetectedHost[] {
   const env = opts.env ?? process.env;
   const home = opts.home ?? homedir();
   const platform = opts.platform ?? process.platform;
-  const appDirs = opts.appDirs ?? (platform === "darwin" ? ["/Applications", join(home, "Applications")] : []);
+  // HARNESSKIT_APP_DIRS overrides where app bundles are looked for ("" turns app detection off: tests, sandboxes).
+  const fromEnv = env["HARNESSKIT_APP_DIRS"];
+  const appDirs = opts.appDirs ?? (fromEnv !== undefined ? fromEnv.split(delimiter).filter(Boolean) : platform === "darwin" ? ["/Applications", join(home, "Applications")] : []);
   return HOST_IDS.map((id) => {
     const spec = HOSTS[id];
     const evidence: string[] = [];

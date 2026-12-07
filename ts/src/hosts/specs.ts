@@ -42,11 +42,8 @@ export type HostSpec = {
 
 /* ------------------------------ hook helpers ------------------------------ */
 
-/** HarnessKit's own hook entries, whatever launcher wrote them. */
-export const isOurs = (e: unknown): boolean => {
-  const s = JSON.stringify(e);
-  return s.includes("harnesskit") && s.includes("hook pre-tool");
-};
+/** HarnessKit's own hook entries, whatever launcher wrote them (`npx harnesskit`, `node /path/cli/src/index.ts`, …). */
+export const isOurs = (e: unknown): boolean => / hook pre-tool --host [a-z-]+/.test(JSON.stringify(e));
 
 function obj(parent: Record<string, unknown>, key: string): Record<string, unknown> {
   const v = parent[key];

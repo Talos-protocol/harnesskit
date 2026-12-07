@@ -197,6 +197,24 @@ test("hosts: CLAUDE.md handling follows the Claude Code version", () => {
   rmSync(skills, { recursive: true, force: true });
 });
 
+test("hosts: any launcher is recognized on re-run, and removing one host leaves the others' shared files alone", () => {
+  const skills = skillPack();
+  const repo = emptyRepo();
+  const launcher = { command: "node", args: ["/opt/hk/cli/src/index.ts"] };
+  const all = (hosts: HostId[], extra: Partial<InitOptions> = {}) => opts(repo, skills, hosts, { launcher, claudeVersion: "2.1.332", ...extra });
+  run(all(["claude-code", "codex"]));
+  assert.deepEqual(planInit(all(["claude-code", "codex"])).changes, [], "idempotent without 'harnesskit' in the command");
+  assert.equal(JSON.parse(readFileSync(join(repo, ".claude/settings.json"), "utf8")).hooks.PreToolUse.length, 1);
+  const agents = readFileSync(join(repo, "AGENTS.md"), "utf8");
+  run(all(["codex"], { remove: true, harnesses: ["triage"] }));
+  assert.equal(existsSync(join(repo, "CLAUDE.md")), false, "removing codex does not create CLAUDE.md");
+  assert.equal(readFileSync(join(repo, "AGENTS.md"), "utf8"), agents, "nor rewrite AGENTS.md");
+  assert.equal(existsSync(join(repo, ".agents")), false, "codex's .agents/skills copy is gone; claude-code reads .claude/skills");
+  assert.ok(existsSync(join(repo, ".claude/skills/harnesskit-coding-specify/SKILL.md")));
+  rmSync(repo, { recursive: true, force: true });
+  rmSync(skills, { recursive: true, force: true });
+});
+
 test("hosts: an unparseable or commented config file is never overwritten", () => {
   const skills = skillPack();
   const repo = emptyRepo();
