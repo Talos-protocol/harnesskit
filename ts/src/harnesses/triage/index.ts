@@ -419,7 +419,7 @@ function toolResultTexts(messages: Message[]): string[] {
   return messages.flatMap((m) => m.parts.flatMap((p) => (p.type === "tool_result" ? p.content.map((c) => c.text) : [])));
 }
 
-function onlyCapsule(call: ToolCallPart, dir: string): { deny?: string } {
+export function onlyCapsule(call: ToolCallPart, dir: string): { deny?: string } {
   if (call.name === "code_edit" || call.name === "code_create") {
     const path = ((call.input as { path?: string }).path ?? "").replace(/^\.\//, "");
     if (!path.startsWith(`${dir}/`)) return { deny: `Reproduction files may only be written under ${dir}/; do not modify the code under investigation.` };

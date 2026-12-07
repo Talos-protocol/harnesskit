@@ -39,7 +39,7 @@ export type ResearchConfig = {
   crashAfterAppends?: number;
 };
 
-type Evidence = { url: string; quote: string };
+export type Evidence = { url: string; quote: string };
 type Finding = { text: string; evidence: Evidence[]; confidence: number };
 type SubQuestion = { id: string; question: string; boundaries: string; angle: string };
 export type Claim = { id: string; text: string; sub_question: string; evidence: Evidence[]; sources: { url: string; type: SourceType; publisher?: string }[]; confidence: number };
@@ -148,15 +148,7 @@ export async function runResearchAgent(cfg: ResearchConfig): Promise<ResearchOut
         const verified = await ctx.activity("claims.verify", { sq: sq.id, wave: n, findings: r.output.findings }, async () => {
           const out: { claim?: Omit<Claim, "id">; rejected?: { text: string; reason: string } }[] = [];
           for (const f of r.output.findings) {
-            const sources: Claim["sources"] = [];
-            let problem: string | null = f.evidence.length === 0 ? "no evidence" : null;
-            for (const e of f.evidence) {
-              const doc = await cfg.sources.fetch(e.url);
-              if (!doc) problem = `source not found: ${e.url}`;
-              else if (!normalizeWs(doc.text).includes(normalizeWs(e.quote))) problem = `quote not found verbatim in ${e.url}`;
-              else sources.push({ url: doc.url, type: doc.type, ...(doc.publisher ? { publisher: doc.publisher } : {}) });
-              if (problem) break;
-            }
+            const { problem, sources } = await verifyEvidence(cfg.sources, f.evidence);
             out.push(problem ? { rejected: { text: f.text, reason: problem } } : { claim: { text: f.text, sub_question: sq.id, evidence: f.evidence, sources, confidence: f.confidence } });
           }
           return out;
@@ -242,6 +234,24 @@ export async function runResearchAgent(cfg: ResearchConfig): Promise<ResearchOut
 }
 
 const normalizeWs = (s: string) => s.replace(/\s+/g, " ").trim();
+
+/**
+ * Check a finding's evidence: every quote must appear verbatim (modulo
+ * whitespace) in the source it names. Returns the first problem, or the
+ * verified sources.
+ */
+export async function verifyEvidence(provider: SourceProvider, evidence: Evidence[]): Promise<{ problem: string | null; sources: Claim["sources"] }> {
+  const sources: Claim["sources"] = [];
+  let problem: string | null = evidence.length === 0 ? "no evidence" : null;
+  for (const e of evidence) {
+    const doc = await provider.fetch(e.url);
+    if (!doc) problem = `source not found: ${e.url}`;
+    else if (!normalizeWs(doc.text).includes(normalizeWs(e.quote))) problem = `quote not found verbatim in ${e.url}`;
+    else sources.push({ url: doc.url, type: doc.type, ...(doc.publisher ? { publisher: doc.publisher } : {}) });
+    if (problem) break;
+  }
+  return { problem, sources };
+}
 
 function claimDigest(claims: Claim[]): string {
   return claims

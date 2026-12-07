@@ -372,9 +372,9 @@ function shellQuote(s: string): string {
   return `'${s.replace(/'/g, `'\\''`)}'`;
 }
 
-const BYPASS = /--no-verify|SKIP_[A-Z_]*=|--force\b|-n\s+-m|git\s+push|git\s+reset\s+--hard/;
+export const BYPASS = /--no-verify|SKIP_[A-Z_]*=|--force\b|-n\s+-m|git\s+push|git\s+reset\s+--hard/;
 
-function onlyTestFiles(call: ToolCallPart): { deny?: string } {
+export function onlyTestFiles(call: ToolCallPart): { deny?: string } {
   if (call.name === "code_edit" || call.name === "code_create") {
     const path = (call.input as { path?: string }).path ?? "";
     if (!isTestPath(path)) return { deny: `In the specify phase you may only create or edit test files; ${path} is not a test file.` };
@@ -382,7 +382,7 @@ function onlyTestFiles(call: ToolCallPart): { deny?: string } {
   return {};
 }
 
-function guardImplementation(call: ToolCallPart, protectedFiles: Set<string>): { deny?: string } {
+export function guardImplementation(call: ToolCallPart, protectedFiles: Set<string>): { deny?: string } {
   const input = call.input as { path?: string; command?: string };
   if (call.name === "code_edit" && input.path && protectedFiles.has(input.path.replace(/^\.\//, ""))) {
     return { deny: `${input.path} is a protected test file. Change the implementation, not the tests.` };
