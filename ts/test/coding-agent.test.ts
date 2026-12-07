@@ -221,3 +221,17 @@ test("stopAfter: specify ends the run once the failing spec is accepted: no fix,
   assert.deepEqual([...new Set(phases)], ["intake", "specify"]);
   assert.ok(events.some((e) => e.type === "verify.result" && e.data["gate"] === "spec" && e.data["pass"] === true));
 });
+
+test("host-installed HarnessKit files (skills, hooks, AGENTS.md) never reach the review diff, the probe check or the commits", async () => {
+  const repo = fixtureRepo();
+  mkdirSync(join(repo, ".claude/skills/harnesskit-coding-implement"), { recursive: true });
+  writeFileSync(join(repo, ".claude/skills/harnesskit-coding-implement/SKILL.md"), "Tag any temporary log `[DEBUG-<4 hex>]` so step 5 finds it.\n");
+  writeFileSync(join(repo, ".claude/settings.json"), "{}\n");
+  writeFileSync(join(repo, "AGENTS.md"), "<!-- harnesskit -->\n");
+  const out = await runCodingAgent({ repo, task: TASK, models, adapter: script(), runId: "host-files" });
+  assert.equal(out.outcome, "success", out.reason);
+  const committed = execSync("git log --name-only --format= -n 5", { cwd: repo, encoding: "utf8" });
+  assert.doesNotMatch(committed, /\.claude\/|AGENTS\.md/);
+  const events = new FileJournalStore(join(repo, ".harness/runs/host-files/journal.jsonl")).load();
+  assert.ok(events.some((e) => e.type === "verify.result" && e.data["gate"] === "finalize.probes" && e.data["pass"] === true));
+});

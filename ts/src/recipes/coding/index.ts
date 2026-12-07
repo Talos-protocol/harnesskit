@@ -18,6 +18,8 @@ import {
   restoreProtected,
   runEmbedded,
   shellArg,
+  taskPathspec,
+  unstageManaged,
   snapshotWorkspace,
   workspacePath,
   type AgentPhase,
@@ -403,7 +405,7 @@ function commit(s: S, tag: string, files: string[] | null, subject: string, body
       const prior = await sb.exec(`git log -n 20 --format=%H --fixed-strings --grep=${shellArg(marker)}`);
       const found = prior.stdout.trim().split("\n")[0];
       if (found) return { ok: true, sha: found };
-      const add = files ? `git add -- ${files.map(shellArg).join(" ")}` : "git add -A -- .";
+      const add = files ? `git add -- ${files.map(shellArg).join(" ")}` : `git add -A -- . && ${unstageManaged()}`;
       const msg = [body.trim(), marker].filter(Boolean).join("\n\n");
       const skip = gitHooks === "skip" ? "-c core.hooksPath=/dev/null " : "";
       const r = await sb.exec(`${add} && git ${skip}commit -q -m ${shellArg(subject)} -m ${shellArg(msg)}`);
@@ -638,8 +640,9 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
           "review.diff",
           { round: st.round },
           async () => {
-            const r = await s.sandbox.exec("git add -A -N . && git diff --stat && git diff");
-            const names = await s.sandbox.exec("git diff --name-only -z");
+            const ps = taskPathspec();
+            const r = await s.sandbox.exec(`git add -A -N -- . && ${unstageManaged()} && git diff --stat ${ps} && git diff ${ps}`);
+            const names = await s.sandbox.exec(`git diff --name-only -z ${ps}`);
             return { diff: s.redact(tail(r.stdout, 40_000)), files: names.stdout.split("\0").filter(Boolean) };
           },
           { effect: "sandbox" },
@@ -676,7 +679,7 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
           null,
           async () => {
             const r = test ? await s.sandbox.exec(test) : { exit_code: 0, stdout: "", stderr: "" };
-            const probes = await s.sandbox.exec("git diff | grep -n '\\[DEBUG-' || true");
+            const probes = await s.sandbox.exec(`git diff ${taskPathspec()} | grep -n '\\[DEBUG-' || true`);
             return { exit_code: r.exit_code, probes: s.redact(probes.stdout.trim()) };
           },
           { effect: "sandbox" },

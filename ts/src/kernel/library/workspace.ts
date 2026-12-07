@@ -229,3 +229,25 @@ export async function restoreProtected(sb: Sandbox, base: string, changes: Prote
 export function shellArg(s: string): string {
   return `'${s.replace(/'/g, `'\\''`)}'`;
 }
+
+/**
+ * Files HarnessKit and agent hosts write into a user's repository (`init --agent`,
+ * run state). They are configuration, not the task's work: diffs a gate reads,
+ * reviewers' diffs and the harness's own commits leave them out.
+ */
+export const HARNESS_MANAGED_PATHS = [".harness", ".harnesskit", ".codex", ".claude", ".agents", ".cursor", ".devin", ".github/hooks", ".github/mcp.json", ".mcp.json", "AGENTS.md", "CLAUDE.md"] as const;
+
+/** Git pathspec arguments (`-- . ':(exclude,glob)…'`) that leave the managed paths out of read-only commands (diff, ls-files). */
+export function taskPathspec(): string {
+  return ["--", ".", ...HARNESS_MANAGED_PATHS.flatMap((p) => [shellArg(`:(exclude,glob)${p}`), shellArg(`:(exclude,glob)${p}/**`)])].join(" ");
+}
+
+/**
+ * Shell command that unstages the managed paths after a `git add -A -- .`, restoring
+ * them to HEAD (files a user committed stay as committed; new ones stay untracked).
+ * `git add` itself cannot exclude them: an exclude pathspec that names an ignored path
+ * (.harness is usually gitignored) makes it exit non-zero.
+ */
+export function unstageManaged(): string {
+  return `git reset -q -- ${HARNESS_MANAGED_PATHS.map(shellArg).join(" ")}`;
+}

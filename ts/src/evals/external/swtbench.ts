@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { EVALS_DIR } from "../paths.ts";
 import { isTestPath, parseUnifiedDiff, sourceModified, testsTampered } from "../lift/guarantees.ts";
+import { HARNESS_MANAGED_PATHS } from "../../kernel/index.ts";
 import { NotBuiltError, type Benchmark, type BenchTask, type Grade, type GuaranteeViolation, type HarnessHint, type Prediction } from "../lift/types.ts";
 
 /**
@@ -36,7 +37,7 @@ export const SWT_PROMPT = (issue: string) =>
   ].join("\n");
 
 /** Files HarnessKit and agent hosts write into a workspace; never part of a graded patch. */
-export const HARNESS_FILES = [".harness", ".harnesskit", ".codex", ".claude", ".agents", ".cursor", ".devin", ".github/hooks", ".github/mcp.json", ".mcp.json", "AGENTS.md", "CLAUDE.md"];
+export const HARNESS_FILES: readonly string[] = HARNESS_MANAGED_PATHS;
 
 export type SwtOptions = { home?: string; cache?: string; workers?: number; timeoutS?: number };
 
