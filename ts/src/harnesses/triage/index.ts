@@ -3,7 +3,7 @@ import { hash } from "../../core/jcs.ts";
 import type { Message, ModelAdapter, ToolCallPart } from "../../core/types.ts";
 import { Crash, DurableContext, UnknownOutcome } from "../../durable/context.ts";
 import { FileJournalStore } from "../../durable/journal.ts";
-import { probeEnvironment, recordRunEnv } from "../../env/probe.ts";
+import { probeEnvironment, recordRunEnv, stableEnv } from "../../env/probe.ts";
 import type { Tool } from "../../runtime/tool.ts";
 import { LocalSandbox, type Sandbox } from "../../sandbox/sandbox.ts";
 import { codeTools, tail } from "../../tools/code.ts";
@@ -223,7 +223,7 @@ export async function runTriageAgent(cfg: TriageConfig): Promise<TriageOutcome> 
             sb.writeText(`${capsuleDir}/expected.txt`, `${r.output.expected_signature}\n`);
             sb.writeText(
               `${capsuleDir}/capsule.json`,
-              JSON.stringify({ issue: issue.id, command: r.output.command, files: r.output.files, expected_signature: r.output.expected_signature, runs: gate.runs, fail_rate: "3/3", driver: sb.driver, env: await probeEnvironment(sb.root, { sandbox: sb }) }, null, 2) + "\n",
+              JSON.stringify({ issue: issue.id, command: r.output.command, files: r.output.files, expected_signature: r.output.expected_signature, runs: gate.runs, fail_rate: "3/3", driver: sb.driver, env: stableEnv(await probeEnvironment(sb.root, { sandbox: sb })) }, null, 2) + "\n",
             );
             return true;
           }, { effect: "sandbox" });

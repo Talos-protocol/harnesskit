@@ -4,6 +4,7 @@ import { accessSync, constants, existsSync, mkdirSync, readdirSync, readFileSync
 import { release } from "node:os";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { hash } from "../core/jcs.ts";
+import { Crash } from "../durable/context.ts";
 import { ContainerSandbox, LocalSandbox, type Sandbox } from "../sandbox/sandbox.ts";
 
 /**
@@ -103,7 +104,10 @@ export async function probeEnvironment(root: string, opts: ProbeOptions = {}): P
   const timeoutMs = opts.timeoutMs ?? (driver === "container" ? 20_000 : 10_000);
 
   const [tools, git, files, docker] = await Promise.all([
-    sb.exec(PROBE_SCRIPT, { timeoutMs, env: OFFLINE_ENV }).catch(() => ({ exit_code: 127, stdout: "", stderr: "", timed_out: false })),
+    sb.exec(PROBE_SCRIPT, { timeoutMs, env: OFFLINE_ENV }).catch((err: unknown) => {
+      if (err instanceof Crash) throw err; // a simulated process death must not be swallowed
+      return { exit_code: 127, stdout: "", stderr: "", timed_out: false };
+    }),
     gitState(root),
     projectFiles(root),
     opts.docker || driver === "container" ? dockerState() : Promise.resolve(null),
@@ -159,7 +163,8 @@ export async function recordRunEnv(runDir: string, where: string | Sandbox): Pro
     mkdirSync(runDir, { recursive: true });
     writeFileSync(path, `${JSON.stringify(rec, null, 2)}\n`);
     return rec.env_hash;
-  } catch {
+  } catch (err) {
+    if (err instanceof Crash) throw err;
     return undefined; // never fail a run because the environment could not be fingerprinted
   }
 }
@@ -491,4 +496,9 @@ function firstJournalEvent(path: string): { type?: string; data?: Record<string,
   } catch {
     return undefined;
   }
+}
+
+/** The reproducible part of a probe (no timestamps), for artefacts compared across runs such as repro capsules. */
+export function stableEnv(rec: EnvRecord): Pick<EnvRecord, "env_hash" | "fingerprint" | "capabilities"> {
+  return { env_hash: rec.env_hash, fingerprint: rec.fingerprint, capabilities: rec.capabilities };
 }
