@@ -51,13 +51,16 @@ A run succeeds when:
 ## 3. Phases in detail
 
 ### 3.1 P0–P1 Intake and enrichment (code)
-- The **error fingerprint** is a normalized stack signature: top-N in-app frames with line numbers stripped, plus the exception type and message template with literals removed.
+- The **error fingerprint** is a normalized stack signature: top-N in-app frames with line numbers stripped, plus the exception type and message template with volatile literals (numbers, ids, user strings) removed. Quoted identifiers that name what broke are kept (`reading 'total'` ≠ `reading 'name'`). The exact-signature hash exists only when there is at least one in-app frame: a generic frame-less error is not specific enough to hash.
 - Intake also extracts **observability anchors**: trace IDs, request IDs, timestamps, service names, environment, release version. These make later queries precise instead of exploratory.
 - Ownership comes from CODEOWNERS, refined by `git blame` on implicated lines and historical routing.
 - If an error tracker is configured, P1 takes a **cheap snapshot**: event count, first/last seen and release of the error group. This is a single, bounded query, not an investigation.
 
 ### 3.2 P2 Dedupe (code + model)
 - Candidates: fused score `w1·fingerprint_sim + w2·embedding_sim + w3·lexical`, plus an exact match on error-tracker group IDs when available (strongest signal).
+  - Reference implementation (`fingerprint.ts#similarity`, no embeddings): an equal hash scores 1. Otherwise a weighted mean over the signals *both* issues have: top-weighted frame overlap (0.45), error type + template (0.25), and text (0.3). Text is TF-IDF cosine (BM25-style IDF over the tracker pool, stopwords removed, light stemming). A text-only report (common for behavioural bugs such as "bot talks over me") is scored on text alone instead of being diluted by signals it cannot have.
+  - The same message shape with a different identifier counts as a contradiction. The same message from disjoint frames counts half. A shared trace id raises the score sharply, and a shared release version raises it a little.
+  - Without frame overlap or a shared trace id the score is capped at 0.8, so text alone never reaches the auto-duplicate range. Pairs ≥ 0.25 go to the adjudicator, which stays the final judge.
 - Model adjudication `same_root_cause | related | different` must cite evidence (frames, error template, group ID, same onset window, same culprit commit).
 - Dedupe also searches **recorded won't-fix decisions** (an out-of-scope log), so rejected requests aren't re-litigated.
 - Auto-link only above the calibrated threshold (§5).

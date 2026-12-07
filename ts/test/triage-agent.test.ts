@@ -7,8 +7,8 @@ import { test } from "node:test";
 import type { StepRequest } from "../src/core/types.ts";
 import { FileJournalStore } from "../src/durable/journal.ts";
 import { PhaseScriptAdapter, turn } from "../src/harnesses/common.ts";
-import { runTriageAgent } from "../src/harnesses/triage/index.ts";
-import { fingerprint } from "../src/harnesses/triage/fingerprint.ts";
+import { CANDIDATE_THRESHOLD, runTriageAgent } from "../src/harnesses/triage/index.ts";
+import { fingerprint, similarity, TEXT_ONLY_CAP, textCorpus, textSimilarity } from "../src/harnesses/triage/fingerprint.ts";
 import type { Issue } from "../src/harnesses/triage/tracker.ts";
 
 const TRACE = "TypeError: Cannot read properties of undefined (reading 'total')\n    at summarize (src/report.js:2:22)\n    at main (src/cli.js:3:3)\n    at node:internal/main/run_main_module:28:49";
@@ -106,6 +106,53 @@ test("fingerprint ignores line numbers and runtime frames", () => {
   const b = fingerprint(TRACE.replace("2:22", "9:1").replace("3:3", "4:1"));
   assert.equal(a.hash, b.hash);
   assert.deepEqual(a.frames.map((f) => f.fn), ["summarize", "main"]);
+  const bundled = fingerprint(TRACE.replace("(src/report.js", "(webpack:///./src/report.js").replace("(src/cli.js", "(/home/ci/app/src/cli.js"));
+  assert.equal(bundled.hash, a.hash, "bundler URLs and absolute prefixes normalize to the same frames");
+  assert.equal(fingerprint("TimeoutError: query timed out after 3000ms").message_template, "query timed out after <n>ms");
+});
+
+/* ------------------------------ dedupe scoring ------------------------------ */
+
+const item = (text: string) => ({ fp: fingerprint(text), text });
+const POOL = [
+  "Bot talks over me\n\nWhen I start speaking, the voice assistant keeps talking and does not stop. Barge-in seems broken.",
+  "Assistant ignores interruptions\n\nIf I interrupt the voice bot mid-sentence it just keeps talking over me until it finishes.",
+  "Dark mode toggle does nothing\n\nThe toggle in settings has no effect.",
+  "Login redirect loop on Safari\n\nAfter signing in, Safari keeps redirecting to /login.",
+  "Microphone permission prompt appears twice\n\nOn first launch the app asks for microphone access two times.",
+  "Exported CSV has wrong delimiter\n\nThe CSV export uses commas even when the locale expects semicolons.",
+];
+
+test("dedupe: text-only duplicates become candidates; unrelated text does not; text alone never auto-closes", () => {
+  const corpus = textCorpus(POOL);
+  const dup = similarity(item(POOL[0]!), item(POOL[1]!), corpus);
+  assert.ok(dup >= CANDIDATE_THRESHOLD, `paraphrased behavioural report scores ${dup}`);
+  assert.ok(dup <= TEXT_ONLY_CAP, "no frames, no trace id: capped below auto-duplicate");
+  for (const other of POOL.slice(2)) assert.ok(similarity(item(POOL[0]!), item(other), corpus) < CANDIDATE_THRESHOLD, other);
+  assert.ok(similarity(item(POOL[0]!), item(POOL[0]!), corpus) <= TEXT_ONLY_CAP, "even identical prose");
+  // Stopwords never count, with or without a corpus.
+  assert.equal(textSimilarity("It is what it is, and that was when it happened", "When was that, and what is it?"), 0);
+});
+
+test("dedupe: a shared trace id is strong evidence", () => {
+  const a = "Voice call dropped\n\nCall ended abruptly. trace 4bf92f3577b34da6a3ce929d0e0e4736";
+  const b = "Agent hung up on customer\n\nSee trace 4bf92f3577b34da6a3ce929d0e0e4736 for details.";
+  assert.ok(similarity(item(a), item(b)) >= 0.7);
+});
+
+test("dedupe: same frames with a different property, and generic frame-less errors, are not merged", () => {
+  const total = fingerprint(TRACE);
+  const name = fingerprint(TRACE.replace("'total'", "'name'"));
+  assert.equal(total.message_template, "Cannot read properties of undefined (reading 'total')");
+  assert.notEqual(total.hash, name.hash, "reading 'total' ≠ reading 'name'");
+  assert.ok(similarity(item(TRACE), item(TRACE.replace("'total'", "'name'"))) < 0.9);
+  assert.equal(fingerprint("KeyError: 'total'").message_template, "'total'");
+  assert.equal(fingerprint("Error: user \"Dana Smith\" not found").message_template, "user <str> not found", "user data still templated");
+
+  const invoice = "Saving a draft invoice fails\n\nTypeError: Cannot read properties of undefined (reading 'id')";
+  const invite = "Inviting a teammate fails\n\nTypeError: Cannot read properties of undefined (reading 'id')";
+  assert.equal(fingerprint(invoice).hash, null, "no in-app frames: no exact-signature hash");
+  assert.ok(similarity(item(invoice), item(invite)) < 0.9, "identical generic error, different features: not an auto-duplicate");
 });
 
 test("bug triage: reproduce, observe, ground, decide, act", async () => {
@@ -137,6 +184,20 @@ test("bug triage: exact-signature duplicate goes to dedupe and is closed as dupl
   assert.equal(out.outcome, "success", out.reason);
   assert.equal(out.decision?.duplicate_of, "12");
   assert.equal(out.case.repro, undefined, "no reproduction for a confirmed duplicate");
+  rmSync(fx.dir, { recursive: true, force: true });
+});
+
+test("bug triage: a text-only duplicate reaches the adjudicator, which stays the judge", async () => {
+  const issue: Issue = { id: "50", title: "Bot talks over me", body: POOL[0]!.split("\n\n")[1]!, labels: [], state: "open" };
+  const prior: Issue = { id: "31", title: "Assistant ignores interruptions", body: POOL[1]!.split("\n\n")[1]!, labels: ["bug"], state: "open" };
+  const others = POOL.slice(2).map((t, i) => ({ id: String(60 + i), title: t.split("\n\n")[0]!, body: t.split("\n\n")[1]!, labels: ["bug"], state: "open" as const }));
+  const fx = fixture([issue, prior, ...others]);
+  const s = new PhaseScriptAdapter({ dedupe: [turn.call("u", "submit_dedupe", { verdicts: [{ issue_id: "31", verdict: "same_root_cause", evidence: ["both: the bot keeps speaking when the user interrupts (no barge-in)"] }] })] });
+  const out = await runTriageAgent({ repo: fx.dir, issue, trackerPath: fx.tracker, models, adapter: s, runId: "t3" });
+  assert.equal(out.outcome, "success", out.reason);
+  assert.deepEqual(out.case.dedupe?.candidates.map((c) => c.issue_id), ["31"], "only the paraphrase is a candidate");
+  assert.equal(out.decision?.duplicate_of, "31");
+  assert.equal(out.decision?.state, "needs-triage", "below auto-duplicate: a human confirms");
   rmSync(fx.dir, { recursive: true, force: true });
 });
 

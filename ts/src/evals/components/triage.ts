@@ -1,4 +1,4 @@
-import { fingerprint, similarity } from "../../harnesses/triage/fingerprint.ts";
+import { fingerprint, similarity, textCorpus } from "../../harnesses/triage/fingerprint.ts";
 import { groundingFailures, type QueryRecord } from "../../harnesses/triage/observability.ts";
 import { confusion } from "../stats.ts";
 import { byCategory, classification, loadFixtures, type CaseOutcome, type ComponentEval, type ComponentResult } from "./types.ts";
@@ -49,8 +49,10 @@ export const triageDedup: ComponentEval = {
   async run() {
     const started = performance.now();
     const { path, data } = loadFixtures<DedupFixtures>("triage-dedup");
+    // The harness weights text by IDF over the tracker pool; here the pool is every issue text in the fixture set.
+    const corpus = textCorpus(data.cases.flatMap((c) => [c.a, c.b]));
     const scored = data.cases.map((c) => {
-      const s = similarity({ fp: fingerprint(c.a), text: c.a }, { fp: fingerprint(c.b), text: c.b });
+      const s = similarity({ fp: fingerprint(c.a), text: c.a }, { fp: fingerprint(c.b), text: c.b }, corpus);
       return { ...c, score: Math.round(s * 1000) / 1000 };
     });
     const metrics: ComponentResult["metrics"] = {};
@@ -68,6 +70,7 @@ export const triageDedup: ComponentEval = {
     }
     const auto = outcomes["auto_duplicate"] ?? [];
     const cand = outcomes["candidate"] ?? [];
+    const threshold = (name: string) => data.operating_points[name]?.threshold;
     return {
       id: this.id,
       title: this.title,
@@ -77,12 +80,13 @@ export const triageDedup: ComponentEval = {
       metrics,
       by_category: byCategory(cand),
       failures: [
-        ...cand.filter((r) => !r.correct).map((r) => ({ ...r, note: "candidate threshold 0.25" })),
-        ...auto.filter((r) => !r.correct).map((r) => ({ ...r, note: "auto-duplicate threshold 0.9" })),
+        ...cand.filter((r) => !r.correct).map((r) => ({ ...r, note: `candidate threshold ${threshold("candidate")}` })),
+        ...auto.filter((r) => !r.correct).map((r) => ({ ...r, note: `auto-duplicate threshold ${threshold("auto_duplicate")}` })),
       ],
       notes: [
-        "by_category counts are at the candidate threshold (0.25).",
-        "In the harness, pairs above 0.25 go to a model adjudicator; only the 0.9 operating point acts without a model, so its precision is the safety number.",
+        `by_category counts are at the candidate threshold (${threshold("candidate")}).`,
+        "In the harness, pairs above the candidate threshold go to a model adjudicator; only the auto-duplicate operating point acts without a model, so its precision is the safety number.",
+        `IDF corpus: all ${data.cases.length * 2} issue texts in the fixture set, standing in for the tracker pool.`,
         `scores: ${scored.map((c) => `${c.id}=${c.score}`).join(", ")}`,
       ],
       duration_ms: Math.round(performance.now() - started),

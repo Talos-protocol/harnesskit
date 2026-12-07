@@ -7,7 +7,7 @@ import type { Tool } from "../../runtime/tool.ts";
 import { LocalSandbox, type Sandbox } from "../../sandbox/sandbox.ts";
 import { codeTools, tail } from "../../tools/code.ts";
 import { CaseFile, PhaseFailed, runPhase, submitTool, withFeedback, workspacePath, type Models, type Profile } from "../common.ts";
-import { anchors, fingerprint, similarity, type Anchors, type Fingerprint } from "./fingerprint.ts";
+import { anchors, fingerprint, similarity, textCorpus, type Anchors, type Fingerprint } from "./fingerprint.ts";
 import { FixtureObservability, groundingFailures, observabilityTools, queryLog, type ObservabilityProvider, type QueryRecord } from "./observability.ts";
 import * as P from "./prompts.ts";
 import { LocalIssueTracker, type Issue, type IssueTracker } from "./tracker.ts";
@@ -20,6 +20,9 @@ import { LocalIssueTracker, type Issue, type IssueTracker } from "./tracker.ts";
  */
 
 export const HARNESS_VERSION = "0.1.0";
+
+/** Pairs scoring at least this go to the model adjudicator. */
+export const CANDIDATE_THRESHOLD = 0.25;
 
 export type TriageConfig = {
   repo: string;
@@ -134,9 +137,11 @@ export async function runTriageAgent(cfg: TriageConfig): Promise<TriageOutcome> 
     // P2 Dedupe (code candidates + model adjudication)
     const pool = await ctx.activity("dedupe.candidates", { issue: issue.id }, async () => {
       const mine = { fp, text: issueText };
-      return [...tracker.candidates(issue.id), ...tracker.wontfix()]
-        .map((c) => ({ issue: c, score: Math.round(similarity(mine, { fp: fingerprint(`${c.title}\n${c.body}`), text: `${c.title}\n${c.body}` }) * 1000) / 1000 }))
-        .filter((c) => c.score >= 0.25)
+      const others = [...tracker.candidates(issue.id), ...tracker.wontfix()].map((c) => ({ issue: c, text: `${c.title}\n${c.body}` }));
+      const corpus = textCorpus([issueText, ...others.map((o) => o.text)]); // IDF over the tracker pool
+      return others
+        .map((o) => ({ issue: o.issue, score: Math.round(similarity(mine, { fp: fingerprint(o.text), text: o.text }, corpus) * 1000) / 1000 }))
+        .filter((c) => c.score >= CANDIDATE_THRESHOLD)
         .sort((a, b) => b.score - a.score || (a.issue.id < b.issue.id ? -1 : 1))
         .slice(0, 3);
     }, { effect: "pure" });
