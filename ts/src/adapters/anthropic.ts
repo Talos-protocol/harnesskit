@@ -21,6 +21,26 @@ export type AnthropicAdapterOptions = {
 const PROVIDER = "anthropic";
 const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 
+/** The kernel's cache hint: how many leading characters of `system` stay byte-stable across calls. */
+function cachePrefixChars(req: StepRequest): number | undefined {
+  const hk = (req.provider_options?.["harnesskit"] ?? undefined) as { cache_prefix_chars?: unknown } | undefined;
+  return typeof hk?.cache_prefix_chars === "number" ? hk.cache_prefix_chars : undefined;
+}
+
+/**
+ * Split `system` at the stable prefix the context engine reports and put a
+ * cache breakpoint on it, so tools + pinned rules + skill index are read from
+ * cache on every later call. 1h TTL: agent turns often idle past 5 minutes
+ * (waiting on tests or a human), which would expire the default cache.
+ */
+export function systemBlocks(system: string, prefixChars: number | undefined): string | Anthropic.Beta.BetaTextBlockParam[] {
+  if (!prefixChars || prefixChars <= 0 || system.length === 0) return system;
+  const cut = Math.min(prefixChars, system.length);
+  const blocks: Anthropic.Beta.BetaTextBlockParam[] = [{ type: "text", text: system.slice(0, cut), cache_control: { type: "ephemeral", ttl: "1h" } }];
+  if (cut < system.length) blocks.push({ type: "text", text: system.slice(cut) });
+  return blocks;
+}
+
 export class AnthropicAdapter implements ModelAdapter {
   readonly provider = PROVIDER;
   private readonly client: Anthropic;
@@ -36,7 +56,7 @@ export class AnthropicAdapter implements ModelAdapter {
     const params: Anthropic.Beta.MessageCreateParamsNonStreaming = {
       model,
       max_tokens: req.max_output_tokens,
-      system: req.system,
+      system: systemBlocks(req.system, cachePrefixChars(req)),
       messages: toAnthropicMessages(req.messages, model),
       ...(req.tools.length > 0 && req.tool_choice !== "none"
         ? {
