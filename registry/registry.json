@@ -41,6 +41,27 @@
       "status": "experimental"
     },
     {
+      "name": "openai-adapter",
+      "type": "adapter",
+      "title": "OpenAI adapter",
+      "description": "Responses API adapter, stateless (store: false): encrypted reasoning items as opaque parts, original output items as sidecars, parallel function calls, effort and cached/reasoning usage.",
+      "status": "experimental"
+    },
+    {
+      "name": "openai-compatible-adapter",
+      "type": "adapter",
+      "title": "OpenAI-compatible adapter",
+      "description": "Chat Completions over fetch for OpenRouter, Ollama, vLLM, LM Studio, Groq, Together, DeepSeek and custom endpoints: per-profile capability flags, reasoning sidecars, fail-fast when a model has no tools.",
+      "status": "experimental"
+    },
+    {
+      "name": "gemini-adapter",
+      "type": "adapter",
+      "title": "Gemini adapter",
+      "description": "Gemini generateContent adapter: function calling, thought signatures kept per part as opaque sidecars, thinking-level effort, safety blocks as refusals.",
+      "status": "experimental"
+    },
+    {
       "name": "cassette-adapter",
       "type": "adapter",
       "title": "Cassette adapter",
