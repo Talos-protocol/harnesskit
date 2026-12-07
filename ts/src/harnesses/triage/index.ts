@@ -19,7 +19,7 @@ import { LocalIssueTracker, type Issue, type IssueTracker } from "./tracker.ts";
  * is used only where judgement is needed.
  */
 
-export const HARNESS_VERSION = "0.1.0";
+export const HARNESS_VERSION = "0.2.0";
 
 /** Pairs scoring at least this go to the model adjudicator. */
 export const CANDIDATE_THRESHOLD = 0.25;
@@ -48,7 +48,8 @@ const DEFAULT_POLICY: Policy = { auto_label: 0.8, auto_duplicate: 0.9, ready_for
 const STATES = ["needs-triage", "needs-info", "ready-for-agent", "ready-for-human", "wontfix"] as const;
 type State = (typeof STATES)[number];
 
-export type ImpactMetric = { name: string; value: number; unit: string; query_id: string };
+/** `field` is a JSON pointer (RFC 6901) into the cited query's `result`, e.g. `/current_mean` or `/templates/0/count`. */
+export type ImpactMetric = { name: string; value: number; unit: string; query_id: string; field: string };
 export type TriageDecision = {
   category: "bug" | "enhancement";
   state: State;
@@ -314,7 +315,12 @@ export async function runTriageAgent(cfg: TriageConfig): Promise<TriageOutcome> 
       failures = groundingFailures(r.output.impact?.metrics ?? [], log);
       ctx.emit("verify.result", { phase: "classify", gate: "grounding", pass: failures.length === 0, failures });
       if (failures.length === 0) decision = r.output;
-      else input = withFeedback(r.loop, `Grounding check failed. These numbers do not match any recorded query result:\n- ${failures.join("\n- ")}\nCopy numbers exactly from the recorded queries with their query_id, or remove them. Submit again.`);
+      else {
+        input = withFeedback(
+          r.loop,
+          `Grounding check failed. Each impact metric needs the query_id of a recorded query and a field: a JSON pointer into that query's result (e.g. /current_mean, /templates/0/count). Its value must be the number at that pointer, either exact or rounded to fewer decimals; a ratio may be given as a percent with unit "percent". These metrics failed:\n- ${failures.join("\n- ")}\nFix the field or the value, or remove the metric. Submit again.`,
+        );
+      }
     }
     kase.set("grounding", { attempts, failures });
     if (!decision) throw new PhaseFailed("classify", "decision still contains ungrounded numbers after 3 attempts");
@@ -392,7 +398,20 @@ function decisionTool(): Tool {
           type: "object",
           properties: {
             summary: { type: "string" },
-            metrics: { type: "array", items: { type: "object", properties: { name: { type: "string" }, value: { type: "number" }, unit: { type: "string" }, query_id: { type: "string" } }, required: ["name", "value", "unit", "query_id"] } },
+            metrics: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  name: { type: "string", description: "What the number measures, e.g. export.error_rate.current_mean" },
+                  value: { type: "number" },
+                  unit: { type: "string", description: "The field's own unit; \"percent\" for a ratio given as a percent" },
+                  query_id: { type: "string", description: "query_id of the recorded query" },
+                  field: { type: "string", description: "JSON pointer into that query's result, e.g. /current_mean or /templates/0/count" },
+                },
+                required: ["name", "value", "unit", "query_id", "field"],
+              },
+            },
           },
           required: ["summary", "metrics"],
         },
@@ -410,7 +429,7 @@ function triageComment(d: TriageDecision, c: TriageCase, kind: string): string {
   if (d.duplicate_of) lines.push(`Duplicate of #${d.duplicate_of}.`);
   if (c.repro?.status === "yes") lines.push(`Reproduced: run \`harnesskit repro run ${c.repro.capsule}\` (fails 3/3).`);
   else if (c.repro?.status === "no") lines.push("Not reproduced in the sandbox.");
-  if (d.impact?.metrics.length) lines.push(`Impact: ${d.impact.metrics.map((m) => `${m.name} ${m.value} ${m.unit} (query ${m.query_id})`).join("; ")}.`);
+  if (d.impact?.metrics.length) lines.push(`Impact: ${d.impact.metrics.map((m) => `${m.name} ${m.value} ${m.unit} (query ${m.query_id} ${m.field})`).join("; ")}.`);
   if (c.root_cause?.[0]) lines.push(`Likely cause: ${c.root_cause[0].summary} (${c.root_cause[0].locations.join(", ")}).`);
   lines.push("", `Rationale: ${d.rationale}`);
   return lines.join("\n");

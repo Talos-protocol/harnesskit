@@ -9,6 +9,7 @@ import { FileJournalStore } from "../src/durable/journal.ts";
 import { PhaseScriptAdapter, turn } from "../src/harnesses/common.ts";
 import { CANDIDATE_THRESHOLD, runTriageAgent } from "../src/harnesses/triage/index.ts";
 import { fingerprint, similarity, TEXT_ONLY_CAP, textCorpus, textSimilarity } from "../src/harnesses/triage/fingerprint.ts";
+import { groundingFailures, type MetricClaim, type QueryRecord } from "../src/harnesses/triage/observability.ts";
 import type { Issue } from "../src/harnesses/triage/tracker.ts";
 
 const TRACE = "TypeError: Cannot read properties of undefined (reading 'total')\n    at summarize (src/report.js:2:22)\n    at main (src/cli.js:3:3)\n    at node:internal/main/run_main_module:28:49";
@@ -63,7 +64,7 @@ function decision(value: (req: StepRequest) => { value: number; id: string }) {
       component: "export",
       owner: "@reports-team",
       confidence: { severity: 0.85, component: 0.9, owner: 0.8 },
-      impact: { summary: "Error rate rose after v1.4.0", metrics: [{ name: "export.error_rate.current_mean", value: v.value, unit: "ratio", query_id: v.id }] },
+      impact: { summary: "Error rate rose after v1.4.0", metrics: [{ name: "export.error_rate.current_mean", value: v.value, unit: "ratio", query_id: v.id, field: "/current_mean" }] },
       evidence: ["Repro capsule fails 3/3", "Change point at 10:00 follows deploy v1.4.0"],
       rationale: "Empty input reaches rows[0].total.",
     });
@@ -153,6 +154,57 @@ test("dedupe: same frames with a different property, and generic frame-less erro
   const invite = "Inviting a teammate fails\n\nTypeError: Cannot read properties of undefined (reading 'id')";
   assert.equal(fingerprint(invoice).hash, null, "no in-app frames: no exact-signature hash");
   assert.ok(similarity(item(invoice), item(invite)) < 0.9, "identical generic error, different features: not an auto-duplicate");
+});
+
+/* ------------------------------ grounding gate ------------------------------ */
+
+const LOG = new Map<string, QueryRecord>([
+  ["q:1", { query_id: "q:1", query: { tool: "obs_metrics_query", metric: "export.error_rate" }, result: { points: 24, baseline_mean: 0.0125, current_mean: 0.098, min: 0.01, max: 0.2051 } }],
+  ["q:2", { query_id: "q:2", query: { tool: "obs_logs_search", query: "TypeError" }, result: { matches: 412, templates: [{ template: "TypeError …", count: 377 }] } }],
+  ["q:3", { query_id: "q:3", query: { tool: "obs_metrics_query", metric: "cpu.busy_pct" }, result: { current_mean: 9.8 } }],
+  ["q:4", { query_id: "q:4", query: { tool: "obs_metrics_query", metric: "api.latency_p95_ms" }, result: { current_mean: 1187.333333 } }],
+]);
+const claim = (value: number, field: string | undefined, extra: Partial<MetricClaim> = {}): MetricClaim => ({ name: "export error rate", value, unit: "ratio", query_id: "q:1", ...(field !== undefined ? { field } : {}), ...extra });
+const ok = (c: MetricClaim) => assert.deepEqual(groundingFailures([c], LOG), [], JSON.stringify(c));
+const rejected = (c: MetricClaim, why: RegExp) => {
+  const f = groundingFailures([c], LOG);
+  assert.equal(f.length, 1, JSON.stringify(c));
+  assert.match(f[0]!, why);
+};
+
+test("grounding: a real number under the wrong field is rejected", () => {
+  rejected(claim(0.0125, "/current_mean"), /current_mean of q:1 is 0\.098/); // the baseline reported as current
+  rejected(claim(24, "/current_mean", { unit: "ms" }), /neither/); // the number of points
+  rejected(claim(0.0125, "/baseline_mean", { name: "export.error_rate.current_mean" }), /name says current_mean but the field is \/baseline_mean/);
+  rejected(claim(0.098, "/p99"), /does not exist.*\/current_mean/);
+  rejected(claim(0.098, "/templates/0/template", { query_id: "q:2" }), /not a number/);
+  rejected(claim(0.098, undefined), /no field/);
+  rejected(claim(0.098, "/current_mean", { query_id: "q:9" }), /unknown query_id q:9 \(recorded: q:1/);
+});
+
+test("grounding: faithful rounding, ratio ↔ percent and nested values are accepted", () => {
+  ok(claim(0.098, "/current_mean"));
+  ok(claim(0.1, "/current_mean")); // rounded to the precision shown
+  ok(claim(1187.3, "current_mean", { query_id: "q:4", unit: "ms" })); // a pointer without the leading slash
+  ok(claim(1187, "/current_mean", { query_id: "q:4", unit: "ms" }));
+  ok(claim(9.8, "/current_mean", { unit: "percent" })); // ratio → percent
+  ok(claim(10, "/current_mean", { unit: "%" }));
+  ok(claim(0.098, "/current_mean", { query_id: "q:3", unit: "ratio" })); // percent field → ratio
+  ok(claim(9.8, "/current_mean", { query_id: "q:3", unit: "percent" }));
+  ok(claim(377, "/templates/0/count", { query_id: "q:2", unit: "lines" }));
+  ok(claim(0.098 + 1e-12, "/current_mean")); // float noise
+});
+
+test("grounding: wrong rounding, lossy rounding and unit changes are rejected", () => {
+  rejected(claim(0.11, "/current_mean"), /neither/); // 0.098 does not round to 0.11
+  rejected(claim(1188, "/current_mean", { query_id: "q:4", unit: "ms" }), /neither/);
+  rejected(claim(0, "/current_mean"), /neither/); // rounding a non-zero value to zero
+  ok(claim(0.2, "/max", { name: "export.error_rate.max" })); // 0.2051 → 0.2 keeps the meaning…
+  rejected(claim(0.01, "/baseline_mean"), /neither/); // …0.0125 → 0.01 is off by 20%
+  rejected(claim(9.8, "/current_mean"), /neither/); // a percent number with a ratio unit
+  rejected(claim(0.098, "/current_mean", { unit: "percent" }), /9\.8 as a percent/);
+  rejected(claim(1.187, "/current_mean", { query_id: "q:4", unit: "s" }), /neither/); // no ms → s conversion
+  rejected(claim(-0.098, "/current_mean"), /neither/);
 });
 
 test("bug triage: reproduce, observe, ground, decide, act", async () => {

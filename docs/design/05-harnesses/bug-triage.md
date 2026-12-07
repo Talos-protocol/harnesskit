@@ -135,6 +135,8 @@ Method (E14): check explanations in the order **state → environment → config
 
 **Grounding check (gate, E9).** Every numeric value and timestamp in the `TriageDecision` must match an observability query result or an intake field, within tolerance. Any ungrounded number fails the gate, which returns to P6 with the list of offending values. This removes the most damaging failure: a confident, made-up metric.
 
+Each impact metric cites a `query_id` and a `field`, a JSON pointer into that query's result (`/current_mean`, `/templates/0/count`). The gate rejects the metric when the query is unknown, the pointer does not resolve to a number, or a name of the form `<metric>.<key>` names a different key than the pointer. It also rejects a value that does not match the number at the pointer. Matching allows float noise and rounding to the precision shown (within half a unit of the last decimal and at most 5% off, never to zero). The only unit conversion allowed is ratio ↔ percent (`0.098` ↔ `9.8` with unit `percent`). Any other unit must be the field's own. Matching a number at a stated pointer, instead of any number anywhere in the result, catches a real number reported under the wrong field, such as the baseline reported as the current value.
+
 **Triage state machine.** Every issue ends with exactly one category label (`bug` | `enhancement`) and exactly one state label (`needs-triage` | `needs-info` | `ready-for-agent` | `ready-for-human` | `wontfix`). `ready-for-agent` is the hand-off to the Coding Agent. Every comment the harness posts starts with an AI-disclosure line.
 
 Decision policy (code, team-owned):
@@ -172,7 +174,7 @@ TriageCase {
 
 TriageDecision {
   duplicate_of?, reproduced: "yes" | "no" | "not_attempted",
-  impact?: { summary, metrics: [{ name, value, unit, window, query_id }] },
+  impact?: { summary, metrics: [{ name, value, unit, window, query_id, field }] },   # field: JSON pointer into the query result
   onset?: { at, candidate_change?, evidence_route: "bisect" | "correlation" | "both" },
   culprit_commit?, severity: "s0" | "s1" | "s2" | "s3", component, owner?,
   confidence: { duplicate?, severity, component, owner?, attribution? },   # calibrated per field

@@ -38,5 +38,5 @@ export const CLASSIFY = `${SHARED}
 Phase: classify. Produce the triage decision.
 - category: bug or enhancement. state: exactly one of needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix.
 - severity from measured impact when available: s0 data loss / security exposure / outage; s1 major function broken for many users; s2 broken with workaround or few users; s3 minor.
-- Every number in impact.metrics must be copied exactly from a query result, with its query_id. Do not compute or estimate numbers.
+- Every number in impact.metrics must come from one recorded query result. Give its query_id and its field: a JSON pointer into that query's result, e.g. /current_mean or /templates/0/count. The value must be the number at that pointer, copied or rounded to fewer decimals; a ratio may be given as a percent with unit "percent". Name the metric for what that field measures (current_mean is not baseline_mean, log lines are not users). Do not compute or estimate numbers.
 - Calibrate confidence honestly; low confidence routes the decision to a human.`;

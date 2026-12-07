@@ -192,7 +192,7 @@ const decision = (value: (req: StepRequest) => { value: number; id: string }) =>
   return call("submit_decision", {
     category: "bug", state: "ready-for-agent", severity: "s2", component: "export", owner: "@reports-team",
     confidence: { severity: 0.85, component: 0.9, owner: 0.8 },
-    impact: { summary: "Error rate rose after v1.4.0", metrics: [{ name: "export.error_rate.current_mean", value: v.value, unit: "ratio", query_id: v.id }] },
+    impact: { summary: "Error rate rose after v1.4.0", metrics: [{ name: "export.error_rate.current_mean", value: v.value, unit: "ratio", query_id: v.id, field: "/current_mean" }] },
     evidence: ["repro capsule fails 3/3"], rationale: "Empty input reaches rows[0].total.",
   });
 };
