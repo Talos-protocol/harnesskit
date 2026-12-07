@@ -1,0 +1,119 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  typescript:
+    name: TypeScript (reference implementation + agents)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ts
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: ts/pnpm-lock.yaml
+      - run: git config --global user.email ci@harnesskit.invalid && git config --global user.name ci
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+
+  python:
+    name: Python
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: python
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run pytest -q
+
+  rust:
+    name: Rust
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: rust
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - run: cargo test --locked
+
+  conformance:
+    name: Cross-language conformance
+    runs-on: ubuntu-latest
+    needs: [typescript, python, rust]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: astral-sh/setup-uv@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - run: cargo build --locked --manifest-path rust/Cargo.toml
+      - run: cd python && uv sync --locked
+      - run: python3 conformance/run.py
+
+  cli:
+    name: CLI and registry
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: git config --global user.email ci@harnesskit.invalid && git config --global user.name ci
+      - run: cd ts && pnpm install --frozen-lockfile
+      - run: cd cli && pnpm install --frozen-lockfile
+      - run: cd cli && pnpm typecheck && pnpm test
+      - run: node cli/scripts/build-registry.ts --check
+
+  site:
+    name: Site (build, lint, verification harness)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: cd ts && pnpm install --frozen-lockfile
+      - run: cd cli && pnpm install --frozen-lockfile
+      - run: cd site && pnpm install --frozen-lockfile
+      - run: cd site && pnpm exec playwright install --with-deps chromium
+      - run: cd site && pnpm lint
+      - run: cd site && pnpm verify --json
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-verify-report
+          path: site/harness/out/
