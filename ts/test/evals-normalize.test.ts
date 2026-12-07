@@ -18,3 +18,8 @@ test("normalizedTrajectory: numeric timings and commit shas are volatile; everyt
   const c = normalizedTrajectory(journal({ result: { startedAtMs: 1, durationMs: 1, sha: "abcdef1", files: 4 } }));
   assert.notEqual(a, c, "a real difference still shows");
 });
+
+test("normalizedTrajectory: sha256 digests (input hashes over commit ids) are volatile too", () => {
+  const h = (x: string) => normalizedTrajectory(journal({ name: "gate.tree_unchanged", input_hash: x }));
+  assert.equal(h("551843666e4255fe1529b46be64a0d3fcb147485186582da28a8a7d090fce339"), h("86101de2b1bdb36a1e9832e77b5f06d1e5a600ed5c600b1686ee8001d1be6cec"));
+});

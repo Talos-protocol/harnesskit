@@ -354,7 +354,7 @@ const TIMING_KEY = /(?:At|_at|Ms|_ms|^ms$|duration|elapsed|latency)$/i;
 
 /** Replace volatile parts structurally: commit hashes and run dirs inside strings, timings by key. */
 function scrub(v: unknown, key = ""): unknown {
-  if (typeof v === "string") return v.replace(/\b[0-9a-f]{7,40}\b/g, "<sha>").replace(/\/[^"\s]*\/hk-eval-durable-[^/"\s]+/g, "<dir>");
+  if (typeof v === "string") return v.replace(/\b(?:[0-9a-f]{64}|[0-9a-f]{7,40})\b/g, "<sha>").replace(/\/[^"\s]*\/hk-eval-durable-[^/"\s]+/g, "<dir>");
   if (typeof v === "number") return TIMING_KEY.test(key) ? 0 : v;
   if (Array.isArray(v)) return v.map((x) => scrub(x, key));
   if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, scrub(x, k)]));
