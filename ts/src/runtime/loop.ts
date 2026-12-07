@@ -90,12 +90,7 @@ export async function runLoop(ctx: DurableContext, cfg: LoopConfig): Promise<Loo
     const resultParts: Part[] = [];
     let submitted: { name: string; input: unknown } | undefined;
     for (const call of calls) {
-      ctx.emit("tool.call", { phase, step, call_id: call.id, name: call.name, input: call.input });
-      const out = await executeTool(ctx, tools.get(call.name), call, cfg.hooks, redact);
-      const max = tools.get(call.name)?.spec.max_result_chars ?? DEFAULT_MAX_RESULT_CHARS;
-      const content = truncateCodePoints(out.content, max);
-      const isError = out.is_error === true;
-      ctx.emit("tool.result", { phase, step, call_id: call.id, is_error: isError, content });
+      const { content, is_error: isError } = await runToolCall(ctx, tools, call, { phase, step, hooks: cfg.hooks, redact });
       const part: ToolResultPart = { type: "tool_result", call_id: call.id, content: [{ type: "text", text: content }], is_error: isError };
       resultParts.push(part);
       if (!isError && tools.get(call.name)?.terminal && !submitted) submitted = { name: call.name, input: call.input };
@@ -114,6 +109,29 @@ export async function runLoop(ctx: DurableContext, cfg: LoopConfig): Promise<Loo
   function done(outcome: LoopOutcome, steps: number): LoopResult {
     return { outcome, messages, final_text: finalText, steps, usage: { ...usage } };
   }
+}
+
+/**
+ * One tool call as the loop journals it: `tool.call`, then guard, input check
+ * and the tool's activity (redacted inside it), then truncation and
+ * `tool.result`. Exported so a harness session driven by an external agent
+ * (kernel/session.ts) executes tools exactly as the loop does; `step` is
+ * omitted from the events when there is no model step.
+ */
+export async function runToolCall(
+  ctx: DurableContext,
+  tools: Map<string, Tool>,
+  call: ToolCallPart,
+  opts: { phase: string; step?: number; hooks?: Hooks | undefined; redact: Redactor },
+): Promise<{ content: string; is_error: boolean }> {
+  const where = opts.step === undefined ? { phase: opts.phase } : { phase: opts.phase, step: opts.step };
+  ctx.emit("tool.call", { ...where, call_id: call.id, name: call.name, input: call.input });
+  const out = await executeTool(ctx, tools.get(call.name), call, opts.hooks, opts.redact);
+  const max = tools.get(call.name)?.spec.max_result_chars ?? DEFAULT_MAX_RESULT_CHARS;
+  const content = truncateCodePoints(out.content, max);
+  const isError = out.is_error === true;
+  ctx.emit("tool.result", { ...where, call_id: call.id, is_error: isError, content });
+  return { content, is_error: isError };
 }
 
 async function executeTool(ctx: DurableContext, tool: Tool | undefined, call: ToolCallPart, hooks: Hooks | undefined, redact: Redactor): Promise<ToolOutput> {

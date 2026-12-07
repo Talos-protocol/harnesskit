@@ -77,21 +77,25 @@ test("e2e: init + add coding-harness produces a tree that type-checks and import
 
   const dry = cli(["add", "coding-harness", "--dry-run", "--cwd", dir]);
   assert.equal(dry.code, 0, dry.stderr);
-  assert.match(dry.stdout, /Would add 16 files/);
+  assert.match(dry.stdout, /Would add 22 files/);
   assert.equal(existsSync(join(dir, "harness")), false, "dry run writes nothing");
 
   const r = cli(["add", "coding-harness", "--cwd", dir]);
   assert.equal(r.code, 0, r.stderr);
-  assert.match(r.stdout, /coding-harness \+ 8 dependencies/);
-  assert.match(r.stdout, /Added 16 files to harness\//);
+  assert.match(r.stdout, /coding-harness \+ 9 dependencies/);
+  assert.match(r.stdout, /Added 22 files to harness\//);
   assert.match(r.stdout, /npm install -D @types\/node@\^24/);
   for (const f of ["core/types.ts", "core/jcs.ts", "durable/context.ts", "runtime/loop.ts", "sandbox/sandbox.ts", "env/probe.ts", "env/diff.ts", "tools/code.ts", "common.ts", "coding/index.ts", "coding/prompts.ts"]) {
     assert.ok(existsSync(join(dir, "harness", f)), `copied ${f}`);
   }
-  // harnesses/coding/index.ts → coding/index.ts: "../../core/jcs.ts" must become "../core/jcs.ts".
+  // recipes/coding/index.ts → coding/recipe.ts: "../../core/jcs.ts" must become "../core/jcs.ts".
+  const recipe = readFileSync(join(dir, "harness/coding/recipe.ts"), "utf8");
+  assert.match(recipe, /from "\.\.\/core\/jcs\.ts"/);
+  assert.match(recipe, /from "\.\.\/kernel\/index\.ts"/);
+  assert.doesNotMatch(recipe, /\.\.\/\.\.\//);
+  // harnesses/coding/index.ts → coding/index.ts re-exports the recipe next to it.
   const index = readFileSync(join(dir, "harness/coding/index.ts"), "utf8");
-  assert.match(index, /from "\.\.\/core\/jcs\.ts"/);
-  assert.match(index, /from "\.\.\/common\.ts"/);
+  assert.match(index, /from "\.\/recipe\.ts"/);
   assert.doesNotMatch(index, /\.\.\/\.\.\//);
 
   const tc = typecheck(dir, "harness");
@@ -151,7 +155,7 @@ test("diff shows local edits as a unified diff; --exit-code fails on drift", () 
   assert.equal(cli(["add", "coding-harness", "--cwd", dir]).code, 0);
   const clean = cli(["diff", "--exit-code", "--cwd", dir]);
   assert.equal(clean.code, 0);
-  assert.match(clean.stdout, /✓ coding-harness matches the registry \(3 files\)/);
+  assert.match(clean.stdout, /✓ coding-harness matches the registry \(4 files\)/);
 
   const f = join(dir, "harness/tools/code.ts");
   writeFileSync(f, readFileSync(f, "utf8").replace("const VIEW_WINDOW = 100;", "const VIEW_WINDOW = 250; // wider"));

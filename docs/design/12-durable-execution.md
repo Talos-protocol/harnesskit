@@ -37,7 +37,7 @@ The journal **is** the trajectory (01 §4), extended with execution events:
 |---|---|
 | `activity.scheduled` / `activity.started` / `activity.completed` / `activity.failed` | Lifecycle of every side-effecting call, with idempotency key and attempt |
 | `timer.set` / `timer.fired` | Durable sleeps and deadlines |
-| `signal.received` | External input: approval decisions, human answers, cancel requests |
+| `signal.received` | External input: approval decisions, human answers, cancel requests, and service-mode requests from an external agent (`signal: "session.request"`, [15 §5.3](15-harness-kernel.md)) |
 | `lease.acquired` / `lease.renewed` / `lease.lost` | Which worker owns the run |
 | `checkpoint.saved` | State snapshot for fast resume (§7) |
 | `run.suspended` / `run.resumed` | Waiting with no worker attached |

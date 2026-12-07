@@ -86,6 +86,8 @@ A host-mode run's manifest records `driver: "host:<id>"`, the host version, the 
 
 ### 3.1 Run handles and the state machine
 
+The session behind these tools is `HarnessSession` ([15](15-harness-kernel.md)). It already runs the state machine, the server-side gates and the diff backstop described here, and its requests are idempotent by request id. The MCP transport, leases and handle expiry are not built yet.
+
 The current MCP specification (2026-07-28) is **stateless**: no connection-scoped session, tool lists must not vary per connection, and stateful servers should return explicit handles. So:
 
 - `run_start` creates a run and returns `run_id`, a high-entropy opaque handle. Every other tool takes `run_id` explicitly. The server keeps nothing in memory that matters; all state is in `.harnesskit/runs/<run_id>/` (gitignored) and is rebuilt from the journal, as in 12.

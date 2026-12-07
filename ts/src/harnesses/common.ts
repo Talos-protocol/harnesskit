@@ -273,8 +273,23 @@ export type PhaseResult<T> = { output: T; loop: LoopResult };
  */
 export async function runPhase<T>(ctx: DurableContext, p: PhaseSpec): Promise<PhaseResult<T>> {
   ctx.emit("phase.started", { phase: p.phase });
+  const loop = await runPhaseLoop(ctx, p);
+  ctx.emit("phase.finished", { phase: p.phase, outcome: loop.outcome, steps: loop.steps });
+  if (loop.outcome !== "submitted" || !loop.submitted) {
+    throw new PhaseFailed(p.phase, `ended with ${loop.outcome} without calling ${p.submit.spec.name}`);
+  }
+  return { output: loop.submitted.input as T, loop };
+}
+
+/**
+ * The model loop of one phase attempt, without the phase.started and
+ * phase.finished events around it. `runPhase` wraps it; the kernel's embedded
+ * driver (kernel/drivers/embedded.ts) calls it directly, because there the
+ * harness session owns the phase lifecycle.
+ */
+export function runPhaseLoop(ctx: DurableContext, p: PhaseSpec): Promise<LoopResult> {
   const messages = typeof p.input === "string" ? [userMessage(p.input)] : p.input;
-  const loop = await runLoop(ctx, {
+  return runLoop(ctx, {
     model: p.model,
     adapter: p.adapter,
     system: `[phase:${p.phase}]\n${p.system}`,
@@ -287,11 +302,6 @@ export async function runPhase<T>(ctx: DurableContext, p: PhaseSpec): Promise<Ph
     ...(p.hooks ? { hooks: p.hooks } : {}),
     ...(p.redact !== undefined ? { redact: p.redact } : {}),
   });
-  ctx.emit("phase.finished", { phase: p.phase, outcome: loop.outcome, steps: loop.steps });
-  if (loop.outcome !== "submitted" || !loop.submitted) {
-    throw new PhaseFailed(p.phase, `ended with ${loop.outcome} without calling ${p.submit.spec.name}`);
-  }
-  return { output: loop.submitted.input as T, loop };
 }
 
 /** Continue a phase conversation with harness feedback (e.g. a failed gate). */

@@ -60,7 +60,7 @@ Flags: `--dir`, `--registry`, `--language ts`, `--model`, `--reviewer`, `--worke
 
 ### `add <item...>`
 
-Copies each item and its transitive `registryDependencies` into the install dir. Relative imports are rewritten to the copied locations (e.g. `harnesses/coding/index.ts` → `harness/coding/index.ts`, with `../../core/jcs.ts` → `../core/jcs.ts`), so the tree compiles standalone. Files you have modified are kept unless you pass `--overwrite` or confirm the prompt. Files identical to the registry are skipped.
+Copies each item and its transitive `registryDependencies` into the install dir. Relative imports are rewritten to the copied locations (e.g. `recipes/coding/index.ts` → `harness/coding/recipe.ts`, with `../../core/jcs.ts` → `../core/jcs.ts`), so the tree compiles standalone. Files you have modified are kept unless you pass `--overwrite` or confirm the prompt. Files identical to the registry are skipped.
 
 ```bash
 harnesskit add coding-harness                   # + 7 dependencies, 12 files

@@ -1,0 +1,44 @@
+{
+  "$schema": "../schema/item.schema.json",
+  "name": "kernel",
+  "type": "runtime",
+  "title": "Harness kernel",
+  "description": "defineHarness (phases, tools, guards, gates, budgets, case file, profiles) and HarnessSession: one durable run, driven by our model loop (embedded driver) or by an external agent with idempotent requests (service mode).",
+  "status": "experimental",
+  "files": [
+    {
+      "path": "kernel/index.ts",
+      "target": "kernel/index.ts"
+    },
+    {
+      "path": "kernel/harness.ts",
+      "target": "kernel/harness.ts"
+    },
+    {
+      "path": "kernel/session.ts",
+      "target": "kernel/session.ts"
+    },
+    {
+      "path": "kernel/schema.ts",
+      "target": "kernel/schema.ts"
+    },
+    {
+      "path": "kernel/drivers/embedded.ts",
+      "target": "kernel/drivers/embedded.ts"
+    }
+  ],
+  "dependencies": [],
+  "devDependencies": [
+    "@types/node@^24"
+  ],
+  "registryDependencies": [
+    "core-types",
+    "jcs",
+    "durable",
+    "runtime",
+    "sandbox",
+    "env-probe",
+    "harness-common"
+  ],
+  "docs": "docs/design/15-harness-kernel.md"
+}

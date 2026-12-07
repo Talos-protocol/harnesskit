@@ -11,11 +11,15 @@
       "target": "coding/index.ts"
     },
     {
-      "path": "harnesses/coding/bootstrap.ts",
+      "path": "recipes/coding/index.ts",
+      "target": "coding/recipe.ts"
+    },
+    {
+      "path": "recipes/coding/bootstrap.ts",
       "target": "coding/bootstrap.ts"
     },
     {
-      "path": "harnesses/coding/prompts.ts",
+      "path": "recipes/coding/prompts.ts",
       "target": "coding/prompts.ts"
     }
   ],
@@ -31,7 +35,8 @@
     "sandbox",
     "env-probe",
     "code-tools",
-    "harness-common"
+    "harness-common",
+    "kernel"
   ],
   "docs": "docs/design/05-harnesses/coding-agent.md"
 }
