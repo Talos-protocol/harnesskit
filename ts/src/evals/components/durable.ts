@@ -98,7 +98,7 @@ export const durableCrashResume: ComponentEval = {
         reference_outcome: r.ref_outcome,
         journal_events: r.journal_events,
         after_append: summary(appendRows),
-        after_effect: r.injectable_effects ? { side_effects: r.side_effects, ...summary(effectRows) } : "not injectable (the harness builds its own sandbox)",
+        after_effect: r.injectable_effects ? { side_effects: r.side_effects, ...summary(effectRows) } : "not injected: the harness exposes no sandbox or tracker to wrap (multi builds its own; research has no external effects)",
         crashed_as_injected: r.rows.filter((x) => x.crashed).length,
         trajectory_divergent_points: r.rows.filter((x) => x.recovered && !x.sameTrajectory).map((x) => x.point),
       };
