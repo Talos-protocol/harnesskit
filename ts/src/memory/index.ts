@@ -2,10 +2,23 @@
  * HarnessKit memory (doc 16 §3.6): project notes, procedural playbooks and an
  * episodic index, behind a write gate, with journaled reads and frozen/off modes.
  */
+import { gateBullet } from "./gate.ts";
 import { loadNotes, readNote, renderIndex, searchNotes } from "./notes.ts";
 import { memoryPaths, type MemoryPaths } from "./paths.ts";
-import { proposeNote } from "./proposals.ts";
-import type { GateOptions, MemoryMode, MemoryOptions, Note, NoteDraft, NoteHit, ProposalResult, Provenance } from "./types.ts";
+import { applyDelta, fold, type FoldedBullet, playbookPath, rank, readDeltas } from "./playbook.ts";
+import { proposeNote, quarantineBullet } from "./proposals.ts";
+import type {
+  Bullet,
+  BulletDelta,
+  GateOptions,
+  MemoryMode,
+  MemoryOptions,
+  Note,
+  NoteDraft,
+  NoteHit,
+  ProposalResult,
+  Provenance,
+} from "./types.ts";
 
 export type * from "./types.ts";
 export { Bm25Index, tokenize } from "./bm25.ts";
@@ -19,11 +32,19 @@ export type ProjectMemory = {
   propose(note: NoteDraft, provenance: Provenance): ProposalResult;
 };
 
+export type ProceduralMemory = {
+  /** This harness's bullets for `phase` (and phase `*`), best first. */
+  top(phase: string, k?: number): Promise<Bullet[]>;
+  /** Gate a delta and append it to the playbook log. Untrusted deltas are quarantined, not applied. */
+  propose(delta: BulletDelta, provenance: Provenance): ProposalResult;
+};
+
 export type Memory = {
   readonly mode: MemoryMode;
   readonly harness: string;
   readonly root: string;
   readonly project: ProjectMemory;
+  readonly procedural: ProceduralMemory;
 };
 
 export class MemoryFrozenError extends Error {
@@ -37,12 +58,14 @@ export class MemoryFrozenError extends Error {
 type Source = {
   notes(): Note[];
   note(id: string): Note | undefined;
+  bullets(): Map<string, FoldedBullet>;
 };
 
-function liveSource(paths: MemoryPaths): Source {
+function liveSource(paths: MemoryPaths, harness: string): Source {
   return {
     notes: () => loadNotes(paths.root, paths.notes),
     note: (id) => readNote(paths.root, paths.notes, id),
+    bullets: () => fold(readDeltas(playbookPath(paths.playbooks, harness))),
   };
 }
 
@@ -53,7 +76,7 @@ export function openMemory(opts: MemoryOptions): Memory {
   const paths = memoryPaths(root);
   const clock = opts.clock ?? (() => new Date().toISOString());
   const gate: GateOptions = { redactor: opts.redactor, allowedHosts: opts.allowedHosts, limits: opts.limits };
-  const src = liveSource(paths);
+  const src = liveSource(paths, harness);
 
   /** Journal a read when a durable context is attached; replay returns the recorded result. */
   const journaled = async <T>(op: string, input: Record<string, unknown>, fn: () => T): Promise<T> => {
@@ -74,5 +97,19 @@ export function openMemory(opts: MemoryOptions): Memory {
     },
   };
 
-  return { mode, harness, root, project };
+  const procedural: ProceduralMemory = {
+    top: (phase, k = DEFAULT_K) => journaled("top", { phase, k }, () => (off ? [] : rank(src.bullets().values(), phase, k))),
+    propose: (delta, provenance) => {
+      if (off) return { status: "skipped", reasons: ["memory.off"] };
+      const v = gateBullet(delta, provenance, gate);
+      if (v.status === "reject") return { status: "rejected", reasons: v.reasons };
+      const now = clock();
+      if (v.status === "quarantine") return quarantineBullet(paths, harness, delta, provenance, v, now);
+      const r = applyDelta(playbookPath(paths.playbooks, harness), delta, provenance, now);
+      if (!r.applied && !r.reasons.includes("duplicate")) return { status: "rejected", reasons: r.reasons };
+      return { status: "proposed", id: r.id, reasons: r.reasons };
+    },
+  };
+
+  return { mode, harness, root, project, procedural };
 }
