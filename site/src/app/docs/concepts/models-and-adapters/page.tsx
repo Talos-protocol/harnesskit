@@ -134,7 +134,7 @@ export default function Page() {
 
       <H2 id="scripted">Scripted adapters</H2>
       <P>
-        <C>ScriptedAdapter</C> returns pre-written results in order. <C>PhaseScriptAdapter</C> (in <C>harness-common</C>) picks a script by the
+        <C>ScriptedAdapter</C> returns pre-written results in order. <C>PhaseScriptAdapter</C> (in the <C>kernel</C> item&apos;s library) picks a script by the
         phase named in the system prompt and indexes it by the number of assistant turns so far, which makes scripted runs safe to crash and
         resume. The evals&apos; sanity runs, the crash-resume eval and most tests use these instead of a model.
       </P>

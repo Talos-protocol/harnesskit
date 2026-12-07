@@ -48,14 +48,16 @@ export default function Page() {
 
       <H2 id="sources">Sources</H2>
       <P>
-        Researchers use two tools, <C>web_search</C> and <C>web_fetch</C>, but both go through a <C>SourceProvider</C> interface. The provider that
-        exists, <C>FixtureSources</C>, serves a recorded corpus from a JSON file of documents (url, title, text, source type, publisher), so runs
-        are deterministic and replayable. Fetched text is treated as untrusted data.
+        Researchers use two tools, <C>web_search</C> and <C>web_fetch</C>, but both go through a <C>SourceProvider</C> interface.{" "}
+        <C>FixtureSources</C> serves a recorded corpus from a JSON file of documents (url, title, text, source type, publisher), so runs are
+        deterministic and replayable. <C>WebSourceProvider</C> searches the live web through the first provider in <C>search.order</C> whose key
+        is set (Brave, Tavily, Exa or SearXNG) and fetches pages itself over http(s) only, refusing private, loopback and link-local addresses,
+        redirects included. In host mode with no search key, the host searches and hands results in with <C>sources_add</C>. Fetched text is
+        treated as untrusted data either way.
       </P>
-      <Planned title="Planned: live sources">
+      <Planned title="Not yet live-verified">
         <p>
-          Live web search for research is not built. Until a live provider exists, the harness can only research the corpus you give it with{" "}
-          <code>--sources</code>.
+          The web providers are tested offline against mocked search APIs and pages. They have not been run against the live services yet.
         </p>
       </Planned>
 

@@ -90,8 +90,8 @@
       "name": "init",
       "path": "init",
       "aliases": [],
-      "summary": "Create harnesskit.json in this project",
-      "description": "Writes harnesskit.json (like shadcn's components.json): the target language,\nwhere `add` copies items, which registry to use and the default models for `run`.\nInteractive with sensible defaults; --yes (or a non-TTY / CI session) takes every default.",
+      "summary": "Create harnesskit.json, or connect agent hosts with --agent",
+      "description": "Writes harnesskit.json (like shadcn's components.json): the target language,\nwhere `add` copies items, which registry to use and the default models for `run`.\nInteractive with sensible defaults; --yes (or a non-TTY / CI session) takes every default.\n\nWith --agent, connects this repository to agent hosts instead (host mode, doc 14 §5):\nper host it writes the MCP server entry (`harnesskit serve --stdio`), the pre-tool hook\n(`harnesskit hook pre-tool --host <id>`) and the harness skills, plus a managed block in\nAGENTS.md (and an @AGENTS.md import in CLAUDE.md for Claude Code). Other entries in those\nfiles are kept; re-running is idempotent; --remove takes out exactly what it added.\nHosts: claude-code, codex, cursor (Grok Build), copilot, antigravity, devin; `auto` = detected.",
       "usage": "harnesskit init [options]",
       "group": "project",
       "passthrough": false,
@@ -169,6 +169,56 @@
           "multiple": false,
           "choices": null,
           "valueName": null
+        },
+        {
+          "name": "agent",
+          "short": null,
+          "type": "string",
+          "description": "Connect agent hosts: claude-code, codex, cursor, copilot, antigravity, devin, auto or all (comma-separated or repeated).",
+          "default": null,
+          "multiple": true,
+          "choices": null,
+          "valueName": "host"
+        },
+        {
+          "name": "harness",
+          "short": null,
+          "type": "string",
+          "description": "With --agent: harnesses to install skills for (default: every served harness).",
+          "default": null,
+          "multiple": true,
+          "choices": null,
+          "valueName": "name"
+        },
+        {
+          "name": "remove",
+          "short": null,
+          "type": "boolean",
+          "description": "With --agent: remove what init --agent added for those hosts.",
+          "default": null,
+          "multiple": false,
+          "choices": null,
+          "valueName": null
+        },
+        {
+          "name": "dry-run",
+          "short": null,
+          "type": "boolean",
+          "description": "With --agent: print every planned change as a unified diff; write nothing.",
+          "default": null,
+          "multiple": false,
+          "choices": null,
+          "valueName": null
+        },
+        {
+          "name": "launcher",
+          "short": null,
+          "type": "string",
+          "description": "With --agent: how hosts start harnesskit (default: npx --no-install harnesskit when package.json has it, else npx -y harnesskit@<version>).",
+          "default": null,
+          "multiple": false,
+          "choices": null,
+          "valueName": "cmd"
         }
       ],
       "examples": [
@@ -183,6 +233,18 @@
         {
           "description": "Install into src/agents and use a specific registry checkout",
           "command": "harnesskit init --yes --dir src/agents --registry ~/code/harnesskit/registry"
+        },
+        {
+          "description": "Connect Claude Code and Codex to the coding harness",
+          "command": "harnesskit init --agent claude-code,codex --harness coding"
+        },
+        {
+          "description": "Preview the changes for every detected host",
+          "command": "harnesskit init --agent auto --dry-run"
+        },
+        {
+          "description": "Disconnect Cursor",
+          "command": "harnesskit init --agent cursor --remove"
         }
       ],
       "subcommands": []
@@ -511,6 +573,232 @@
       "subcommands": []
     },
     {
+      "name": "skills",
+      "path": "skills",
+      "aliases": [],
+      "summary": "Work with skill packs (lint)",
+      "description": null,
+      "usage": "harnesskit skills <command> [options]",
+      "group": "project",
+      "passthrough": false,
+      "defaultSubcommand": null,
+      "args": [],
+      "flags": [],
+      "examples": [
+        {
+          "description": "Lint the repo's skill pack",
+          "command": "harnesskit skills lint"
+        },
+        {
+          "description": "CI: fail on warnings",
+          "command": "harnesskit skills lint skills --strict"
+        }
+      ],
+      "subcommands": [
+        {
+          "name": "lint",
+          "path": "skills lint",
+          "aliases": [],
+          "summary": "Lint a skill pack: format, completion criteria, references, metadata, evals",
+          "description": null,
+          "usage": "harnesskit skills lint [dir] [options]",
+          "group": "subcommand",
+          "passthrough": false,
+          "defaultSubcommand": null,
+          "args": [
+            {
+              "name": "dir",
+              "description": "Skill pack root (default: ./skills).",
+              "required": false,
+              "variadic": false,
+              "choices": null
+            }
+          ],
+          "flags": [
+            {
+              "name": "strict",
+              "short": null,
+              "type": "boolean",
+              "description": "Fail on warnings too.",
+              "default": null,
+              "multiple": false,
+              "choices": null,
+              "valueName": null
+            },
+            {
+              "name": "json",
+              "short": null,
+              "type": "boolean",
+              "description": "Print issues as JSON.",
+              "default": null,
+              "multiple": false,
+              "choices": null,
+              "valueName": null
+            }
+          ],
+          "examples": [
+            {
+              "description": "Lint the repo's skill pack",
+              "command": "harnesskit skills lint"
+            },
+            {
+              "description": "CI: fail on warnings",
+              "command": "harnesskit skills lint skills --strict"
+            }
+          ],
+          "subcommands": []
+        }
+      ]
+    },
+    {
+      "name": "memory",
+      "path": "memory",
+      "aliases": [],
+      "summary": "Review, approve, reject and consolidate the project's memory",
+      "description": null,
+      "usage": "harnesskit memory <command> [options]",
+      "group": "project",
+      "passthrough": false,
+      "defaultSubcommand": "review",
+      "args": [],
+      "flags": [],
+      "examples": [
+        {
+          "description": "What is waiting for review",
+          "command": "harnesskit memory review"
+        },
+        {
+          "description": "Promote a quarantined item",
+          "command": "harnesskit memory approve q-81be"
+        },
+        {
+          "description": "Consolidate",
+          "command": "harnesskit memory consolidate"
+        }
+      ],
+      "subcommands": [
+        {
+          "name": "review",
+          "path": "memory review",
+          "aliases": [],
+          "summary": "List memory proposals and quarantined items with provenance and the gate's reason",
+          "description": "Pending proposals are promoted by `memory consolidate` once two independent runs back them\n(or a human approves them). Quarantined items were held by the write gate (untrusted source,\ninjection-like text): only a human can promote them.",
+          "usage": "harnesskit memory review [options]",
+          "group": "subcommand",
+          "passthrough": false,
+          "defaultSubcommand": null,
+          "args": [],
+          "flags": [],
+          "examples": [
+            {
+              "description": "What is waiting for review",
+              "command": "harnesskit memory review"
+            },
+            {
+              "description": "As JSON",
+              "command": "harnesskit memory review --json"
+            }
+          ],
+          "subcommands": []
+        },
+        {
+          "name": "approve",
+          "path": "memory approve",
+          "aliases": [],
+          "summary": "Promote a proposal or quarantined item into memory as source: human",
+          "description": null,
+          "usage": "harnesskit memory approve <id> [options]",
+          "group": "subcommand",
+          "passthrough": false,
+          "defaultSubcommand": null,
+          "args": [
+            {
+              "name": "id",
+              "description": "Proposal id (from `memory review`), or a unique prefix of one.",
+              "required": true,
+              "variadic": false,
+              "choices": null
+            }
+          ],
+          "flags": [
+            {
+              "name": "note",
+              "short": null,
+              "type": "string",
+              "description": "Evidence to record with the approval (why it is right).",
+              "default": null,
+              "multiple": false,
+              "choices": null,
+              "valueName": "text"
+            }
+          ],
+          "examples": [
+            {
+              "description": "Approve a quarantined note",
+              "command": "harnesskit memory approve p-3f2a9c1d"
+            },
+            {
+              "description": "Record why",
+              "command": "harnesskit memory approve q-81be --note \"checked against the migration docs\""
+            }
+          ],
+          "subcommands": []
+        },
+        {
+          "name": "reject",
+          "path": "memory reject",
+          "aliases": [],
+          "summary": "Delete a proposal or quarantined item",
+          "description": null,
+          "usage": "harnesskit memory reject <id> [options]",
+          "group": "subcommand",
+          "passthrough": false,
+          "defaultSubcommand": null,
+          "args": [
+            {
+              "name": "id",
+              "description": "Proposal id (from `memory review`), or a unique prefix of one.",
+              "required": true,
+              "variadic": false,
+              "choices": null
+            }
+          ],
+          "flags": [],
+          "examples": [
+            {
+              "description": "Drop a quarantined item",
+              "command": "harnesskit memory reject q-81be"
+            }
+          ],
+          "subcommands": []
+        },
+        {
+          "name": "consolidate",
+          "path": "memory consolidate",
+          "aliases": [],
+          "summary": "Dedupe, promote (≥ 2 independent runs or a human), expire and report stale notes",
+          "description": "Runs memory.consolidate() offline (no model): the same pass a harness can run between sessions.",
+          "usage": "harnesskit memory consolidate [options]",
+          "group": "subcommand",
+          "passthrough": false,
+          "defaultSubcommand": null,
+          "args": [],
+          "flags": [],
+          "examples": [
+            {
+              "description": "Consolidate and print the report",
+              "command": "harnesskit memory consolidate"
+            },
+            {
+              "description": "The ConsolidationReport as JSON",
+              "command": "harnesskit memory consolidate --json"
+            }
+          ],
+          "subcommands": []
+        }
+      ]
+    },
+    {
       "name": "run",
       "path": "run",
       "aliases": [],
@@ -609,7 +897,7 @@
           "name": "sources",
           "short": null,
           "type": "string",
-          "description": "research: source corpus JSON (live web search is not built yet).",
+          "description": "research: source corpus JSON. Without it: live web search (a key in BRAVE_API_KEY, TAVILY_API_KEY, EXA_API_KEY or SEARXNG_URL; order from harnesskit.json search.order).",
           "default": null,
           "multiple": false,
           "choices": null,
@@ -750,6 +1038,10 @@
           "command": "harnesskit run coding --repo . --task \"add(2, 3) returns -1; fix it\""
         },
         {
+          "description": "Same, on another provider (needs OPENAI_API_KEY and GEMINI_API_KEY)",
+          "command": "harnesskit run coding --task \"...\" --model openai:gpt-6.2-sol --reviewer gemini:gemini-4-hydrogen"
+        },
+        {
           "description": "Record model I/O, then replay the run offline",
           "command": "harnesskit run coding --task \"...\" --cassette fix.cassette --cassette-mode record"
         },
@@ -760,6 +1052,10 @@
         {
           "description": "Answer a question from a source corpus",
           "command": "harnesskit run research --question \"...\" --sources corpus.json"
+        },
+        {
+          "description": "Answer a question from the live web (needs a search key, e.g. BRAVE_API_KEY)",
+          "command": "harnesskit run research --question \"...\""
         },
         {
           "description": "Split a goal across several coding agents",
@@ -900,12 +1196,26 @@
               "multiple": false,
               "choices": null,
               "valueName": "prefix"
+            },
+            {
+              "name": "plan",
+              "short": null,
+              "type": "boolean",
+              "description": "Draw the run's plan DAG instead of the timeline (multi and research runs). With --json: the planToJson view model.",
+              "default": null,
+              "multiple": false,
+              "choices": null,
+              "valueName": null
             }
           ],
           "examples": [
             {
               "description": "Timeline of a run",
               "command": "harnesskit runs show coding-1a2b3c"
+            },
+            {
+              "description": "The plan DAG of a research or multi run, with node status, timing and the critical path",
+              "command": "harnesskit runs show research-1a2b3c --plan"
             },
             {
               "description": "Only tool calls and results",
@@ -1112,6 +1422,142 @@
             {
               "description": "Run the capsule in a container",
               "command": "harnesskit repro run 42 --image node:24-alpine"
+            }
+          ],
+          "subcommands": []
+        }
+      ]
+    },
+    {
+      "name": "serve",
+      "path": "serve",
+      "aliases": [],
+      "summary": "Run the HarnessKit MCP server (stdio or Streamable HTTP)",
+      "description": "The MCP server agent hosts start (written into their config by `init --agent`).\nTools: hk_open, hk_status, hk_call_tool, hk_submit, hk_verify, hk_finish, over the\nharness kernel's durable sessions in <root>/.harness/runs/. A restarted server reopens\nruns by run id. stdio is the default. --http binds to 127.0.0.1; any other --host needs\na bearer token in HARNESSKIT_MCP_TOKEN, and a set token is required on every request.",
+      "usage": "harnesskit serve [options]",
+      "group": "runs",
+      "passthrough": false,
+      "defaultSubcommand": null,
+      "args": [],
+      "flags": [
+        {
+          "name": "stdio",
+          "short": null,
+          "type": "boolean",
+          "description": "Serve over stdin/stdout (default).",
+          "default": null,
+          "multiple": false,
+          "choices": null,
+          "valueName": null
+        },
+        {
+          "name": "http",
+          "short": null,
+          "type": "string",
+          "description": "Serve Streamable HTTP on this port at /mcp (0 picks a free port).",
+          "default": null,
+          "multiple": false,
+          "choices": null,
+          "valueName": "port"
+        },
+        {
+          "name": "host",
+          "short": null,
+          "type": "string",
+          "description": "HTTP bind address. Anything but loopback needs HARNESSKIT_MCP_TOKEN.",
+          "default": "127.0.0.1",
+          "multiple": false,
+          "choices": null,
+          "valueName": "addr"
+        },
+        {
+          "name": "root",
+          "short": null,
+          "type": "string",
+          "description": "Repository the runs belong to (default: the working directory).",
+          "default": null,
+          "multiple": false,
+          "choices": null,
+          "valueName": "dir"
+        }
+      ],
+      "examples": [
+        {
+          "description": "What a host's MCP entry runs",
+          "command": "harnesskit serve --stdio"
+        },
+        {
+          "description": "Local HTTP endpoint",
+          "command": "harnesskit serve --http 8765"
+        },
+        {
+          "description": "Reachable from other machines (token required)",
+          "command": "HARNESSKIT_MCP_TOKEN=$(openssl rand -hex 32) harnesskit serve --http 8765 --host 0.0.0.0"
+        }
+      ],
+      "subcommands": []
+    },
+    {
+      "name": "hook",
+      "path": "hook",
+      "aliases": [],
+      "summary": "Hooks that agent hosts run (pre-tool guard)",
+      "description": null,
+      "usage": "harnesskit hook <command> [options]",
+      "group": "runs",
+      "passthrough": false,
+      "defaultSubcommand": null,
+      "args": [],
+      "flags": [],
+      "examples": [
+        {
+          "description": "Claude Code (.claude/settings.json PreToolUse)",
+          "command": "harnesskit hook pre-tool --host claude-code"
+        },
+        {
+          "description": "Try it by hand",
+          "command": "echo '{\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"test/a.test.js\"}}' | harnesskit hook pre-tool --host claude-code"
+        }
+      ],
+      "subcommands": [
+        {
+          "name": "pre-tool",
+          "path": "hook pre-tool",
+          "aliases": [],
+          "summary": "Judge a host's tool call against the active run's guards",
+          "description": "Reads the host's pre-tool hook payload on stdin, finds the active run from .harness/active.json,\nand answers in the host's own format: allow (exit 0, no output) or deny (Claude Code JSON\npermissionDecision, Codex exit 2, Cursor {permission}, Copilot {permissionDecision},\nAntigravity {decision}, Devin {decision: block} + exit 2). Nothing is run or journaled.\nNo active run: no decision. If the hook itself fails it warns and lets the call through.",
+          "usage": "harnesskit hook pre-tool [options]",
+          "group": "subcommand",
+          "passthrough": false,
+          "defaultSubcommand": null,
+          "args": [],
+          "flags": [
+            {
+              "name": "host",
+              "short": null,
+              "type": "string",
+              "description": "Which host's payload and answer format.",
+              "default": null,
+              "multiple": false,
+              "choices": [
+                "claude-code",
+                "codex",
+                "cursor",
+                "copilot",
+                "antigravity",
+                "devin"
+              ],
+              "valueName": "id"
+            }
+          ],
+          "examples": [
+            {
+              "description": "Claude Code (.claude/settings.json PreToolUse)",
+              "command": "harnesskit hook pre-tool --host claude-code"
+            },
+            {
+              "description": "Try it by hand",
+              "command": "echo '{\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"test/a.test.js\"}}' | harnesskit hook pre-tool --host claude-code"
             }
           ],
           "subcommands": []
@@ -1396,6 +1842,10 @@
     {
       "name": "HARNESSKIT_REGISTRY",
       "description": "Registry path or URL, used when neither --registry nor harnesskit.json sets one."
+    },
+    {
+      "name": "HARNESSKIT_MCP_TOKEN",
+      "description": "Bearer token for `serve --http`: required on every request when set, and required to bind anywhere but 127.0.0.1. Never printed."
     },
     {
       "name": "NO_COLOR",

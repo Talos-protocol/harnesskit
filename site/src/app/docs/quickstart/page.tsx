@@ -82,7 +82,7 @@ Next
       <CodeBlock
         lang="console"
         code={`$ harnesskit add coding-harness
-✓ Resolved coding-harness + 8 dependencies (core-types, jcs, durable, runtime, sandbox, env-probe, code-tools, harness-common)
+✓ Resolved coding-harness + 13 dependencies (core-types, jcs, durable, runtime, sandbox, env-probe, code-tools, storage, tools, context, memory, skills, kernel)
   registry ~/code/harnesskit/registry (local checkout)
 
   + harness/core/types.ts
@@ -97,12 +97,21 @@ Next
   + harness/env/diff.ts
   + harness/tools/code.ts
   + harness/tools/shell.ts
+  + harness/storage/index.ts
+  …
+  + harness/memory/index.ts
+  …
+  + harness/kernel/index.ts
+  + harness/kernel/harness.ts
+  + harness/kernel/session.ts
+  …
   + harness/common.ts
   + harness/coding/index.ts
+  + harness/coding/recipe.ts
   + harness/coding/bootstrap.ts
   + harness/coding/prompts.ts
 
-✓ Added 16 files to harness/
+✓ Added 64 files to harness/
 
 Install dependencies
   $ npm install -D @types/node@^24

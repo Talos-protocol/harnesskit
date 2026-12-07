@@ -19,7 +19,7 @@ import { Section, SectionHeader, gutter } from "@/components/ui/section";
 const PRIMITIVES = [
   { icon: History, item: "durable", body: "Append-only journal and positional replay. A crashed run resumes without repeating work." },
   { icon: Repeat2, item: "runtime", body: "The agent loop: model steps, tool calls, budgets and hooks, every one a durable activity." },
-  { icon: Workflow, item: "harness-common", body: "Phases that end in structured submissions, feedback after a failed gate, and the case file." },
+  { icon: Workflow, item: "kernel", body: "Phases that end in structured submissions, gates and guards, the case file, one durable session for any driver." },
   { icon: ShieldCheck, item: "sandbox", body: "Path confinement and a hermetic environment, locally or in a container from your own image." },
   { icon: FileCode2, item: "code-tools", body: "Windowed views, capped search, unique-match edits with stale-write protection." },
   { icon: Braces, item: "jcs", body: "Canonical JSON and SHA-256, byte-identical in TypeScript, Python and Rust." },

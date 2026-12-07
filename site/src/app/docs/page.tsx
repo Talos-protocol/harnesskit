@@ -83,16 +83,19 @@ export default function Page() {
         lang="console"
         title="harnesskit add coding-harness (output trimmed)"
         code={`$ harnesskit add coding-harness
-✓ Resolved coding-harness + 8 dependencies (core-types, jcs, durable, runtime, sandbox, env-probe, code-tools, harness-common)
+✓ Resolved coding-harness + 13 dependencies (core-types, jcs, durable, runtime, sandbox, env-probe, code-tools, storage, tools, context, memory, skills, kernel)
 
   + harness/core/types.ts
   + harness/durable/context.ts
   + harness/runtime/loop.ts
   + harness/env/probe.ts
   …
+  + harness/kernel/index.ts
+  + harness/common.ts
   + harness/coding/index.ts
+  + harness/coding/recipe.ts
 
-✓ Added 16 files to harness/`}
+✓ Added 64 files to harness/`}
       />
       <P>
         Runs write their state into <C>.harness/runs/&lt;run-id&gt;/</C> inside the repository they work on: the journal
@@ -125,10 +128,10 @@ export default function Page() {
       <H2 id="what-does-not">What does not exist yet</H2>
       <Planned title="Planned, not built">
         <p>
-          npm publishing and a hosted registry (today: run from a checkout); OpenAI, Google and OpenAI-compatible adapters; a host-driven mode
-          in which your own agent (Claude Code, Codex, Cursor, Copilot and others) drives a harness through an MCP server; harness ports to
-          Python and Rust; the memory layer (M2–M5); checkpoints; the elite-profile machinery; live web search for research; the HTTP
-          recording proxy; live-model eval results, the LLM judge and the L4 model matrix; results on public benchmarks.
+          npm publishing and a hosted registry (today: run from a checkout); harness ports to Python and Rust; checkpoints; the elite-profile
+          machinery in the recipes; the memory blackboard and vector recall; smoke tests of host mode inside each real host; the HTTP
+          recording proxy; live-model eval results, the LLM judge and the L4 model matrix; results on public benchmarks. The full list is on{" "}
+          <A href="/docs/status">Status</A>.
         </p>
       </Planned>
       <P>
