@@ -20,7 +20,7 @@ cd ~/bench/BrowseComp-Plus && .venv-hk/bin/python ~/harnesskit/evals/external/br
 
 ## Sanity checks
 
-- **Retrieval wiring** (`retrieval_sanity.py`, no model): BM25 for all 830 queries through the official searcher and index, scored with pyserini `trec_eval` against the official `qrel_evidence.txt` and `qrel_golds.txt`. It should reproduce the BM25 retrieval numbers BrowseComp-Plus reports.
+- **Retrieval wiring** (`retrieval_sanity.py`, no model): BM25 for all 830 queries through the official searcher and index (k = 1000), scored with trec_eval measures (`pytrec_eval`) against the official `qrel_evidence.txt` and `qrel_golds.txt`. On rudy-laptop it reproduced the paper's BM25 rows (evidence 1.18/4.66/13.65/1.63 vs 1.2/4.7/13.7/1.6): [`results/retrieval-sanity-2026-12-07.json`](results/retrieval-sanity-2026-12-07.json). It is resumable (`--max-queries N`, rerun until `summary.json` exists), because Anserini materialises every hit's document and an 8 GB host cannot hold 1000 long pages per query for long.
 - **Answer grading oracle:** gold answers in the official output format (`BrowseCompPlus.oracle`). Grading them needs the official LLM judge, so this check is pending until a key or a GPU host is available.
 
 The guarantee checks compare the final answer with the texts the agent actually retrieved: `ungrounded_numbers` and `unverifiable_quotes`.

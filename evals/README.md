@@ -140,7 +140,16 @@ Workspaces are gitignored. Published results must ship their trajectories.
 These checks validate **our wiring** to the official graders. They are never model scores. They ran on rudy-laptop (WSL2 Ubuntu 24.04, x86_64, 20 threads, about 8 GB RAM, Docker 29). Results are committed under `external/<bench>/results/`.
 
 - **SWT-bench Lite oracle:** the gold test patches through the official harness (`--predictions_path gold`) should resolve about 100%. See [`external/swt-bench-lite/results/`](external/swt-bench-lite/results/).
-- **BrowseComp-Plus retrieval:** BM25 through the official searcher and index, scored with `trec_eval` against the official qrels, should reproduce the BM25 retrieval numbers BrowseComp-Plus reports. Answer grading needs the official LLM judge (an API key or a GPU), so a graded oracle is pending. See [`external/browsecomp-plus/results/`](external/browsecomp-plus/results/).
+- **BrowseComp-Plus retrieval: reproduced.** BM25 ran through the official searcher and prebuilt index on all 830 queries with k = 1000, scored with trec_eval measures (`pytrec_eval`) against the official qrels:
+
+  | Qrels | R@5 | R@100 | R@1000 | nDCG@10 |
+  |---|---|---|---|---|
+  | Evidence, our run | 1.18 | 4.66 | 13.65 | 1.63 |
+  | Evidence, paper (Table 2) | 1.2 | 4.7 | 13.7 | 1.6 |
+  | Gold, our run | 1.39 | 6.10 | 17.28 | 1.66 |
+  | Gold, paper (Table 2) | 1.4 | 6.1 | 17.3 | 1.7 |
+
+  Every value matches to the paper's precision. Answer grading needs the official LLM judge (`OPENAI_API_KEY` for the gpt-4.1 evaluator, or a GPU for Qwen3-32B), so the gold-answer oracle through the judge is pending. See [`external/browsecomp-plus/results/`](external/browsecomp-plus/results/).
 
 ### Registered experiments
 
