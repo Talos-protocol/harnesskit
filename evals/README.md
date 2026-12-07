@@ -62,7 +62,7 @@ Snapshot (2026-12-07, after the fixes listed below; regenerate with `components`
 
 These fixtures were written before the fixes and were not edited afterwards. The first published snapshot (before the Phase 0 fixes) was: grounding 69.2%, dedup 65.0% / 60.0%, quote labels 88.0%, claim support 64.0%, code_edit 91.3%, validateDag 75.0%, globs 96.2%, hook matrix 72.3%, crash/resume 489/489.
 
-**These are component tests on our own labelled fixtures, not public benchmarks.** Public benchmark results (SWE-bench Pro, SWE-bench-Live, Terminal-Bench 2.0, SWT-bench, BrowseComp-Plus, RCAEval) are the headline numbers and are being added under `evals/external/`.
+**These are component tests on our own labelled fixtures, not public benchmarks.** Public benchmark results (SWE-bench Pro, SWE-bench-Live, Terminal-Bench 2.0, SWT-bench, BrowseComp-Plus, RCAEval) will be the headline numbers; their adapters are planned under `evals/external/` (not created yet).
 
 ## L3 task suites
 
