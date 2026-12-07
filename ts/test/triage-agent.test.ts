@@ -115,6 +115,11 @@ test("bug triage: reproduce, observe, ground, decide, act", async () => {
   assert.equal(out.decision?.state, "ready-for-agent");
   assert.equal(out.case.repro?.status, "yes");
   assert.ok(existsSync(join(fx.dir, ".harness/capsules/42/capsule.json")), "repro capsule written");
+  const capsuleEnv = JSON.parse(readFileSync(join(fx.dir, ".harness/capsules/42/capsule.json"), "utf8")).env;
+  assert.match(capsuleEnv.env_hash, /^[0-9a-f]{64}$/, "capsule records the environment fingerprint");
+  assert.equal(capsuleEnv.fingerprint.git.commit, execSync("git rev-parse HEAD", { cwd: fx.dir }).toString().trim());
+  const runEnv = JSON.parse(readFileSync(join(out.runDir, "env.json"), "utf8"));
+  assert.equal(new FileJournalStore(join(out.runDir, "journal.jsonl")).load()[0]!.data["env_hash"], runEnv.env_hash, "run.started references env.json");
   assert.equal(out.case.grounding?.attempts, 2, "first decision rejected for an ungrounded number");
   assert.deepEqual(out.case.enrichment?.owners, ["@core", "@reports-team"], "owners of every implicated file");
 

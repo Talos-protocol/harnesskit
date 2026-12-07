@@ -3,6 +3,7 @@ import { hash } from "../../core/jcs.ts";
 import type { Message, ModelAdapter } from "../../core/types.ts";
 import { Crash, DurableContext, UnknownOutcome } from "../../durable/context.ts";
 import { FileJournalStore } from "../../durable/journal.ts";
+import { recordRunEnv } from "../../env/probe.ts";
 import { CaseFile, PhaseFailed, runPhase, submitTool, withFeedback, type Models, type Profile } from "../common.ts";
 import { sourceTools, type Document, type SourceProvider, type SourceType } from "./sources.ts";
 
@@ -80,7 +81,7 @@ export async function runResearchAgent(cfg: ResearchConfig): Promise<ResearchOut
   const claims: Claim[] = [];
 
   try {
-    ctx.emit("run.started", { harness: "deep-research", version: HARNESS_VERSION, profile, models: cfg.models, question_hash: hash(cfg.question) });
+    ctx.emit("run.started", { harness: "deep-research", version: HARNESS_VERSION, profile, models: cfg.models, question_hash: hash(cfg.question), env_hash: await recordRunEnv(runDir, cfg.workdir) });
     const today = cfg.today ?? (await ctx.now()).slice(0, 10);
 
     // P0 Scope + effort tier (E7, E15 autonomous: record assumptions)

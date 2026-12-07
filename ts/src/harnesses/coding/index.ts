@@ -3,6 +3,7 @@ import { hash } from "../../core/jcs.ts";
 import type { Message, ModelAdapter, ToolCallPart } from "../../core/types.ts";
 import { Crash, DurableContext, UnknownOutcome } from "../../durable/context.ts";
 import { FileJournalStore } from "../../durable/journal.ts";
+import { recordRunEnv } from "../../env/probe.ts";
 import type { Hooks } from "../../runtime/loop.ts";
 import { LocalSandbox, type Sandbox } from "../../sandbox/sandbox.ts";
 import { codeTools, listFiles, tail, type ReadTracker } from "../../tools/code.ts";
@@ -96,7 +97,7 @@ export async function runCodingAgent(cfg: CodingConfig): Promise<CodingOutcome> 
   const commits: string[] = [];
 
   try {
-    ctx.emit("run.started", { harness: "coding", version: HARNESS_VERSION, profile, mode, models: cfg.models, task_hash: hash(cfg.task), sandbox: sb.driver });
+    ctx.emit("run.started", { harness: "coding", version: HARNESS_VERSION, profile, mode, models: cfg.models, task_hash: hash(cfg.task), sandbox: sb.driver, env_hash: await recordRunEnv(runDir, sb) });
 
     // P0 Intake & align (E7, E15, E16)
     const intake = (
