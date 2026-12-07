@@ -333,6 +333,7 @@ export function helpJson(commands: CommandSpec[], version: string) {
     environment: [
       { name: "ANTHROPIC_API_KEY", description: "Required for live runs with anthropic:* models. Never printed." },
       { name: "HARNESSKIT_REGISTRY", description: "Registry path or URL, used when neither --registry nor harnesskit.json sets one." },
+      { name: "HARNESSKIT_MCP_TOKEN", description: "Bearer token for `serve --http`: required on every request when set, and required to bind anywhere but 127.0.0.1. Never printed." },
       { name: "NO_COLOR", description: "Disable colours." },
       { name: "FORCE_COLOR", description: "Force colours even when stdout is not a TTY." },
       { name: "CI", description: "Disable spinners and prompts." },

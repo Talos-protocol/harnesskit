@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { hash } from "../core/jcs.ts";
 import type { Event, Message, ToolCallPart, ToolSpec } from "../core/types.ts";
 import { DurableContext, UnknownOutcome } from "../durable/context.ts";
-import { FileJournalStore } from "../durable/journal.ts";
+import { FileJournalStore, type JournalStore } from "../durable/journal.ts";
 import { recordRunEnv } from "../env/probe.ts";
 import { CaseFile, PhaseFailed, submitTool, type Profile } from "../harnesses/common.ts";
 import { runToolCall } from "../runtime/loop.ts";
@@ -69,6 +69,13 @@ export type OpenOptions<I> = {
   runDir?: string;
   /** Crash injection: die after this many new journal appends (tests and evals). */
   crashAfterAppends?: number;
+  /**
+   * Inspect an existing run without changing it (host pre-tool hooks, doc 14 §3.4):
+   * the journal is folded but never appended to or truncated, case.json is not
+   * rewritten, a request the journal ends inside is left unfinished, and
+   * requests are refused. Use `checkGuards` and the read API.
+   */
+  readOnly?: boolean;
 };
 
 /** What an agent needs to work on the current phase. */
@@ -156,7 +163,7 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
   readonly sandbox: Sandbox;
   readonly redactor: Redactor;
   private readonly ctx: DurableContext;
-  private readonly store: FileJournalStore;
+  private readonly store: JournalStore;
   private readonly kase: CaseFile<C>;
   private readonly state: S;
   private readonly sctx: SessionContext<I, C, S>;
@@ -170,6 +177,8 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
   private readonly requests = new Map<string, { fingerprint: string; result: unknown }>();
   private readonly gateLog: GateRecord[] = [];
   private queue: Promise<unknown> = Promise.resolve();
+  private readonly readOnly: boolean;
+  private opened = false;
 
   /**
    * Create a session, or resume the run in its run dir. Records the
@@ -187,6 +196,7 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
     }
     const runDir = opts.runDir ?? join(opts.repo, ".harness", "runs", runId);
     const saved = readSessionFile(join(runDir, SESSION_FILE));
+    if (opts.readOnly && !saved) throw new Error(`HarnessSession.open: run ${runId} does not exist`);
     if (saved && saved.harness !== spec.name) throw new Error(`run ${runId} belongs to harness ${saved.harness}, not ${spec.name}`);
     if (saved && opts.driver && opts.driver !== saved.driver) throw new Error(`run ${runId} is driven by the ${saved.driver} driver; it cannot be reopened for ${opts.driver}`);
     if (saved && opts.profile && opts.profile !== saved.profile) throw new Error(`run ${runId} runs the ${saved.profile} profile; it cannot be reopened as ${opts.profile}`);
@@ -194,7 +204,8 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
     if (input === undefined) throw new Error(`HarnessSession.open: run ${runId} does not exist; pass \`input\` to start it`);
     const driver = opts.driver ?? saved?.driver ?? "service";
     const profile = opts.profile ?? saved?.profile ?? spec.defaultProfile ?? "standard";
-    const store = new FileJournalStore(join(runDir, "journal.jsonl"));
+    const journalPath = join(runDir, "journal.jsonl");
+    const store = opts.readOnly ? new ReadOnlyJournal(journalPath) : new FileJournalStore(journalPath);
     const recorded = store.load();
     if (!saved) {
       mkdirSync(runDir, { recursive: true });
@@ -202,14 +213,20 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
       writeFileSync(join(runDir, SESSION_FILE), `${JSON.stringify(file, null, 2)}\n`);
     }
     const session = new HarnessSession<I, C, S>(harness, { ...opts, input, runId, runDir, driver, profile }, store);
-    await session.boot();
-    if (driver === "service") {
-      for (const e of recorded) if (isRequest(e)) await session.dispatch(e.data);
+    try {
+      await session.boot();
+      if (driver === "service") {
+        for (const e of recorded) if (isRequest(e)) await session.dispatch(e.data);
+      }
+    } catch (err) {
+      // Read-only: the fold reached the end of the journal inside a request (its owner is still running it). Stop there.
+      if (!(err instanceof ReadOnlyStop)) throw err;
     }
+    session.opened = true;
     return session;
   }
 
-  private constructor(harness: Harness<I, C, S>, opts: OpenOptions<I> & { input: I; runId: string; runDir: string; driver: Driver; profile: Profile }, store: FileJournalStore) {
+  private constructor(harness: Harness<I, C, S>, opts: OpenOptions<I> & { input: I; runId: string; runDir: string; driver: Driver; profile: Profile }, store: JournalStore) {
     this.harness = harness;
     this.runId = opts.runId;
     this.runDir = opts.runDir;
@@ -223,6 +240,8 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
     this.extraManifest = opts.manifest ?? {};
     this.resources = opts.resources ?? {};
     this.kase = new CaseFile<C>(this.ctx, join(this.runDir, "case.json"), harness.spec.case(opts.input, opts.profile));
+    this.readOnly = opts.readOnly === true;
+    if (this.readOnly) this.kase.flush = () => {};
     this.state = harness.spec.state(opts.input);
     this.sctx = this.makeContext();
   }
@@ -360,6 +379,16 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
         return base.run(input, c);
       },
     };
+  }
+
+  /**
+   * Ask the current phase's guards about a call without running it or
+   * journaling anything (a host's pre-tool hook, doc 14 §3.4). The call uses
+   * this harness's tool names and inputs. No active phase: no decision.
+   */
+  checkGuards(call: { name: string; input: unknown }): Promise<GuardDecision> {
+    if (!this.cur || this.end) return Promise.resolve({});
+    return this.guard({ type: "tool_call", id: "guard-check", name: call.name, input: call.input });
   }
 
   /** Pre-tool policy for a call in the current phase: global guards, then the phase's. First denial wins. */
@@ -552,6 +581,7 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
   private request<T>(requestId: string, op: RequestOp, args: Record<string, unknown>): Promise<T> {
     if (this.driver !== "service") return Promise.reject(new Error(`${op}: this session is driven by the ${this.driver} driver; requests come from its loop`));
     if (typeof requestId !== "string" || requestId === "") return Promise.reject(new Error(`${op}: requestId is required`));
+    if (this.readOnly && this.opened) return Promise.reject(new Error(`${op}: this session was opened read-only`));
     return this.exclusive(async () => {
       const fingerprint = hash({ op, args });
       const prior = this.requests.get(requestId);
@@ -662,6 +692,33 @@ function toolCallsOf(messages: Message[]): ToolCallRecord[] {
     }
   }
   return out;
+}
+
+/** Thrown when a read-only session would append: the fold has reached the end of the journal. */
+class ReadOnlyStop extends Error {}
+
+/**
+ * A journal another process owns. Loads complete lines only (a torn last line
+ * is that process mid-append, so it is skipped, never truncated), drops a
+ * trailing activity start without its completion (the owner is running that
+ * activity now; replaying past it would run it here), and refuses appends.
+ */
+class ReadOnlyJournal implements JournalStore {
+  private readonly path: string;
+  constructor(path: string) {
+    this.path = path;
+  }
+  load(): Event[] {
+    if (!existsSync(this.path)) return [];
+    const raw = readFileSync(this.path, "utf8");
+    const lines = raw.slice(0, raw.lastIndexOf("\n") + 1).split("\n").filter((l) => l.trim() !== "");
+    const events = lines.map((l) => JSON.parse(l) as Event);
+    while (events.at(-1)?.type === "activity.started") events.pop();
+    return events;
+  }
+  append(): void {
+    throw new ReadOnlyStop("read-only session");
+  }
 }
 
 function isRequest(e: Event): boolean {
