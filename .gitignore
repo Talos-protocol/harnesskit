@@ -11,4 +11,4 @@ __pycache__/
 *.log
 .DS_Store
 # local agent worktrees
-.claude/
+/.claude/
