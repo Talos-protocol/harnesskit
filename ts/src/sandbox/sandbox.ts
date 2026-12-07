@@ -8,9 +8,24 @@ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
  */
 export type ExecResult = { exit_code: number; stdout: string; stderr: string; timed_out: boolean };
 
+/**
+ * What the driver actually enforces, so tool descriptions never promise more
+ * than the sandbox delivers. `network: "blocked"` only when the driver cuts
+ * the network itself (ContainerSandbox runs with `--network none`).
+ */
+export type SandboxCapabilities = {
+  network: "blocked" | "unrestricted";
+  /** Writes outside the workspace are prevented (read-only root filesystem). */
+  filesystem: "workspace-only" | "host";
+};
+
+/** Where ContainerSandbox mounts the workspace inside the container. */
+export const CONTAINER_WORKDIR = "/workspace";
+
 export interface Sandbox {
   readonly driver: "local" | "container";
   readonly root: string;
+  readonly capabilities: SandboxCapabilities;
   exec(command: string, opts?: { cwd?: string; timeoutMs?: number; env?: Record<string, string> }): Promise<ExecResult>;
   /** Resolve a sandbox path, refusing anything outside the root. */
   resolve(path: string): string;
@@ -26,6 +41,10 @@ const MAX_OUTPUT = 200_000;
 export class LocalSandbox implements Sandbox {
   get driver(): "local" | "container" {
     return "local";
+  }
+  /** A local sandbox is a working directory and a hermetic env; it does not isolate the network or the filesystem. */
+  get capabilities(): SandboxCapabilities {
+    return { network: "unrestricted", filesystem: "host" };
   }
   readonly root: string;
   private readonly snapshotsDir: string;
@@ -91,6 +110,9 @@ export class ContainerSandbox extends LocalSandbox {
   override get driver(): "local" | "container" {
     return "container";
   }
+  override get capabilities(): SandboxCapabilities {
+    return { network: "blocked", filesystem: "workspace-only" };
+  }
   private readonly image: string;
   private readonly runtime: string;
 
@@ -101,13 +123,13 @@ export class ContainerSandbox extends LocalSandbox {
   }
 
   override exec(command: string, opts: { cwd?: string; timeoutMs?: number; env?: Record<string, string> } = {}): Promise<ExecResult> {
-    const workdir = `/workspace/${relative(this.root, opts.cwd ? this.resolve(opts.cwd) : this.root)}`;
+    const workdir = `${CONTAINER_WORKDIR}/${relative(this.root, opts.cwd ? this.resolve(opts.cwd) : this.root)}`;
     const args = [
       "run", "--rm", "--network", "none", "--read-only", "--tmpfs", "/tmp",
       "--cpus", "2", "--memory", "4g", "--pids-limit", "512",
       "-e", "CI=1", "-e", "TZ=UTC", "-e", "LC_ALL=C.UTF-8",
       ...Object.entries(opts.env ?? {}).flatMap(([k, v]) => ["-e", `${k}=${v}`]),
-      "-v", `${this.root}:/workspace`, "-w", workdir, this.image, "sh", "-c", command,
+      "-v", `${this.root}:${CONTAINER_WORKDIR}`, "-w", workdir, this.image, "sh", "-c", command,
     ];
     return run(this.runtime, args, this.root, opts.timeoutMs ?? 120_000, hermeticEnv());
   }
