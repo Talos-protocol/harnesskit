@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { InitError, mdHasBlock, mdRemoveBlock, mdUpsertBlock, parseJson, renderJson, tomlHasTable, tomlRemoveTable, tomlString, tomlUpsertTable } from "./edit.ts";
-import { CopySkillInstaller, type SkillInstaller } from "./skills.ts";
+import { CompiledSkillInstaller, type SkillInstaller } from "./skills.ts";
 import { HOST_IDS, HOSTS, isOurs, SKILL_ROOTS, type HostId, type HostSpec, type Launcher, type SkillTarget } from "./specs.ts";
 
 /**
@@ -89,7 +89,7 @@ export function planInit(opts: InitOptions): InitPlan {
   const root = resolve(opts.root);
   const fs = new Overlay(root);
   const notes: string[] = [];
-  const installer = opts.installer ?? new CopySkillInstaller();
+  const installer = opts.installer ?? new CompiledSkillInstaller();
   const hosts = [...new Set(opts.hosts)];
   const remove = opts.remove === true;
 

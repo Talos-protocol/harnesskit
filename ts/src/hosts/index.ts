@@ -10,5 +10,5 @@
 export { detectHosts, which, type DetectedHost, type DetectOptions } from "./detect.ts";
 export { BLOCK_BEGIN, BLOCK_END, InitError } from "./edit.ts";
 export { agentsBlock, applyChanges, defaultLauncher, hookCommand, installedHosts, planInit, type FileChange, type InitOptions, type InitPlan } from "./init.ts";
-export { CopySkillInstaller, DEFAULT_SKILLS_ROOT, renameSkill, type SkillInstaller } from "./skills.ts";
+export { CompiledSkillInstaller, CopySkillInstaller, DEFAULT_SKILLS_ROOT, renameSkill, type SkillInstaller } from "./skills.ts";
 export { HOST_IDS, hostId, HOSTS, SKILL_ROOTS, type HostId, type HostSpec, type Launcher, type SkillTarget } from "./specs.ts";

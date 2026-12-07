@@ -101,6 +101,10 @@ harnesskit add research-harness --json
 
 Prints the npm packages your `package.json` is missing as a ready-to-run command for the detected package manager: lockfile first (pnpm, yarn, bun, npm), then `npm_config_user_agent`, then npm. `--install` runs it. Without a `harnesskit.json`, `add` offers to create one (`--yes` creates it).
 
+### `skills lint [dir] [--strict] [--json]`
+
+Lints a skill pack (`./skills` by default) with the rules in `ts/src/skills/lint.ts`: name and description, a `Done when:` completion criterion on every numbered step, references that exist, well-formed `metadata.harnesskit` (phase, gates, guards, wire-safe tool names), eval cases and ablation sections, and a named `hk_*` tool for gated steps. Exit 0 clean or warnings only, 1 errors (or warnings with `--strict`), 2 the pack could not be read.
+
 ### `list`, `search <query...>`, `view <item>`
 
 ```bash

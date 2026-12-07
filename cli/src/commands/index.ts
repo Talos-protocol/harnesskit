@@ -10,6 +10,7 @@ import { diff, list, search, view } from "./registry.ts";
 import { repro } from "./repro.ts";
 import { run } from "./run.ts";
 import { runs } from "./runs.ts";
+import { skills } from "./skills.ts";
 
 const help: CommandSpec = {
   name: "help",
@@ -43,4 +44,4 @@ const help: CommandSpec = {
   },
 };
 
-export const COMMANDS: CommandSpec[] = [init, add, list, search, view, diff, run, runs, repro, serve, hook, env, evalCmd, conformance, doctor, help];
+export const COMMANDS: CommandSpec[] = [init, add, list, search, view, diff, skills, run, runs, repro, serve, hook, env, evalCmd, conformance, doctor, help];

@@ -1,6 +1,8 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { compileForHost, loadSkillPack } from "../skills/index.ts";
 import type { SkillTarget } from "./specs.ts";
 
 /**
@@ -9,10 +11,9 @@ import type { SkillTarget } from "./specs.ts";
  * chosen harnesses, then syncs the `harnesskit-*` folders there: writes what
  * is planned, removes what is stale, and shows it all in --dry-run.
  *
- * INTEGRATION: the skills compiler (`ts/src/skills/`, `compileForHost(pack,
- * host, outRoot)`, doc 16 §3.2) is being built in parallel. Swap it in with
- * an installer that compiles into a temporary directory and returns those
- * files; `CopySkillInstaller` is the stand-in until it lands.
+ * `CompiledSkillInstaller` (the default) runs the skills compiler
+ * (`compileForHost`, doc 16 §3.2) so each host gets its own form of a skill;
+ * `CopySkillInstaller` copies source folders as they are.
  */
 export interface SkillInstaller {
   /** Relative path inside the skills root (e.g. `harnesskit-coding-specify/SKILL.md`) → content. Folder names start with `harnesskit-`. */
@@ -94,5 +95,52 @@ function isDir(p: string): boolean {
     return statSync(p).isDirectory();
   } catch {
     return false;
+  }
+}
+
+/**
+ * The default installer: loads the skill pack, keeps the chosen harnesses plus
+ * `shared`, and compiles it for the target with `compileForHost` (Claude Code
+ * gets `metadata` stripped; `.agents/skills` keeps it). Compiles into a
+ * temporary directory and returns those files, so `init` keeps control of
+ * what is written, removed and shown in --dry-run.
+ */
+export class CompiledSkillInstaller implements SkillInstaller {
+  readonly sourceRoot: string;
+  private readonly warnings = new Set<string>();
+
+  constructor(opts: { sourceRoot?: string } = {}) {
+    this.sourceRoot = opts.sourceRoot ?? DEFAULT_SKILLS_ROOT;
+  }
+
+  files(harnesses: string[], target: SkillTarget): Map<string, string> {
+    const out = new Map<string, string>();
+    if (!isDir(this.sourceRoot)) {
+      this.warnings.add(`No skill pack at ${this.sourceRoot}; skills were not installed or changed.`);
+      return out;
+    }
+    const full = loadSkillPack(this.sourceRoot);
+    const keep = new Set([...harnesses, "shared"]);
+    for (const h of harnesses) if (!full.skills.some((s) => s.harness === h)) this.warnings.add(`No skills for harness ${h} in ${this.sourceRoot}.`);
+    const pack = { ...full, skills: full.skills.filter((s) => keep.has(s.harness)) };
+    const tmp = mkdtempSync(join(tmpdir(), "hk-skills-"));
+    try {
+      const host = target === "claude-code" ? "claude-code" : "agents";
+      const written = compileForHost(pack, host, tmp);
+      const skillsDir = target === "claude-code" ? join(tmp, ".claude", "skills") : join(tmp, ".agents", "skills");
+      for (const file of written) {
+        const abs = file.startsWith(tmp) ? file : join(tmp, file);
+        const rel = relative(skillsDir, abs);
+        if (rel.startsWith("..")) continue; // the compiler's own manifest
+        out.set(rel, readFileSync(abs, "utf8"));
+      }
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+    return out;
+  }
+
+  notes(): string[] {
+    return [...this.warnings];
   }
 }
