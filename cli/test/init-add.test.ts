@@ -77,13 +77,13 @@ test("e2e: init + add coding-harness produces a tree that type-checks and import
 
   const dry = cli(["add", "coding-harness", "--dry-run", "--cwd", dir]);
   assert.equal(dry.code, 0, dry.stderr);
-  assert.match(dry.stdout, /Would add 14 files/);
+  assert.match(dry.stdout, /Would add 16 files/);
   assert.equal(existsSync(join(dir, "harness")), false, "dry run writes nothing");
 
   const r = cli(["add", "coding-harness", "--cwd", dir]);
   assert.equal(r.code, 0, r.stderr);
   assert.match(r.stdout, /coding-harness \+ 8 dependencies/);
-  assert.match(r.stdout, /Added 14 files to harness\//);
+  assert.match(r.stdout, /Added 16 files to harness\//);
   assert.match(r.stdout, /npm install -D @types\/node@\^24/);
   for (const f of ["core/types.ts", "core/jcs.ts", "durable/context.ts", "runtime/loop.ts", "sandbox/sandbox.ts", "env/probe.ts", "env/diff.ts", "tools/code.ts", "common.ts", "coding/index.ts", "coding/prompts.ts"]) {
     assert.ok(existsSync(join(dir, "harness", f)), `copied ${f}`);

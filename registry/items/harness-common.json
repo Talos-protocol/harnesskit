@@ -19,7 +19,9 @@
     "core-types",
     "jcs",
     "durable",
-    "runtime"
+    "runtime",
+    "sandbox",
+    "code-tools"
   ],
   "docs": "docs/design/05-harnesses/README.md"
 }

@@ -9,6 +9,10 @@
     {
       "path": "tools/code.ts",
       "target": "tools/code.ts"
+    },
+    {
+      "path": "tools/shell.ts",
+      "target": "tools/shell.ts"
     }
   ],
   "dependencies": [],
