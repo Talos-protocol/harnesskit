@@ -24,7 +24,7 @@ harnesskit/
 ├── rust/
 │   ├── crates/harnesskit-core/ # crates.io: serde types, JCS, trajectory IO, protocol server
 │   └── registry/
-├── cli/                        # Rust: the `harnesskit` binary
+├── cli/                        # TypeScript: the `harnesskit` CLI (ADR-013; was Rust per ADR-009)
 ├── capabilities/               # provider capability + pricing tables (dated)
 ├── site/                       # the landing page (current Next.js app)
 └── docs/design/                # these documents
@@ -68,6 +68,8 @@ harnesskit/
 - Items carry a `content_hash` per file at publish time, which powers `harnesskit diff`.
 
 ## 4. CLI
+
+> **Superseded in part by ADR-013 (00-overview §6):** the CLI is TypeScript (`cli/`, npm package `harnesskit`), not Rust. The implemented surface, the `harnesskit.json` config, the registry format (`registry/registry.json`, `registry/items/<name>.json`, built `registry/r/`) and exit codes are documented in `cli/README.md`; `harnesskit help --json` is the machine-readable reference. The Rust-binary distribution below remains a possible later packaging. `update`, `benchmark`, `replay <trajectory>` and `harness.lock` are not built; `runs replay`, `eval` (passthrough to the evals CLI) and `diff` against the current registry cover part of that ground.
 
 Written in Rust, distributed as prebuilt binaries via npm (`npx harnesskit`), PyPI (`pipx run harnesskit` / `uvx harnesskit`) and crates.io (`cargo install harnesskit`).
 
