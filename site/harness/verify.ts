@@ -10,11 +10,14 @@
  */
 import { mkdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { a11yCheck } from "./checks/a11y.ts";
 import { buildFindings, hasExistingBuild, readRoutes, runBuild } from "./checks/build.ts";
 import { claimsCheck } from "./checks/claims.ts";
+import { consoleCheck } from "./checks/console.ts";
 import { docsCheck } from "./checks/docs.ts";
 import { linksCheck } from "./checks/links.ts";
 import { metaCheck } from "./checks/meta.ts";
+import { responsiveCheck } from "./checks/responsive.ts";
 import { closeBrowser } from "./lib/browser.ts";
 import { crawlSite } from "./lib/crawl.ts";
 import { printReport } from "./lib/report.ts";
@@ -181,6 +184,9 @@ async function main(): Promise<number> {
         await run("claims", () => claimsCheck(ctx));
         await run("docs", () => docsCheck(ctx));
         await run("meta", () => metaCheck(ctx));
+        await run("a11y", () => a11yCheck(ctx));
+        await run("responsive", () => responsiveCheck(ctx));
+        await run("console", () => consoleCheck(ctx));
       }
     }
   } finally {
