@@ -10,3 +10,5 @@ __pycache__/
 .harness/
 *.log
 .DS_Store
+# local agent worktrees
+.claude/
