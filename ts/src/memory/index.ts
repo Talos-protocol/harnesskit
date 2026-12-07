@@ -2,6 +2,7 @@
  * HarnessKit memory (doc 16 §3.6): project notes, procedural playbooks and an
  * episodic index, behind a write gate, with journaled reads and frozen/off modes.
  */
+import { consolidate } from "./consolidate.ts";
 import { Bm25EpisodeStore, episodeId, type EpisodeStore, FtsEpisodeStore, fts5Available, normalizeEpisode } from "./episodic.ts";
 import { gateBullet, redactorOf } from "./gate.ts";
 import { loadNotes, readNote, renderIndex, searchNotes } from "./notes.ts";
@@ -11,6 +12,7 @@ import { proposeNote, quarantineBullet } from "./proposals.ts";
 import type {
   Bullet,
   BulletDelta,
+  ConsolidationReport,
   Episode,
   GateOptions,
   MemoryMode,
@@ -56,6 +58,8 @@ export type Memory = {
   readonly project: ProjectMemory;
   readonly procedural: ProceduralMemory;
   readonly episodic: EpisodicMemory;
+  /** Offline: dedupe, promote (≥ 2 independent runs or a human), expire by TTL, report stale notes. */
+  consolidate(): ConsolidationReport;
   /** Close the episodic database, if one was opened. */
   close(): void;
 };
@@ -83,6 +87,7 @@ function liveSource(paths: MemoryPaths, harness: string): Source {
 }
 
 const DEFAULT_K = 5;
+const DEFAULT_TTL_DAYS = 30;
 
 export function openMemory(opts: MemoryOptions): Memory {
   const { root, harness, mode, ctx } = opts;
@@ -142,5 +147,10 @@ export function openMemory(opts: MemoryOptions): Memory {
     search: (q, k = DEFAULT_K) => journaled("episodes.search", { q, k }, () => (off ? [] : episodes().search(q, k))),
   };
 
-  return { mode, harness, root, project, procedural, episodic, close: () => store?.close() };
+  const consolidateNow = (): ConsolidationReport => {
+    if (off) return { deduped: 0, promoted: [], expired: [], stale: [], pending: 0, quarantined: 0 };
+    return consolidate(paths, clock(), opts.ttlDays ?? DEFAULT_TTL_DAYS);
+  };
+
+  return { mode, harness, root, project, procedural, episodic, consolidate: consolidateNow, close: () => store?.close() };
 }
