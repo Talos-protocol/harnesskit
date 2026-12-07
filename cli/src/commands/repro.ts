@@ -187,7 +187,7 @@ const reproRun: CommandSpec = {
       else if (verdict === "flaky" && reproducing > 0) ui.log(`${c.yellow("▲")} ${c.bold("Flaky")}: failed with the signature ${reproducing}/${n} times (recorded ${cap.fail_rate ?? "3/3"}).`);
       else if (verdict === "flaky") ui.log(`${c.yellow("▲")} ${c.bold("Flaky")}: no longer reproduces (0/${n}) although neither the code nor the environment changed; the failure is nondeterministic.`);
       else if (verdict === "env-drift") {
-        ui.log(`${c.yellow("▲")} ${c.bold("Environment drift")}: no longer reproduces (0/${n}), but the ${[...new Set(envDrift.map((d) => d.severity))].join(", ")} drifted too, so the change cannot be credited to the code.`);
+        ui.log(`${c.yellow("▲")} ${c.bold("Environment drift")}: no longer reproduces (0/${n}), but the ${[...new Set(envDrift.map((d) => d.severity))].join(" and ").replace(/ and (?=.* and )/g, ", ")} drifted too, so the change cannot be credited to the code.`);
         if (!worktree && (drifts ?? []).some((d) => d.severity === "code")) ui.hint(`Separate the two with ${c.cyan(`harnesskit repro run ${ref} --at-recorded`)}, and restore the recorded toolchain to confirm a fix.`);
         else ui.hint("Restore the recorded toolchain, dependencies or platform (see the drift above) to confirm.");
       } else {
