@@ -1,4 +1,5 @@
 import { Graph, ID_RE, bindings, byStr, estimateMs, nearest, parseRef } from "./graph.ts";
+import { ms } from "./format.ts";
 import { globProblem, ownershipOverlaps } from "./globs.ts";
 import type { Plan, PlanNode, PlanProblem, ProblemCode, StepCatalog, StepSpec } from "./types.ts";
 
@@ -235,13 +236,4 @@ function budgetProblems(n: PlanNode, add: (code: ProblemCode, nodeId: string, me
   if (b.maxSteps !== undefined && !(Number.isInteger(b.maxSteps) && b.maxSteps > 0)) add("budget_invalid", n.id, `node ${n.id} budget maxSteps must be a positive integer, got ${String(b.maxSteps)}`);
   if (b.maxCostUsd !== undefined && !(validNum(b.maxCostUsd) && b.maxCostUsd >= 0)) add("budget_invalid", n.id, `node ${n.id} budget maxCostUsd must be a non-negative number, got ${String(b.maxCostUsd)}`);
   if (b.deadlineMs !== undefined && !(validNum(b.deadlineMs) && b.deadlineMs > 0)) add("budget_invalid", n.id, `node ${n.id} budget deadlineMs must be a positive number of milliseconds, got ${String(b.deadlineMs)}`);
-}
-
-/** Compact duration: 850ms, 4.2s, 3m05s, 1h02m. */
-export function ms(v: number): string {
-  if (v < 1000) return `${Math.round(v)}ms`;
-  if (v < 60_000) return `${(v / 1000).toFixed(v < 10_000 ? 1 : 0)}s`;
-  const s = Math.round(v / 1000);
-  if (s < 3600) return `${Math.floor(s / 60)}m${String(s % 60).padStart(2, "0")}s`;
-  return `${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m`;
 }
