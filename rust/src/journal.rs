@@ -36,13 +36,22 @@ impl FileJournalStore {
 
 impl JournalStore for FileJournalStore {
     fn load(&self) -> Vec<Value> {
-        let Ok(text) = fs::read_to_string(&self.path) else { return vec![] };
+        let Ok(raw) = fs::read(&self.path) else { return vec![] };
+        // Bytes after the last newline are a torn write: the process died
+        // mid-append, so that event never happened. Cut them off, or the next
+        // append would be glued onto the partial line.
+        let end = raw.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1);
+        if end < raw.len() {
+            let f = OpenOptions::new().write(true).open(&self.path).expect("open journal");
+            f.set_len(end as u64).expect("truncate torn journal line");
+            f.sync_all().expect("fsync journal");
+        }
+        let text = String::from_utf8_lossy(&raw[..end]);
         let lines: Vec<&str> = text.split('\n').filter(|l| !l.trim().is_empty()).collect();
         let mut out = vec![];
         for (i, line) in lines.iter().enumerate() {
             match serde_json::from_str(line) {
                 Ok(v) => out.push(v),
-                Err(_) if i == lines.len() - 1 => break, // torn final write
                 Err(e) => panic!("journal {:?}: corrupt line {}: {e}", self.path, i + 1),
             }
         }
