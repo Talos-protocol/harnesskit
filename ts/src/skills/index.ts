@@ -11,3 +11,5 @@ export { BODY_MAX_LINES, BODY_WARN_LINES, CLAUDE_CODE_FIELDS, DESCRIPTION_MAX, H
 export type { LintIssue, RuleId, Severity } from "./lint.ts";
 export { COPIED_DIRS, compiledName, compileForHost, HOST_IDS, MANIFEST_DIR, SkillCompileError } from "./compile.ts";
 export type { HostId } from "./compile.ts";
+export { lintCommand } from "./cli.ts";
+export type { LintCommandOptions, LintCommandResult } from "./cli.ts";
