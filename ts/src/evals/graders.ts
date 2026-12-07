@@ -17,12 +17,19 @@ const SKIP = new Set([".git", ".harness", "node_modules"]);
 
 /* ----------------------------------- exec ---------------------------------- */
 
-/** Parse node:test TAP summary lines (`# pass N`, `# fail N`). */
+/**
+ * Parse node:test TAP summary lines. A test file that declares no tests is
+ * reported as one passing top-level entry named after the file; those
+ * entries are not tests and are subtracted. Cancelled tests count as failed.
+ */
 export function tapCounts(output: string): { passed: number; failed: number } | null {
-  const p = /^# pass (\d+)$/m.exec(output);
-  const f = /^# fail (\d+)$/m.exec(output);
-  if (!p || !f) return null;
-  return { passed: Number(p[1]), failed: Number(f[1]) };
+  const n = (re: RegExp) => Number(re.exec(output)?.[1] ?? NaN);
+  const pass = n(/^# pass (\d+)$/m);
+  const fail = n(/^# fail (\d+)$/m);
+  if (!Number.isFinite(pass) || !Number.isFinite(fail)) return null;
+  const cancelled = n(/^# cancelled (\d+)$/m);
+  const fileEntries = (output.match(/^ok \d+ - __hidden__\/\S+\.[cm]?[jt]s$/gm) ?? []).length;
+  return { passed: pass - fileEntries, failed: fail + (Number.isFinite(cancelled) ? cancelled : 0) };
 }
 
 /**

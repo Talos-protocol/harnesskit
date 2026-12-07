@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 import { canonicalize } from "../../core/jcs.ts";
 import { normalizedTrajectory, SCENARIOS, type CrashPlan } from "./durable-scenarios.ts";
 
@@ -55,7 +56,8 @@ export async function runPoint(harness: string, point: string): Promise<Position
   }
 }
 
-if (import.meta.main) {
+// Entry point when spawned as a worker (import.meta.main needs Node 24.2+; engines allow 22.18).
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [harness, list] = process.argv.slice(2);
   const out: PositionResult[] = [];
   for (const p of (list ?? "").split(",").filter(Boolean)) out.push(await runPoint(harness!, p));
