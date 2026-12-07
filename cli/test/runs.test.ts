@@ -113,6 +113,7 @@ test("run --json, then crash (exit 75) and runs resume to success", () => {
   const inv = JSON.parse(readFileSync(join(target, ".harness/runs/crashy/invocation.json"), "utf8"));
   assert.equal(inv.harness, "coding");
   assert.equal(inv.flags["crash-after"], undefined, "testing hooks are not replayed on resume");
+  assert.equal(inv.flags["worker"], "anthropic:claude-haiku-5-5", "resolved models are pinned for resume");
 
   const ls = JSON.parse(cli(["runs", "ls", "--json", "--cwd", target]).stdout);
   assert.equal(ls.runs[0].status, "incomplete");

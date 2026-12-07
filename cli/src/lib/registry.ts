@@ -88,7 +88,17 @@ export class PathRegistry implements RegistrySource {
     return this.cached;
   }
 
+  private readonly items = new Map<string, LoadedItem>();
+
   async item(name: string): Promise<LoadedItem> {
+    const hit = this.items.get(name);
+    if (hit) return hit;
+    const loaded = await this.load(name);
+    this.items.set(name, loaded);
+    return loaded;
+  }
+
+  private async load(name: string): Promise<LoadedItem> {
     const idx = await this.index();
     const candidates = [join(this.location, "items", `${name}.json`), join(this.location, `${name}.json`)];
     const p = candidates.find((c) => existsSync(c));
@@ -144,7 +154,18 @@ export class UrlRegistry implements RegistrySource {
     return this.cached;
   }
 
-  async item(name: string): Promise<LoadedItem> {
+  private readonly items = new Map<string, Promise<LoadedItem>>();
+
+  item(name: string): Promise<LoadedItem> {
+    let p = this.items.get(name);
+    if (!p) {
+      p = this.load(name);
+      this.items.set(name, p);
+    }
+    return p;
+  }
+
+  private async load(name: string): Promise<LoadedItem> {
     const item = await this.get<RegistryItem>(`${encodeURIComponent(name)}.json`);
     for (const f of item.files) {
       if (typeof f.content !== "string") {

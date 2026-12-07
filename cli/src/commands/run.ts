@@ -73,6 +73,7 @@ type Normalized = {
 
 type Prepared = {
   runId: string;
+  models: { main: string; reviewer: string; worker: string };
   baseDir: string;
   rows: [string, string][];
   start: () => Promise<Normalized>;
@@ -170,6 +171,7 @@ async function prepare(ctx: CommandContext, harness: HarnessName, flags: Record<
     const reviewer = await adapter(models.reviewer);
     return {
       runId,
+      models,
       baseDir: repo,
       rows: [["repo", displayPath(repo, ctx.cwd)], ["task", truncate(oneLine(task), 90)], ["models", `main ${models.main} · reviewer ${models.reviewer}`], ...cassetteRow],
       start: async () => {
@@ -197,6 +199,7 @@ async function prepare(ctx: CommandContext, harness: HarnessName, flags: Record<
     const worker = await adapter(models.worker);
     return {
       runId,
+      models,
       baseDir: repo,
       rows: [["repo", displayPath(repo, ctx.cwd)], ["issue", `#${issue.id} ${truncate(oneLine(issue.title), 80)}`], ["models", `main ${models.main} · worker ${models.worker}`], ...cassetteRow],
       start: async () => {
@@ -227,12 +230,12 @@ async function prepare(ctx: CommandContext, harness: HarnessName, flags: Record<
 
   if (harness === "research") {
     const workdir = repo;
-    mkdirSync(workdir, { recursive: true });
     const question = s(flags, "question");
     const sources = s(flags, "sources");
     if (!question || !sources) throw usageError("harnesskit run research needs --question and --sources.", "Live web search providers are not built yet; pass a corpus JSON with --sources.");
     const sourcesPath = resolve(ctx.cwd, sources);
     if (!existsSync(sourcesPath)) throw new CliError(`--sources corpus not found: ${sourcesPath}`, { code: "file_missing" });
+    mkdirSync(workdir, { recursive: true });
     const mod = await import("../../../ts/src/harnesses/research/index.ts");
     const { FixtureSources } = await import("../../../ts/src/harnesses/research/sources.ts");
     const runId = runIdFlag ?? mod.defaultRunId({ question });
@@ -240,6 +243,7 @@ async function prepare(ctx: CommandContext, harness: HarnessName, flags: Record<
     const worker = await adapter(models.worker);
     return {
       runId,
+      models,
       baseDir: workdir,
       rows: [["workdir", displayPath(workdir, ctx.cwd)], ["question", truncate(oneLine(question), 90)], ["sources", displayPath(sourcesPath, ctx.cwd)], ["models", `main ${models.main} · worker ${models.worker}`], ...cassetteRow],
       start: async () => {
@@ -265,6 +269,7 @@ async function prepare(ctx: CommandContext, harness: HarnessName, flags: Record<
   const worker = await adapter(models.worker);
   return {
     runId,
+    models,
     baseDir: repo,
     rows: [["repo", displayPath(repo, ctx.cwd)], ["goal", truncate(oneLine(goal), 90)], ["models", `main ${models.main} · reviewer ${models.reviewer} · worker ${models.worker}`], ...cassetteRow],
     start: async () => {
@@ -299,6 +304,8 @@ export async function executeRun(ctx: CommandContext, harness: HarnessName, flag
     cwd: ctx.cwd,
     createdAt: new Date().toISOString(),
   };
+  // Pin the resolved models: a resume must request exactly what the journal recorded.
+  Object.assign(invocation.flags, { model: prep.models.main, reviewer: prep.models.reviewer, worker: prep.models.worker });
   if (!existsSync(join(runDir, INVOCATION_FILE)) || !opts.resumeOf) writeFileSync(join(runDir, INVOCATION_FILE), `${JSON.stringify(invocation, null, 2)}\n`);
 
   const renderer = new RunRenderer(ui, { verbose: flags["verbose"] === true });
