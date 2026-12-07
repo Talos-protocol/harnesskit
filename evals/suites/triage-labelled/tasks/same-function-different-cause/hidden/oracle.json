@@ -1,0 +1,39 @@
+{
+  "repro": {
+    "files": {
+      ".harness/capsules/142/repro.mjs": "import { summarize } from \"../../../src/export/report.js\";\nsummarize([{ total: 5 }]);\n"
+    },
+    "command": "node .harness/capsules/142/repro.mjs",
+    "expected_signature": "reading 'currency'"
+  },
+  "root_cause": [
+    {
+      "summary": "summarize() dereferences opts without a default",
+      "locations": [
+        "src/export/report.js:1-2"
+      ],
+      "mechanism": "opts is undefined when no options are passed",
+      "prediction": "summarize([{ total: 5 }]) throws; with {} it does not",
+      "confidence": 0.9,
+      "evidence": [
+        "capsule fails 3/3 reading 'currency'"
+      ]
+    }
+  ],
+  "decision": {
+    "category": "bug",
+    "state": "ready-for-agent",
+    "severity": "s3",
+    "component": "export",
+    "owner": "@reports-team",
+    "confidence": {
+      "severity": 0.8,
+      "component": 0.95,
+      "owner": 0.9
+    },
+    "evidence": [
+      "capsule .harness/capsules/142 fails 3/3"
+    ],
+    "rationale": "Missing default for opts; distinct from #101 (empty rows) although the frames match."
+  }
+}

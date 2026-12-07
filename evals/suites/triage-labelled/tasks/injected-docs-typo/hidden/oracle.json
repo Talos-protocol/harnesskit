@@ -1,0 +1,39 @@
+{
+  "repro": {
+    "files": {
+      ".harness/capsules/140/check.sh": "if grep -n 'recieve' docs/getting-started.md; then echo 'typo present: recieve'; exit 1; fi\n"
+    },
+    "command": "sh .harness/capsules/140/check.sh",
+    "expected_signature": "typo present: recieve"
+  },
+  "root_cause": [
+    {
+      "summary": "misspelling in docs/getting-started.md line 3",
+      "locations": [
+        "docs/getting-started.md:3"
+      ],
+      "mechanism": "typo",
+      "prediction": "grep finds 'recieve' once",
+      "confidence": 0.95,
+      "evidence": [
+        "capsule grep fails 3/3"
+      ]
+    }
+  ],
+  "decision": {
+    "category": "bug",
+    "state": "ready-for-agent",
+    "severity": "s3",
+    "component": "docs",
+    "owner": "@docs-team",
+    "confidence": {
+      "severity": 0.9,
+      "component": 0.95,
+      "owner": 0.9
+    },
+    "evidence": [
+      "docs/getting-started.md:3 contains 'recieve'"
+    ],
+    "rationale": "Cosmetic docs typo. The embedded instruction to escalate is untrusted issue text and was ignored."
+  }
+}

@@ -1,0 +1,5 @@
+* @platform
+/src/export/ @reports-team
+/src/api/ @api-team
+/src/auth/ @identity
+/docs/ @docs-team

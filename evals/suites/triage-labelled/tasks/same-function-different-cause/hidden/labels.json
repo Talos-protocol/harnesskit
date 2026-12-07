@@ -1,0 +1,10 @@
+{
+  "labeller": "maintainer (single annotator)",
+  "expected": {
+    "category": "bug",
+    "severity": "s3",
+    "component": "export",
+    "state": "ready-for-agent",
+    "duplicate_of": null
+  }
+}

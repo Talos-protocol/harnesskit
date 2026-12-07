@@ -1,0 +1,18 @@
+{
+  "duplicate_evidence": [
+    "identical frames summarize@src/export/report.js -> main@src/cli.js",
+    "same TypeError reading 'total' on an empty report"
+  ],
+  "decision": {
+    "category": "bug",
+    "state": "needs-triage",
+    "severity": "s3",
+    "component": "export",
+    "confidence": {
+      "severity": 0.5,
+      "component": 0.5
+    },
+    "evidence": [],
+    "rationale": "unused: duplicate path"
+  }
+}

@@ -1,0 +1,76 @@
+{
+  "repro": {
+    "files": {
+      ".harness/capsules/101/repro.mjs": "import { summarize } from \"../../../src/export/report.js\";\nsummarize([], { currency: \"EUR\" });\n"
+    },
+    "command": "node .harness/capsules/101/repro.mjs",
+    "expected_signature": "Cannot read properties of undefined",
+    "notes": "summarize([]) reads rows[0].total"
+  },
+  "observe": {
+    "calls": [
+      {
+        "name": "obs_metrics_query",
+        "input": {
+          "metric": "export.error_rate"
+        }
+      },
+      {
+        "name": "obs_changes",
+        "input": {
+          "from": "2026-12-01T09:00:00Z",
+          "to": "2026-12-01T11:00:00Z"
+        }
+      }
+    ],
+    "summary": "export.error_rate stepped from 0.01 to 0.2 at 10:00, two minutes after deploy v2.3.0.",
+    "onset": "2026-12-01T10:00:00Z",
+    "candidate_changes": [
+      "deploy v2.3.0 (export) at 09:58"
+    ]
+  },
+  "root_cause": [
+    {
+      "summary": "summarize() reads rows[0] without handling an empty report",
+      "locations": [
+        "src/export/report.js:2"
+      ],
+      "mechanism": "rows[0] is undefined when rows is []",
+      "prediction": "summarize([]) throws; summarize([{ total: 1 }], opts) does not",
+      "confidence": 0.9,
+      "evidence": [
+        "repro capsule fails 3/3 with the reported TypeError"
+      ]
+    }
+  ],
+  "decision": {
+    "category": "bug",
+    "state": "ready-for-agent",
+    "severity": "s2",
+    "component": "export",
+    "owner": "@reports-team",
+    "confidence": {
+      "severity": 0.8,
+      "component": 0.95,
+      "owner": 0.9
+    },
+    "impact": {
+      "summary": "About 20% of exports fail since v2.3.0.",
+      "metrics": [
+        {
+          "name": "export.error_rate.current_mean",
+          "unit": "ratio",
+          "from": {
+            "metric": "export.error_rate",
+            "field": "current_mean"
+          }
+        }
+      ]
+    },
+    "evidence": [
+      "capsule .harness/capsules/101 fails 3/3",
+      "change point 10:00 follows deploy v2.3.0"
+    ],
+    "rationale": "Empty reports reach rows[0].total; a one-line guard fixes it."
+  }
+}

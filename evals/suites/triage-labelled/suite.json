@@ -1,0 +1,29 @@
+{
+  "id": "triage-labelled",
+  "version": "0.1.0",
+  "harness": "triage",
+  "description": "Issues against a small reporting service, with code, a tracker of existing issues and recorded observability data. Graded by structured match of the triage decision against human labels.",
+  "grader": {
+    "type": "match",
+    "fields": [
+      "category",
+      "severity",
+      "component",
+      "state",
+      "owner",
+      "duplicate_of"
+    ],
+    "pass": "every labelled field matches"
+  },
+  "defaults": {
+    "profile": "standard"
+  },
+  "models": [
+    "anthropic:claude-opus-5-5",
+    "anthropic:claude-sonnet-5-5"
+  ],
+  "not_built": [
+    "grading of the posted comment text and impact numbers (the grounding gate checks numbers in-run)",
+    "inter-annotator agreement on labels (single labeller)"
+  ]
+}

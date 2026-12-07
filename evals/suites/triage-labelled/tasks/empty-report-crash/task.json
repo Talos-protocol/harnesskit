@@ -1,0 +1,41 @@
+{
+  "id": "empty-report-crash",
+  "split": "dev",
+  "tags": [
+    "crash",
+    "repro",
+    "observability"
+  ],
+  "workspace": "../../fixtures/app",
+  "issue": {
+    "id": "101",
+    "title": "Exporting an empty report crashes",
+    "body": "Since v2.3.0, exporting a report with no rows crashes the export job. Our error rate spiked right after the deploy on 2026-12-01.\n\nTypeError: Cannot read properties of undefined (reading 'total')\n    at summarize (src/export/report.js:2:22)\n    at main (src/cli.js:4:10)",
+    "labels": [
+      "needs-triage"
+    ],
+    "state": "open",
+    "reporter": "dana"
+  },
+  "tracker": [
+    {
+      "id": "7",
+      "title": "Dark mode toggle does nothing",
+      "body": "The toggle in settings has no effect on the dashboard.",
+      "labels": [
+        "bug"
+      ],
+      "state": "open"
+    },
+    {
+      "id": "12",
+      "title": "Support SAML single sign-on",
+      "body": "Enterprise customers need SAML SSO.",
+      "labels": [
+        "enhancement"
+      ],
+      "state": "open"
+    }
+  ],
+  "observability": "observability.json"
+}

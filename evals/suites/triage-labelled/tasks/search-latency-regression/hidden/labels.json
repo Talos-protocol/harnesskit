@@ -1,0 +1,10 @@
+{
+  "labeller": "maintainer (single annotator)",
+  "expected": {
+    "category": "bug",
+    "severity": "s1",
+    "component": "api",
+    "state": "ready-for-human",
+    "duplicate_of": null
+  }
+}

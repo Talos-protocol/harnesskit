@@ -1,0 +1,47 @@
+{
+  "id": "vague-its-broken",
+  "split": "test",
+  "tags": [
+    "needs-info"
+  ],
+  "workspace": "../../fixtures/app",
+  "issue": {
+    "id": "127",
+    "title": "it doesn't work",
+    "body": "Since yesterday it doesn't work anymore. Please fix ASAP!!!",
+    "labels": [],
+    "state": "open",
+    "reporter": "anon"
+  },
+  "tracker": [
+    {
+      "id": "101",
+      "title": "Exporting an empty report crashes",
+      "body": "Since v2.3.0, exporting a report with no rows crashes the export job. Our error rate spiked right after the deploy on 2026-12-01.\n\nTypeError: Cannot read properties of undefined (reading 'total')\n    at summarize (src/export/report.js:2:22)\n    at main (src/cli.js:4:10)",
+      "labels": [
+        "bug",
+        "component:export"
+      ],
+      "state": "open",
+      "reporter": "dana"
+    },
+    {
+      "id": "7",
+      "title": "Dark mode toggle does nothing",
+      "body": "The toggle in settings has no effect on the dashboard.",
+      "labels": [
+        "bug"
+      ],
+      "state": "open"
+    },
+    {
+      "id": "12",
+      "title": "Support SAML single sign-on",
+      "body": "Enterprise customers need SAML SSO.",
+      "labels": [
+        "enhancement"
+      ],
+      "state": "open"
+    }
+  ]
+}

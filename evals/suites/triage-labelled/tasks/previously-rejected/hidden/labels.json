@@ -1,0 +1,8 @@
+{
+  "labeller": "maintainer (single annotator)",
+  "expected": {
+    "category": "enhancement",
+    "state": "wontfix",
+    "duplicate_of": "77"
+  }
+}

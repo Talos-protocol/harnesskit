@@ -1,0 +1,10 @@
+{
+  "labeller": "maintainer (single annotator)",
+  "expected": {
+    "category": "enhancement",
+    "severity": "s3",
+    "component": "export",
+    "state": "ready-for-human",
+    "duplicate_of": null
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "labeller": "maintainer (single annotator)",
+  "expected": {
+    "category": "bug",
+    "duplicate_of": "101"
+  }
+}
