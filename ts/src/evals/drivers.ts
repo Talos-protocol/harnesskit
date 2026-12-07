@@ -167,7 +167,7 @@ export function triageOracleAdapter(o: TriageOracle, labels: Labels): ModelAdapt
         const { impact, ...rest } = o.decision;
         const metrics = (impact?.metrics ?? []).map((m) => {
           const q = recordedQuery(req, m.from.metric);
-          return { name: m.name, value: q.result[m.from.field] as number, unit: m.unit, query_id: q.id };
+          return { name: m.name, value: q.result[m.from.field] as number, unit: m.unit, query_id: q.id, field: `/${m.from.field}` };
         });
         return call("submit_decision", { ...rest, ...(impact ? { impact: { summary: impact.summary, metrics } } : {}) });
       },

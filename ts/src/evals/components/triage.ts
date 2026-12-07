@@ -1,12 +1,26 @@
-import { fingerprint, similarity } from "../../harnesses/triage/fingerprint.ts";
-import { groundingFailures, type QueryRecord } from "../../harnesses/triage/observability.ts";
+import { fingerprint, similarity, textCorpus } from "../../harnesses/triage/fingerprint.ts";
+import { groundingFailures, type MetricClaim, type QueryRecord } from "../../harnesses/triage/observability.ts";
 import { confusion } from "../stats.ts";
 import { byCategory, classification, loadFixtures, type CaseOutcome, type ComponentEval, type ComponentResult } from "./types.ts";
 
 type GroundingFixtures = {
   queries: Record<string, QueryRecord>;
-  cases: { id: string; category: string; grounded: boolean; claim: { name: string; value: number; unit: string; query_id: string }; note?: string }[];
+  /** `claim.field` is optional: fixtures written before the gate took a JSON pointer have none. */
+  cases: { id: string; category: string; grounded: boolean; claim: MetricClaim & { unit: string }; note?: string }[];
 };
+
+/**
+ * The field a claim cites. A fixture claim's own `field` is passed through.
+ * Claims labelled before `field` existed are named `<metric>.<key>` (the
+ * harness convention) or in free text; for a dotted name the last segment is
+ * the field it names. A free-text name names no field, so the claim goes to
+ * the gate without one and the gate rejects it.
+ */
+export function claimedField(claim: MetricClaim): string | undefined {
+  if (claim.field !== undefined) return claim.field;
+  const m = /^[\w-]+(?:\.[\w-]+)+$/.test(claim.name) ? /\.([\w-]+)$/.exec(claim.name) : null;
+  return m ? `/${m[1]}` : undefined;
+}
 
 export const triageGrounding: ComponentEval = {
   id: "triage.grounding_gate",
@@ -17,22 +31,33 @@ export const triageGrounding: ComponentEval = {
     const started = performance.now();
     const { path, data } = loadFixtures<GroundingFixtures>("triage-grounding");
     const log = new Map(Object.entries(data.queries));
+    let derived = 0;
+    let fieldless = 0;
     const rows = data.cases.map((c) => {
-      const failures = groundingFailures([c.claim], log);
+      const field = claimedField(c.claim);
+      if (c.claim.field === undefined && field !== undefined) derived++;
+      if (field === undefined) fieldless++;
+      const { field: _f, ...rest } = c.claim;
+      const failures = groundingFailures([{ ...rest, ...(field !== undefined ? { field } : {}) }], log);
       const flagged = failures.length > 0;
       const expectedPositive = !c.grounded;
+      const correct = flagged === expectedPositive;
+      const note = [c.note, !correct && failures[0] ? `gate: ${failures[0]}` : undefined, !correct && field === undefined ? "fixture claim has no field and its free-text name names none" : undefined].filter(Boolean).join("; ");
       return {
         id: c.id,
         category: c.category,
         expected: c.grounded ? "grounded" : "ungrounded",
-        got: flagged ? "rejected" : "accepted",
-        correct: flagged === expectedPositive,
-        ...(c.note ? { note: c.note } : {}),
+        got: `${flagged ? "rejected" : "accepted"}${field ? ` (field ${field})` : " (no field)"}`,
+        correct,
+        ...(note ? { note } : {}),
         expectedPositive,
         predictedPositive: flagged,
       };
     });
-    return classification({ id: this.id, title: this.title, component: this.component, fixtures: path, positive: this.positive, notes: [] }, rows, started);
+    const notes = [
+      `Fields: ${derived} fixture claims carry no field and are named <metric>.<key>, so the eval cites /<key>; ${fieldless} have free-text names and reach the gate without a field (always rejected). No labels were changed.`,
+    ];
+    return classification({ id: this.id, title: this.title, component: this.component, fixtures: path, positive: this.positive, notes }, rows, started);
   },
 };
 
@@ -49,8 +74,10 @@ export const triageDedup: ComponentEval = {
   async run() {
     const started = performance.now();
     const { path, data } = loadFixtures<DedupFixtures>("triage-dedup");
+    // The harness weights text by IDF over the tracker pool; here the pool is every issue text in the fixture set.
+    const corpus = textCorpus(data.cases.flatMap((c) => [c.a, c.b]));
     const scored = data.cases.map((c) => {
-      const s = similarity({ fp: fingerprint(c.a), text: c.a }, { fp: fingerprint(c.b), text: c.b });
+      const s = similarity({ fp: fingerprint(c.a), text: c.a }, { fp: fingerprint(c.b), text: c.b }, corpus);
       return { ...c, score: Math.round(s * 1000) / 1000 };
     });
     const metrics: ComponentResult["metrics"] = {};
@@ -68,6 +95,7 @@ export const triageDedup: ComponentEval = {
     }
     const auto = outcomes["auto_duplicate"] ?? [];
     const cand = outcomes["candidate"] ?? [];
+    const threshold = (name: string) => data.operating_points[name]?.threshold;
     return {
       id: this.id,
       title: this.title,
@@ -77,12 +105,13 @@ export const triageDedup: ComponentEval = {
       metrics,
       by_category: byCategory(cand),
       failures: [
-        ...cand.filter((r) => !r.correct).map((r) => ({ ...r, note: "candidate threshold 0.25" })),
-        ...auto.filter((r) => !r.correct).map((r) => ({ ...r, note: "auto-duplicate threshold 0.9" })),
+        ...cand.filter((r) => !r.correct).map((r) => ({ ...r, note: `candidate threshold ${threshold("candidate")}` })),
+        ...auto.filter((r) => !r.correct).map((r) => ({ ...r, note: `auto-duplicate threshold ${threshold("auto_duplicate")}` })),
       ],
       notes: [
-        "by_category counts are at the candidate threshold (0.25).",
-        "In the harness, pairs above 0.25 go to a model adjudicator; only the 0.9 operating point acts without a model, so its precision is the safety number.",
+        `by_category counts are at the candidate threshold (${threshold("candidate")}).`,
+        "In the harness, pairs above the candidate threshold go to a model adjudicator; only the auto-duplicate operating point acts without a model, so its precision is the safety number.",
+        `IDF corpus: all ${data.cases.length * 2} issue texts in the fixture set, standing in for the tracker pool.`,
         `scores: ${scored.map((c) => `${c.id}=${c.score}`).join(", ")}`,
       ],
       duration_ms: Math.round(performance.now() - started),

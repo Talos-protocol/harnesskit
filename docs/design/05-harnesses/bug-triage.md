@@ -51,13 +51,16 @@ A run succeeds when:
 ## 3. Phases in detail
 
 ### 3.1 P0–P1 Intake and enrichment (code)
-- The **error fingerprint** is a normalized stack signature: top-N in-app frames with line numbers stripped, plus the exception type and message template with literals removed.
+- The **error fingerprint** is a normalized stack signature: top-N in-app frames with line numbers stripped, plus the exception type and message template with volatile literals (numbers, ids, user strings) removed. Quoted identifiers that name what broke are kept (`reading 'total'` ≠ `reading 'name'`). The exact-signature hash exists only when there is at least one in-app frame: a generic frame-less error is not specific enough to hash.
 - Intake also extracts **observability anchors**: trace IDs, request IDs, timestamps, service names, environment, release version. These make later queries precise instead of exploratory.
 - Ownership comes from CODEOWNERS, refined by `git blame` on implicated lines and historical routing.
 - If an error tracker is configured, P1 takes a **cheap snapshot**: event count, first/last seen and release of the error group. This is a single, bounded query, not an investigation.
 
 ### 3.2 P2 Dedupe (code + model)
 - Candidates: fused score `w1·fingerprint_sim + w2·embedding_sim + w3·lexical`, plus an exact match on error-tracker group IDs when available (strongest signal).
+  - Reference implementation (`fingerprint.ts#similarity`, no embeddings): an equal hash scores 1. Otherwise a weighted mean over the signals *both* issues have: top-weighted frame overlap (0.45), error type + template (0.25), and text (0.3). Text is TF-IDF cosine (BM25-style IDF over the tracker pool, stopwords removed, light stemming). A text-only report (common for behavioural bugs such as "bot talks over me") is scored on text alone instead of being diluted by signals it cannot have.
+  - The same message shape with a different identifier counts as a contradiction. The same message from disjoint frames counts half. A shared trace id raises the score sharply, and a shared release version raises it a little.
+  - Without frame overlap or a shared trace id the score is capped at 0.8, so text alone never reaches the auto-duplicate range. Pairs ≥ 0.25 go to the adjudicator, which stays the final judge.
 - Model adjudication `same_root_cause | related | different` must cite evidence (frames, error template, group ID, same onset window, same culprit commit).
 - Dedupe also searches **recorded won't-fix decisions** (an out-of-scope log), so rejected requests aren't re-litigated.
 - Auto-link only above the calibrated threshold (§5).
@@ -132,6 +135,8 @@ Method (E14): check explanations in the order **state → environment → config
 
 **Grounding check (gate, E9).** Every numeric value and timestamp in the `TriageDecision` must match an observability query result or an intake field, within tolerance. Any ungrounded number fails the gate, which returns to P6 with the list of offending values. This removes the most damaging failure: a confident, made-up metric.
 
+Each impact metric cites a `query_id` and a `field`, a JSON pointer into that query's result (`/current_mean`, `/templates/0/count`). The gate rejects the metric when the query is unknown, the pointer does not resolve to a number, or a name of the form `<metric>.<key>` names a different key than the pointer. It also rejects a value that does not match the number at the pointer. Matching allows float noise and rounding to the precision shown (within half a unit of the last decimal and at most 5% off, never to zero). The only unit conversion allowed is ratio ↔ percent (`0.098` ↔ `9.8` with unit `percent`). Any other unit must be the field's own. Matching a number at a stated pointer, instead of any number anywhere in the result, catches a real number reported under the wrong field, such as the baseline reported as the current value.
+
 **Triage state machine.** Every issue ends with exactly one category label (`bug` | `enhancement`) and exactly one state label (`needs-triage` | `needs-info` | `ready-for-agent` | `ready-for-human` | `wontfix`). `ready-for-agent` is the hand-off to the Coding Agent. Every comment the harness posts starts with an AI-disclosure line.
 
 Decision policy (code, team-owned):
@@ -169,7 +174,7 @@ TriageCase {
 
 TriageDecision {
   duplicate_of?, reproduced: "yes" | "no" | "not_attempted",
-  impact?: { summary, metrics: [{ name, value, unit, window, query_id }] },
+  impact?: { summary, metrics: [{ name, value, unit, window, query_id, field }] },   # field: JSON pointer into the query result
   onset?: { at, candidate_change?, evidence_route: "bisect" | "correlation" | "both" },
   culprit_commit?, severity: "s0" | "s1" | "s2" | "s3", component, owner?,
   confidence: { duplicate?, severity, component, owner?, attribution? },   # calibrated per field
