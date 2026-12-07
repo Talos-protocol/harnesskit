@@ -26,3 +26,5 @@ export type {
 export { validatePlan } from "./validate.ts";
 export type { ValidateOptions } from "./validate.ts";
 export { globMatch, globsOverlap } from "./globs.ts";
+export { PlanFailed, executePlan } from "./execute.ts";
+export type { ExecuteOptions, FailedNode, FallbackArgs, NodeRunResult, ReplanArgs, ReplanPatch, RunNode, Selector, UnitInfo } from "./execute.ts";
