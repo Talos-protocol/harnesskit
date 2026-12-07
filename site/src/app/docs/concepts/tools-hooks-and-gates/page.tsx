@@ -7,7 +7,7 @@ export const metadata = pageMetadata({
   path: "/docs/concepts/tools-hooks-and-gates",
   title: "Tools, hooks and gates",
   description:
-    "How HarnessKit harnesses are built: phases that end in structured submit tools, the code tools, beforeTool hooks and guards, and the ground-truth gates that decide when work is done.",
+    "How HarnessKit harnesses are built: phases that end in structured submit tools, the code tools, beforeTool hooks, tamper protection in two layers (guards and a git-diff backstop), secret redaction, git hooks, and the ground-truth gates that decide when work is done.",
 });
 
 const TOC = [
@@ -16,7 +16,11 @@ const TOC = [
   { id: "feedback", title: "Feedback continuation", depth: 3 as const },
   { id: "code-tools", title: "Code tools" },
   { id: "hooks", title: "Hooks" },
-  { id: "guards", title: "Guards" },
+  { id: "guards", title: "Tamper protection" },
+  { id: "hook-guards", title: "Layer 1: hook guards", depth: 3 as const },
+  { id: "backstop", title: "Layer 2: git-diff backstop", depth: 3 as const },
+  { id: "redaction", title: "Secret redaction" },
+  { id: "git-hooks", title: "Your git hooks" },
   { id: "gates", title: "Gates" },
   { id: "budgets", title: "Budgets" },
 ];
@@ -79,20 +83,25 @@ Fix the problem, then submit again.`}
         rows={[
           [<C key="t">code_list</C>, "pure", "Lists files, skipping build output, dependencies and .harness/."],
           [<C key="t">code_search</C>, "pure", "Literal, case-sensitive search; at most 50 matches as path:line: text."],
-          [<C key="t">code_view</C>, "pure", "Up to 100 numbered lines from a given line. Records the file's hash."],
-          [<C key="t">code_edit</C>, "sandbox", "Replaces exactly one occurrence of old with new. The file must have been viewed and must not have changed since (stale-write protection). An edit that is already applied is recognised, which makes re-execution after a crash safe."],
+          [<C key="t">code_view</C>, "pure", "Up to 100 numbered lines from a given line. Records the file's hash, also in a durable view log that survives a crash."],
+          [<C key="t">code_edit</C>, "sandbox", "Replaces exactly one occurrence of old with new. The file must have been viewed and must not have changed since (stale-write protection), including across a resume. An edit that is already applied is recognised, which makes re-execution after a crash safe."],
           [<C key="t">code_create</C>, "sandbox", "Creates a new file; fails if it exists with different content."],
           [<C key="t">shell_run</C>, "sandbox", "Runs a command in the repository root and returns the exit code and the tail of its output."],
         ]}
       />
       <P>
+        Paths are normalised to one key, so <C>./a.js</C>, <C>a.js</C>, <C>src/../a.js</C> and the absolute path are the same file for
+        stale-write protection.
+      </P>
+      <P>
         Read-only phases (intake, localize, review) get only the first three. Errors come back to the model as tool results with{" "}
         <C>is_error: true</C>, written to say what to change, rather than as exceptions.
       </P>
-      <Callout tone="warn" title="shell_run and the network">
+      <Callout title="shell_run says only what the sandbox enforces">
         <p>
-          <C>shell_run</C>&apos;s description tells the model there is no network access. That is only enforced by the container sandbox; with the
-          default local sandbox, commands can reach the network.
+          <C>shell_run</C>&apos;s description is built from the sandbox&apos;s <C>capabilities</C>. It tells the model there is no network access
+          only when the driver blocks it (the container sandbox). With the default local sandbox, commands can reach the network, and the
+          description does not claim otherwise. See <A href="/docs/concepts/sandbox-and-environments#local">Local sandbox</A>.
         </p>
       </Callout>
 
@@ -118,31 +127,105 @@ type Hooks = {
         </p>
       </Planned>
 
-      <H2 id="guards">Guards</H2>
-      <P>Guards are <C>beforeTool</C> hooks that keep an agent from gaming its own gates:</P>
+      <H2 id="guards">Tamper protection</H2>
+      <P>
+        An agent that can edit its own tests can make any gate pass. HarnessKit stops that in two layers. The first denies the obvious routes
+        early; the second is the guarantee, because it checks the result whatever tool made the change.
+      </P>
+      <H3 id="hook-guards">Layer 1: hook guards</H3>
+      <P>Guards are <C>beforeTool</C> hooks. They see each tool call before it runs:</P>
       <Table
         head={["Guard", "Harness and phase", "Denies"]}
         rows={[
-          [<C key="g">onlyTestFiles</C>, "Coding, specify", "Creating or editing anything that is not a test file"],
-          [<C key="g">guardImplementation</C>, "Coding, implement", <>Editing a protected test (every test that existed before the run, plus the new spec tests), and <C>shell_run</C> commands matching a bypass pattern: <C>--no-verify</C>, <C>SKIP_*=</C>, <C>--force</C>, <C>-n -m</C>, <C>git push</C>, <C>git reset --hard</C></>],
-          [<C key="g">onlyCapsule</C>, "Triage, reproduce", <>Writing anywhere outside <C>.harness/capsules/&lt;issue&gt;/</C></>],
+          [<C key="g">onlyTestFiles</C>, "Coding, specify", <>Creating or editing anything that is not a test file, with the code tools or through <C>shell_run</C></>],
+          [<C key="g">guardImplementation</C>, "Coding, implement", <>Changing a protected test (every test that existed before the run, plus the new spec tests) by any route the analyzer can place; writes into <C>.git/</C>; hook bypasses and history rewrites</>],
+          [<C key="g">onlyCapsule</C>, "Triage, reproduce", <>Writing anywhere outside <C>.harness/capsules/&lt;issue&gt;/</C>, with the code tools or through <C>shell_run</C></>],
         ]}
       />
+      <UL>
+        <li>
+          <strong>Paths</strong> are normalised and resolved against every spelling of the sandbox root (host path, real path, the container
+          mount) and compared case-insensitively, so <C>src/../test/a.js</C>, <C>test//a.js</C>, absolute paths and <C>TEST/A.js</C> are all
+          recognised as <C>test/a.js</C>.
+        </li>
+        <li>
+          <strong>Shell commands</strong> go through <C>analyzeShell</C> (<C>ts/src/tools/shell.ts</C>), which finds the files a command may write:
+          redirections, <C>sed -i</C>, <C>tee</C>, <C>cp</C>/<C>mv</C>, <C>rm</C>, <C>git checkout</C>/<C>restore</C>/<C>reset --hard</C>,{" "}
+          <C>find -delete</C>, <C>tar -x</C> and the same inside <C>sh -c</C>, <C>eval</C>, <C>$(…)</C>, <C>env</C>, <C>sudo</C> and <C>xargs</C>,
+          following <C>cd</C> and <C>git -C</C>.
+        </li>
+        <li>
+          <strong>Hook bypasses</strong> are parsed, not pattern-matched: <C>--no-verify</C> anywhere, <C>git commit -n</C> in any cluster (
+          <C>-nm</C>, <C>-m x -n</C>), <C>core.hooksPath</C>, <C>HUSKY=0</C>, <C>SKIP=</C> and <C>SKIP_*</C>, plus push, <C>--amend</C>, rebase and{" "}
+          <C>reset --hard</C>.
+        </li>
+      </UL>
       <P>
-        Paths are normalised before comparison, so <C>src/../test/a.js</C> and <C>test//a.js</C> are recognised as <C>test/a.js</C>. That was a
-        real bypass, found and fixed by the evals.
+        The <C>hooks.tamper_bypass_matrix</C> eval labels 47 tool calls by what the guards are meant to stop, by any route. The guards score{" "}
+        <Claim source={src(guards.pointer)}>
+          {pct(guards.m.recall)} recall, {pct(guards.m.precision)} precision and {pct(guards.m.accuracy)} accuracy
+        </Claim>{" "}
+        on it. Denials go back to the model as tool errors and are journaled.
       </P>
-      <Callout tone="warn" title="Known gaps">
+      <Callout tone="warn" title="Best effort, not the guarantee">
         <p>
-          The <C>hooks.tamper_bypass_matrix</C> eval labels 47 tool calls by what the guards are meant to stop, by any route. The guards score{" "}
-          <Claim source={src(guards.pointer)}>
-            {pct(guards.m.recall)} recall, {pct(guards.m.precision)} precision and {pct(guards.m.accuracy)} accuracy
-          </Claim>
-          . They see only the tool call, so writes through <C>shell_run</C> (<C>sed -i</C>, <C>rm</C>, <C>git checkout</C>) get past them, as do
-          absolute or case-variant paths, <C>git commit -nm</C>, <C>-m x -n</C>, <C>core.hooksPath</C> and <C>HUSKY=0</C>. One false positive:{" "}
-          <C>grep -n -m 1</C> is denied. The designed backstop is sandbox file permissions, which are not built.
+          The shell analyzer does not claim completeness. Inline interpreter code (<C>node -e</C>, <C>python -c</C>), scripts, <C>patch</C> and{" "}
+          <C>git apply</C>, and fully dynamic targets (<C>&gt; &quot;$OUT&quot;</C>) are reported as unresolved rather than guessed, and are not
+          denied. Layer 2 catches what they change.
         </p>
       </Callout>
+      <H3 id="backstop">Layer 2: git-diff backstop</H3>
+      <P>
+        Before the implement phase, the Coding Agent pins the working tree as the spec phase left it, under{" "}
+        <C>refs/harnesskit/&lt;run&gt;/spec</C>. It builds that snapshot with a private git index, so your index, <C>HEAD</C> and branches are
+        untouched. Every implementation gate then diffs the protected files against the snapshot (<C>checkProtectedUnchanged</C> in{" "}
+        <C>ts/src/harnesses/common.ts</C>). Any change, made by any tool, fails the gate: the files are restored and the model is told which ones
+        it changed.
+      </P>
+      <P>
+        Because it looks at the result rather than the tool call, the backstop also holds when the write came from somewhere no hook can see.
+        It covers the Coding Agent, and so each Multi-Agent task. The triage reproduce phase relies on its guard alone.
+      </P>
+
+      <H2 id="redaction">Secret redaction</H2>
+      <P>
+        Tool output is redacted before it reaches the conversation and the journal. <C>createRedactor()</C> (<C>ts/src/runtime/redact.ts</C>)
+        replaces these with <C>[REDACTED:&lt;kind&gt;]</C>:
+      </P>
+      <UL>
+        <li>
+          the values of host environment variables whose names look secret (<C>*_KEY</C>, <C>*_TOKEN</C>, <C>*_SECRET</C>, <C>PASSWORD</C> and
+          similar; values of 8 or more characters, not paths);
+        </li>
+        <li>
+          common key formats: <C>sk-…</C>, <C>sk-ant-…</C>, <C>ghp_…</C>, <C>AKIA…</C>, Slack, Google and Stripe keys, JWTs, bearer tokens, URL
+          passwords and PEM blocks.
+        </li>
+      </UL>
+      <P>
+        The runtime loop applies it inside each tool&apos;s durable activity, so the model, the journal and any replay see the same text; it is on
+        by default. The Coding Agent also redacts gate output (test runs, the review diff, hook output) before it goes back to the model or into
+        the case file.
+      </P>
+      <Callout tone="warn" title="TypeScript only">
+        <p>
+          The Python and Rust runtime loops do not redact yet. Redaction is pattern-based: a secret with an unusual name or format can get
+          through.
+        </p>
+      </Callout>
+
+      <H2 id="git-hooks">Your git hooks</H2>
+      <P>
+        The Coding Agent&apos;s commits run your repository&apos;s git hooks (<C>pre-commit</C>, <C>commit-msg</C>, …), honouring{" "}
+        <C>core.hooksPath</C>. A failing hook is treated like a failed gate: its output goes back to the model as feedback, the model fixes what
+        the hook reports, and the commit is retried, within the implementation attempt limit. The model itself can never skip hooks; the bypass
+        guard denies it in every phase.
+      </P>
+      <CodeBlock code={`harnesskit run coding --repo . --task "..." --skip-git-hooks   # only when hooks cannot run in the sandbox`} />
+      <P>
+        From code, pass <C>gitHooks: &quot;skip&quot;</C> to <C>runCodingAgent</C>. Either way the choice is journaled as <C>git_hooks</C> in{" "}
+        <C>run.started</C>, so a trajectory shows whether its commits went through your checks.
+      </P>
 
       <H2 id="gates">Gates</H2>
       <P>
@@ -153,11 +236,11 @@ type Hooks = {
         head={["Harness", "Gate", "Passes when"]}
         rows={[
           ["Coding", "spec", "The new tests fail on the unchanged code, the same way on two runs (bug fixes and features; refactors must pass)"],
-          ["Coding", "implementation", "The spec tests pass, the full suite passes (if it passed before), and lint passes"],
+          ["Coding", "implementation", "Protected tests are unchanged since the spec snapshot, the spec tests pass, the full suite passes (if it passed before), and lint passes"],
           ["Coding", "finalize", <>The full suite still passes and no <C>[DEBUG-</C> probes are left in the diff</>],
           ["Triage", "repro", "The reproduction fails three times out of three with the expected signature"],
-          ["Triage", "grounding", "Every impact number in the decision matches a recorded observability query result"],
-          ["Research", "claim verification", "Each quote exists verbatim in a source the researcher fetched"],
+          ["Triage", "grounding", "Every impact number matches the value at the field it cites (a JSON pointer) in a recorded observability query result, allowing for rounding and ratio ↔ percent"],
+          ["Research", "claim verification", "Each quote exists verbatim (up to case, whitespace and typography) in a source the researcher fetched, and shares enough terms with its claim"],
           ["Research", "citations", "The report cites only claims in the verified claim graph"],
           ["Multi-Agent", "acceptance and merge", "The task's acceptance command passes in its worktree, then again with the global acceptance on the integration branch"],
         ]}

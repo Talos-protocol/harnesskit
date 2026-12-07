@@ -1,12 +1,13 @@
 import { DocPage } from "@/components/docs/doc-page";
 import { A, C, Callout, CodeBlock, H2, H3, P, Planned, Table, UL } from "@/components/docs/prose";
 import { pageMetadata } from "@/lib/metadata";
+import { repoFile } from "@/lib/site";
 
 export const metadata = pageMetadata({
   path: "/docs/concepts/models-and-adapters",
   title: "Models and adapters",
   description:
-    "The ModelAdapter interface, the Anthropic adapter (opaque thinking passthrough, server-side refusal fallbacks, effort), cassettes for record and replay, and which providers are planned.",
+    "The ModelAdapter interface, the Anthropic adapter (opaque thinking passthrough, server-side refusal fallbacks, effort), cassettes for record and replay, and what is planned: more provider adapters and a host-driven mode for your own agent.",
 });
 
 const TOC = [
@@ -18,6 +19,7 @@ const TOC = [
   { id: "scripted", title: "Scripted adapters" },
   { id: "roles", title: "Model roles and defaults" },
   { id: "other-providers", title: "Other providers" },
+  { id: "host-driven", title: "Your own agent as the host" },
 ];
 
 export default function Page() {
@@ -143,7 +145,7 @@ export default function Page() {
         rows={[
           ["main", <C key="m">anthropic:claude-opus-5-5</C>, "Every phase unless stated otherwise"],
           ["reviewer", <C key="m">anthropic:claude-sonnet-5-5</C>, "The Coding Agent's lens reviews"],
-          ["worker", <C key="m">anthropic:claude-haiku-5-5</C>, "Cheaper sub-tasks: duplicate adjudication in triage, researchers in Deep Research"],
+          ["worker", <C key="m">anthropic:claude-haiku-5-5</C>, "Cheaper sub-tasks: duplicate adjudication in triage, researchers in Deep Research, mechanical tasks in Multi-Agent"],
         ]}
       />
       <P>
@@ -153,11 +155,45 @@ export default function Page() {
       </P>
 
       <H2 id="other-providers">Other providers</H2>
-      <Planned title="Planned: more provider adapters">
+      <P>
+        Anthropic is the only provider adapter today. <C>harnesskit run</C> and the eval runner reject any model ref whose provider is not{" "}
+        <C>anthropic</C> before anything is journaled.
+      </P>
+      <Planned title="Planned: more provider adapters (ADR-014)">
         <p>
-          OpenAI (Responses API), an OpenAI-compatible adapter for open-weight models, and Google are designed (design doc 03 §4) and not built.
-          Until they exist, <code>harnesskit run</code> rejects any model ref whose provider is not <code>anthropic</code> before anything is
-          journaled.
+          HarnessKit&apos;s direction is agent-agnostic: its own loop should run on any model provider. The adapters are designed in{" "}
+          <A href={repoFile("docs/design/14-agent-agnostic.md")}>design doc 14</A> §7, in this order:
+        </p>
+        <ol className="my-3 list-decimal space-y-1 pl-5">
+          <li>OpenAI, through the Responses API;</li>
+          <li>OpenAI-compatible Chat Completions endpoints, for open-weight models and their dialects;</li>
+          <li>Google Gemini;</li>
+          <li>later, Azure, Vertex and Bedrock.</li>
+        </ol>
+        <p>
+          Some providers attach opaque reasoning data to a text or tool-call part rather than sending it as a separate part, so the spec gains
+          opaque sidecars (<code>harnesskit/0.2</code>), and the runtime will switch models only at a turn boundary with no pending tool calls.
+          None of this is built.
+        </p>
+      </Planned>
+
+      <H2 id="host-driven">Your own agent as the host</H2>
+      <P>
+        Today a harness runs in <strong>embedded mode</strong>: HarnessKit&apos;s runtime drives the loop and calls the model through an
+        adapter. That is the mode behind every run, eval and number on this site.
+      </P>
+      <Planned title="Planned: host-driven mode (ADR-014)">
+        <p>
+          In a host-driven mode, the agent you already use (Claude Code, Codex, Cursor or Grok Build, GitHub Copilot, Antigravity and others)
+          drives a harness through an MCP server plus skills and rules files that an <code>init --agent</code> option would write. The host keeps
+          its own model and tools; HarnessKit supplies the procedure and runs the gates server-side.
+        </p>
+        <p>
+          The host&apos;s own edit and shell tools do not pass through HarnessKit, so the design promises less than embedded mode: no verified
+          outcome without passing gates, no out-of-order phases, and tampering detected by the git-diff backstop on every submit, with
+          host-native pre-tool hooks as an extra layer where the host has them. Host-mode runs would be recorded as such and never mixed with
+          embedded benchmarks. Read the full design, with the per-host matrix and guarantee levels, in{" "}
+          <A href={repoFile("docs/design/14-agent-agnostic.md")}>docs/design/14-agent-agnostic.md</A>. Nothing of it is built.
         </p>
       </Planned>
     </DocPage>

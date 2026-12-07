@@ -27,7 +27,7 @@ export function Benchmarks() {
             index="04"
             label="Engineering lab"
             title="Measured, or marked pending."
-            description="Component evals publish what they catch and what they miss. Graders are proven with oracle and null runs before any model is scored. Live-model scores stay pending until a real run exists, with the command that will produce them."
+            description="Headline numbers will come from public benchmarks such as SWE-bench Pro and Terminal-Bench 2.0; none has been run yet. Until then this is the engineering lab: internal component evals that publish their misses, graders proven with oracle and null runs, and live-model scores that stay pending until a real run exists."
           />
         </Reveal>
 

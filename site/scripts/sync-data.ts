@@ -72,11 +72,16 @@ export function generate(repoRoot: string): SyncedFile[] {
 }
 
 /**
- * The root README's Status table and its "**Not built yet**" list, which
- * /docs/status mirrors. Throws if either is missing, so a README rewrite
- * cannot silently empty the status page.
+ * The root README's Status table, its "**Not built yet**" list and its optional
+ * "**Dropped by design**" paragraph, which /docs/status mirrors. Throws if the
+ * table or the Not built yet list is missing, so a README rewrite cannot
+ * silently empty the status page.
  */
-export function readmeStatus(md: string): { areas: { area: string; state: string }[]; notBuilt: string[] } {
+export function readmeStatus(md: string): {
+  areas: { area: string; state: string }[];
+  notBuilt: string[];
+  dropped: { label: string | null; text: string } | null;
+} {
   const section = md.split(/^## Status\s*$/m)[1]?.split(/^## /m)[0];
   if (!section) throw new Error("sync-data: README.md has no ## Status section");
   const areas = section
@@ -87,13 +92,18 @@ export function readmeStatus(md: string): { areas: { area: string; state: string
     .map(([area, state]) => ({ area: area ?? "", state: state ?? "" }));
   const nb = section.match(/\*\*Not built yet\*\*([^\n]*)/);
   if (areas.length === 0 || !nb) throw new Error("sync-data: README.md Status table or Not built yet list not found");
-  const notBuilt = nb[1]
-    .replace(/^[^:]*:\s*/, "")
-    .replace(/\.\s*$/, "")
-    .split(";")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return { areas, notBuilt };
+  const list = (text: string) =>
+    text
+      .replace(/^[^:]*:\s*/, "")
+      .replace(/\.\s*$/, "")
+      .split(";")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  const notBuilt = list(nb[1]);
+  // Optional: "**Dropped by design** (ADR-…): a; b. <one-sentence rationale>"
+  const dr = section.match(/\*\*Dropped by design\*\*([^\n]*)/);
+  const dropped = dr ? { label: dr[1].match(/^\s*\(([^)]+)\)/)?.[1] ?? null, text: dr[1].replace(/^[^:]*:\s*/, "").trim() } : null;
+  return { areas, notBuilt, dropped };
 }
 
 export interface StaleFile {

@@ -219,11 +219,24 @@ export function loadRegistryNames(repoRoot: string): { names: Set<string> } | Mi
 
 /** Items of the root README's "**Not built yet**" paragraph, split on `;`. */
 export function loadNotBuilt(repoRoot: string): { items: string[]; text: string } | Missing {
+  return loadReadmeList(repoRoot, "Not built yet");
+}
+
+/**
+ * The root README's "**Dropped by design**" paragraph: features that were
+ * designed once and will not be built. Missing when the README has none.
+ */
+export function loadDropped(repoRoot: string): { items: string[]; text: string } | Missing {
+  return loadReadmeList(repoRoot, "Dropped by design");
+}
+
+/** A bold-labelled README paragraph (`**<label>** …: a; b; c.`), split on `;`. */
+function loadReadmeList(repoRoot: string, label: string): { items: string[]; text: string } | Missing {
   const file = path.join(repoRoot, "README.md");
   if (!existsSync(file)) return { missing: "README.md not found" };
   const md = readFileSync(file, "utf8");
-  const m = md.match(/\*\*Not built yet\*\*([^\n]*(?:\n(?!\n)[^\n]*)*)/i);
-  if (!m) return { missing: 'README.md has no "**Not built yet**" paragraph' };
+  const m = md.match(new RegExp(`\\*\\*${label}\\*\\*([^\\n]*(?:\\n(?!\\n)[^\\n]*)*)`, "i"));
+  if (!m) return { missing: `README.md has no "**${label}**" paragraph` };
   const text = m[1].replace(/^[^:]*:\s*/, "").replace(/\.\s*$/, "");
   return { items: text.split(";").map((s) => s.trim()).filter(Boolean), text };
 }

@@ -36,7 +36,7 @@ export default function Page() {
           ["git", "Cloning; the Coding and Multi-Agent harnesses work in git repositories and commit their changes", "Yes"],
           ["pnpm (or npm)", "Installing the checkout's dev dependencies", "Yes"],
           [<C key="k">ANTHROPIC_API_KEY</C>, <>Live model runs. Cassette replays run offline without it. <C>ANTHROPIC_AUTH_TOKEN</C> is also accepted.</>, "For live runs"],
-          ["Docker (or Podman)", <>The container sandbox, e.g. <C>harnesskit repro run &lt;capsule&gt; --image node:24-alpine</C></>, "No"],
+          ["Docker (or Podman)", <>Running commands in your own image, e.g. <C>harnesskit run coding --image node:24-alpine</C>. HarnessKit never builds images</>, "No"],
           ["python3, uv, cargo", "Contributors: the Python and Rust implementations and cross-language conformance", "No"],
         ]}
       />
@@ -100,7 +100,10 @@ harnesskit --help`}
       <P>
         <C>harnesskit doctor</C> checks the required tools (Node, git, a package manager), the optional ones, whether{" "}
         <C>ANTHROPIC_API_KEY</C> is set (it never prints the value), <C>harnesskit.json</C>, registry reachability, and that{" "}
-        <C>.harness/</C> is writable. It exits 1 only if a required check fails. Real output from a project after{" "}
+        <C>.harness/</C> is writable. It then probes the environment harness commands would run in, the same probe as{" "}
+        <C>harnesskit env show</C>, and prints an Environment section: the sandbox driver, what it can do and the environment hash. It exits 1
+        only if a required check fails, including an <C>environment</C> check that fails when the configured driver cannot work (Docker
+        unreachable for a container image, or a devcontainer that builds its own image). Real output from a project after{" "}
         <C>harnesskit init</C>, with the registry path shortened:
       </P>
       <CodeBlock
@@ -119,13 +122,20 @@ harnesskit --help`}
   ▲ ANTHROPIC_API_KEY   not set (optional)
                         Needed for live runs; cassette replays run offline without it.
   ✓ harnesskit.json     valid · installDir harness/ (optional)
-  ✓ registry            14 items · ~/code/harnesskit/registry (local checkout) (optional)
+  ✓ registry            15 items · ~/code/harnesskit/registry (local checkout) (optional)
   ✓ .harness/ writable  will be created on first run
+  ✓ environment         local · network unrestricted · env 782419d2ce70
+
+Environment  (detected, not managed: harnesskit env show for the full fingerprint)
+    driver        local (default)
+    capabilities  ✓ exec  ·  ✓ git 2.50.0  ·  ✓ .harness/ writable  ·  ○ docker not reachable  ·  network unrestricted
+    env hash      782419d2ce70a411b51b21b1a13a47e134ded47112f79083740e33f42a16f380 (243ms)
 
 ✓ Ready. Warnings are optional.`}
       />
       <P>
-        <C>harnesskit doctor --json</C> returns <C>{"{ok, checks: [{id, label, status, required, detail, hint?}]}"}</C> for scripts and CI.
+        <C>harnesskit doctor --json</C> returns <C>{"{ok, checks: [{id, label, status, required, detail, hint?}], environment}"}</C> for scripts and
+        CI.
       </P>
 
       <H2 id="npm">npm</H2>

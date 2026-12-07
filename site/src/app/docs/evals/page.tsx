@@ -1,5 +1,6 @@
 import { DocPage, type TocItem } from "@/components/docs/doc-page";
 import { A, C, Callout, Claim, CodeBlock, H2, H3, P, Planned, Status, Table, UL } from "@/components/docs/prose";
+import { PublicBenchmarksTable } from "@/components/evals/public-benchmarks";
 import { DurableTable, L2Table, SuiteTable } from "@/components/evals/tables";
 import { day, evals, shortSha } from "@/lib/evals";
 import { pageMetadata } from "@/lib/metadata";
@@ -8,11 +9,13 @@ export const metadata = pageMetadata({
   path: "/docs/evals",
   title: "Evals",
   description:
-    "How HarnessKit measures its harnesses: L1–L4 eval layers, graders, split discipline, oracle and null sanity runs, Wilson intervals and pass@k, provenance, how to reproduce, and what is pending.",
+    "How HarnessKit measures its harnesses in two tiers: public benchmarks for headline numbers (planned, none run yet), and internal component and regression evals with graders, sanity runs, Wilson intervals, provenance and what is pending.",
 });
 
 const TOC: TocItem[] = [
-  { id: "layers", title: "Four layers" },
+  { id: "tiers", title: "Two tiers" },
+  { id: "public", title: "Public benchmarks", depth: 3 },
+  { id: "layers", title: "Internal evals: four layers" },
   { id: "l2", title: "L2 component evals" },
   { id: "l3", title: "L3 task suites" },
   { id: "graders", title: "Graders", depth: 3 },
@@ -34,20 +37,48 @@ export default function Page() {
       toc={TOC}
       lead={
         <>
-          Every harness ships with an eval suite, every published number comes with the command that reproduces it, and no number is shown before
-          a real run exists. Today that means measured component evals, validated graders, and live-model scores that are still pending.
+          Every published number comes with the command that reproduces it, and no number is shown before a real run exists. Headline results
+          will come from public benchmarks, none of which has been run yet. What exists today is internal engineering: measured component
+          evals, validated graders, and live-model task scores that are still pending.
         </>
       }
     >
       <Callout title="Status">
         <p>
-          No live-model run has been made. Every model entry in <C>evals/results/latest.json</C> is <strong>pending</strong>. The numbers on this
-          page are component evals on hand-labelled fixtures and sanity runs that validate the graders. Results were exported on{" "}
-          {day(evals.generated_at)} from commit <C>{shortSha(evals.provenance.git_sha)}</C>.
+          No live-model run has been made and no public benchmark has been run. Every model entry in <C>evals/results/latest.json</C> is{" "}
+          <strong>pending</strong>. The numbers on this page are internal component evals on hand-labelled fixtures and sanity runs that
+          validate the graders. Results were exported on {day(evals.generated_at)} from commit <C>{shortSha(evals.provenance.git_sha)}</C>.
         </p>
       </Callout>
 
-      <H2 id="layers">Four layers</H2>
+      <H2 id="tiers">Two tiers</H2>
+      <Table
+        head={["Tier", "What it is for", "State"]}
+        rows={[
+          [
+            <span key="t" data-feature-status="planned">1. Public benchmarks</span>,
+            "The headline numbers: how each harness does on trusted benchmarks other people also report on.",
+            <Status key="s" kind="planned">Planned · no results</Status>,
+          ],
+          [
+            "2. Internal evals (L1–L3)",
+            "Engineering and regression tests: does each component do its job, do the graders work, does a crash ever lose work? Not marketed scores.",
+            <Status key="s" kind="partial">Measured · live pending</Status>,
+          ],
+        ]}
+      />
+      <H3 id="public">Public benchmarks</H3>
+      <P>
+        Each harness will be measured on established public benchmarks, run through the same eval runner with full provenance. None has been
+        run, so there are no numbers here, and none will be shown before a real run exists.
+      </P>
+      <PublicBenchmarksTable />
+      <P>
+        Our own suites are small and written by us, so they cannot stand in for these. They stay what they are: the tests that tell us a change
+        broke something.
+      </P>
+
+      <H2 id="layers">Internal evals: four layers</H2>
       <Table
         head={["Layer", "Question", "State"]}
         rows={[
@@ -77,6 +108,11 @@ export default function Page() {
         effects internally, so only journal-position crashes are injected there.
       </P>
       <DurableTable />
+      <P>
+        This eval earns its keep as a regression test. Refreshed after the Phase 0 fixes, it caught a regression introduced while merging
+        them: repro capsules stored probe timestamps and the environment probe swallowed simulated crashes, so triage recovered{" "}
+        <Claim source="evals/README.md">0/138</Claim> crash points. It was fixed before these numbers were exported.
+      </P>
 
       <H2 id="l3">L3 task suites</H2>
       <CodeBlock

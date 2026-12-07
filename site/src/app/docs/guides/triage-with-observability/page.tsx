@@ -74,26 +74,26 @@ run dir: evals/results/runs/<timestamp>-triage-labelled-sanity-oracle`}
         lang="console"
         code={`$ harnesskit runs show evals/results/runs/<timestamp>-triage-labelled-sanity-oracle/tasks/search-latency-regression/t1/repo/.harness/runs/eval-search-latency-regression-t1
 eval-search-latency-regression-t1  ✓ success
-  harness  triage · 0.1.0 · profile standard
+  harness  triage · 0.2.0 · profile standard
   totals   94 events · 4 phases · 7 steps · 7 tool calls · 0 tokens
   models   main scripted:oracle · worker scripted:oracle
   gates    ✓ grounding
 
    SEQ       T+  EVENT               DETAIL
-     9     38ms  phase.started       reproduce
-    15     59ms  tool.call           submit_repro {"reproduced":false,"command":"","files":[],"expected_signature":"…
-    21     83ms  phase.started       observe
+     9     39ms  phase.started       reproduce
+    15     60ms  tool.call           submit_repro {"reproduced":false,"command":"","files":[],"expected_signature":"…
+    21     84ms  phase.started       observe
     27    107ms  tool.call           obs_metrics_query api.search.latency_p95_ms
-    30    119ms  tool.result         { "query_id": "eval-search-latency-regression-t1:5", "query": { "tool": "obs_me…
-    36    141ms  tool.call           obs_changes {"from":"2026-12-01T08:00:00Z","to":"2026-12-01T10:00:00Z"}
-    45    173ms  tool.call           obs_logs_search "slow query"
-    54    206ms  tool.call           submit_observation {"summary":"p95 rose from 212 ms to 1187 ms at 09:00; deploy…
-    60    231ms  phase.started       root_cause
-    72    285ms  phase.started       classify
-    78    311ms  tool.call           submit_decision {"category":"bug","state":"ready-for-human","severity":"s1","co…
-    83    328ms  verify.result       grounding pass
-    90    363ms  approval.requested  {"action":"escalate","issue":"131","severity":"s1","policy":"escalations always…
-    93    379ms  run.finished        success`}
+    30    120ms  tool.result         { "query_id": "eval-search-latency-regression-t1:5", "query": { "tool": "obs_me…
+    36    145ms  tool.call           obs_changes {"from":"2026-12-01T08:00:00Z","to":"2026-12-01T10:00:00Z"}
+    45    178ms  tool.call           obs_logs_search "slow query"
+    54    214ms  tool.call           submit_observation {"summary":"p95 rose from 212 ms to 1187 ms at 09:00; deploy…
+    60    238ms  phase.started       root_cause
+    72    284ms  phase.started       classify
+    78    345ms  tool.call           submit_decision {"category":"bug","state":"ready-for-human","severity":"s1","co…
+    83    365ms  verify.result       grounding pass
+    90    397ms  approval.requested  {"action":"escalate","issue":"131","severity":"s1","policy":"escalations always…
+    93    411ms  run.finished        success`}
       />
       <P>
         Observation was triggered because the issue did not reproduce and its text mentions latency and an alert. The query result the model saw
@@ -115,14 +115,31 @@ eval-search-latency-regression-t1  ✓ success
 
       <H2 id="gate">The grounding gate</H2>
       <P>
-        The decision&apos;s impact metrics must each name a <C>query_id</C> and a value that appears in that query&apos;s recorded result. Here the
-        decision cites <C>1187</C> from query <C>…:5</C>, which is in the result, so the gate passes on the first attempt. Had the model written a
-        rounded or invented number, it would have got the list of ungrounded numbers back and tried again, up to three times.
+        Each impact metric in the decision names a <C>query_id</C> and a <C>field</C>, a JSON pointer into that query&apos;s recorded result,
+        and the value must match the number at that pointer. The decision&apos;s metric:
       </P>
-      <Callout tone="warn" title="What the gate does not check">
+      <CodeBlock
+        lang="json"
+        title="case.json, decision.impact.metrics[0]"
+        code={`{
+  "name": "api.search.latency_p95_ms.current_mean",
+  "value": 1187,
+  "unit": "ms",
+  "query_id": "eval-search-latency-regression-t1:5",
+  "field": "/current_mean"
+}`}
+      />
+      <P>
+        <C>/current_mean</C> in the result of query <C>…:5</C> is <C>1187</C>, and the name&apos;s last segment agrees with the pointer, so the
+        gate passes on the first attempt. Citing <C>1187</C> as <C>/baseline_mean</C> would fail, even though the number is in the result.
+        Rounding to the precision shown is accepted, and a ratio may be given as a percent; any other unit must be the field&apos;s own. On a failure
+        the model gets the problems and the result&apos;s numeric pointers back and tries again, up to three times.
+      </P>
+      <Callout title="What the gate does not check">
         <p>
-          It requires exact equality, so faithful rounding fails, and it only checks that the number appears somewhere in the cited result, not
-          that it is the right field. See the <A href="/docs/agents/triage#limitations">Bug Triage limitations</A>.
+          It checks numbers against recorded results, not the words around them: the summary and the rationale are the model&apos;s. A metric
+          without a <C>field</C> is rejected even when its number is right. See the{" "}
+          <A href="/docs/agents/triage#limitations">Bug Triage limitations</A>.
         </p>
       </Callout>
 
@@ -134,7 +151,7 @@ eval-search-latency-regression-t1  ✓ success
 
 **Triage (triaged):** bug, ready-for-human, severity s1, component api, suggested owner @api-team.
 Not reproduced in the sandbox.
-Impact: api.search.latency_p95_ms.current_mean 1187 ms (query eval-search-latency-regression-t1:5).
+Impact: api.search.latency_p95_ms.current_mean 1187 ms (query eval-search-latency-regression-t1:5 /current_mean).
 Likely cause: N+1 query: search() fetches each result's owner in a loop (src/api/search.js:6-8).
 
 Rationale: SLO breach on a core endpoint; likely N+1 from v2.4.0. Needs a human: revert or batch the owner query.`}

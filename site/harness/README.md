@@ -183,7 +183,7 @@ The banned list covers:
 | Every `harnesskit …` invocation in a `<pre>` or `<code>` element must be a real command, with real flags | `node cli/src/index.ts help --json`, or the file named by `HARNESSKIT_HELP_JSON` | skip (`skip:cli`), listing the unverified invocations |
 | Every repo path mentioned in page text, or in a `github.com/<o>/<r>/(blob\|tree)/<ref>/<path>` link, must exist | the repository | always runs |
 | Registry item names must exist: the arguments of `harnesskit add …`, and every `[data-registry-item="<name>"]` | `registry/registry.json` | skip (`skip:registry`), listing the names |
-| Copy must not present an item from the README's **Not built yet** list as available | `README.md` + `harness/features.json` | skip if the README paragraph is missing |
+| Copy must not present an item from the README's **Not built yet** list as available, nor an item from its **Dropped by design** paragraph as available or planned | `README.md` + `harness/features.json` (+ `help --json` for `untilCommand` rows) | skip if the README paragraph is missing |
 | The site's data copies in `src/data/` must equal what `scripts/sync-data.ts` generates from the repository (`data-stale`) | `cli/`, `registry/`, `evals/results/latest.json`, `capabilities/anthropic.json`, `README.md` | error if a source is missing |
 
 Details:
@@ -198,14 +198,16 @@ Details:
 - **Help JSON shape.** The format is normalised loosely: `{ commands: [...] }`, a top-level array, or an object keyed by command name. Each command has the shape `{ name, aliases?, flags|options: ["--x <v>" | { name|long|short }], subcommands|commands }`. Global flags come from top-level `flags`, `options` or `globalFlags`.
 - **Registry JSON shape.** `registry/registry.json` may be `{ items: [...] }`, an array, or a map keyed by id. A name matches an item's `id`, `name`, `slug` or alias, or the last segment of its id (`context/segment-reset` matches `segment-reset`).
 - **Repo paths.** Paths are recognised by their first segment, from `config.json` `repoPathRoots` (`ts/`, `docs/`, `evals/` and so on). Path-like text preceded by `/`, `.`, `@` or `:` is skipped, which excludes URLs and site routes. A missing path under a `generatedPaths` entry (`registry/r`, `evals/results/runs`) is accepted only if git ignores it: it is a documented build output, not a typo.
-- **Not-built features.** `features.json` maps a phrase from the README's not-built list to a regex over site copy:
+- **Not-built and dropped features.** `features.json` maps a phrase from the README's not-built list to a regex over site copy:
 
   ```json
   { "id": "checkpoints", "readme": "checkpoints", "site": "\\bcheckpoint(?:s|ing)?\\b" }
   ```
 
-  - While the `readme` phrase is still in the **Not built yet** paragraph, any block of page text that matches `site` fails.
-  - When the README drops the phrase, the rule turns itself off. If the phrase disappears from the README altogether, a `feature-map-stale` warning asks you to update the mapping.
+  - While the `readme` phrase is still in the **Not built yet** paragraph, any block of page text that matches `site` fails (`not-built:<id>`).
+  - While the phrase is in the **Dropped by design** paragraph instead, any match fails (`dropped:<id>`) unless the block is inside `[data-feature-status="dropped"]`. Roadmap copy does not exempt it: a dropped feature is not planned either.
+  - When the README drops the phrase from both, the rule turns itself off. If the phrase disappears from the README altogether, a `feature-map-stale` warning asks you to update the mapping.
+  - A feature the README does not list can use `"untilCommand": "<command path>"` instead of `readme`. The rule applies while `harnesskit help --json` has no such command (`host-driven-mode` uses `mcp`), and turns itself off when the command ships.
   - Roadmap copy is allowed. Mark the block or a container around it:
 
     ```tsx
@@ -216,6 +218,7 @@ Details:
     ```
 
   - The mapping is deliberately small and heuristic. Add a row when the README gains a not-built item that marketing copy could plausibly claim.
+- **Flags in prose.** Trailing punctuation after a flag (`--at-recorded,` in a CLI hint) is stripped before the flag is checked.
 
 ### Expected input shapes
 
@@ -264,6 +267,15 @@ Harness changes made with the docs workstream:
 - `features.json`: the rows whose README items are now built (`harnesskit add`, the eval runner, `repro run`) were removed, and rows were added for npm publishing (`npx harnesskit`), the queue executor and approval signals, and the LLM judge and L4 matrix. The memory, adapter, ports and env rows match more phrasings.
 - `config.json`: `expectedRoutes` is the full route list, and `/docs/evals` and `/docs/agents/**` are benchmark pages.
 - `claims.json`: `95% CI` is ignored as the confidence level of a Wilson interval, not a measurement.
+
+### Phase 0 docs sync (2026-12-07)
+
+After the Phase 0 changes (ADR-014, ADR-015, the safety, triage, multi-agent and research fixes, new L2 numbers), every check still passes with none skipped. Harness changes:
+
+- `features.json` follows the README's new lists. `env-builder` (EnvSpec, `env.lock`, image builder, package mirror) now reads the **Dropped by design** paragraph, so naming them fails even in roadmap copy; `http-recording-proxy` split out of it as a not-built row. New rows: `host-driven-mode` (MCP server, `init --agent`; `untilCommand: "mcp"`, because the README does not list it), and `other-adapters` matches more phrasings (OpenAI-compatible endpoints, open-weight models, "any provider").
+- The docs check supports `dropped` rows and `untilCommand` rows; text blocks carry a `dropped` flag from `[data-feature-status="dropped"]`.
+- `scripts/sync-data.ts` copies the README's optional **Dropped by design** paragraph into `src/data/status.json`, which `/docs/status` renders.
+- Flag tokens drop trailing prose punctuation.
 
 ## Baseline (2026-12-07, before the docs site)
 

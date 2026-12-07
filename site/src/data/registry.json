@@ -62,6 +62,13 @@
       "status": "experimental"
     },
     {
+      "name": "env-probe",
+      "type": "primitive",
+      "title": "Environment probe",
+      "description": "Detects what the environment provides (capabilities, toolchains, lockfile hashes, commit and dirty state), fingerprints it with a canonical env hash and reports drift by severity. Detection only: it never manages the environment.",
+      "status": "experimental"
+    },
+    {
       "name": "code-tools",
       "type": "tool",
       "title": "Code tools",

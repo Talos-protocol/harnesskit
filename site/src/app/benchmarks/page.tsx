@@ -1,5 +1,6 @@
 import { PageHeader, PageMain, SiteShell } from "@/components/site/site-shell";
 import { CodeBlock } from "@/components/docs/prose";
+import { PublicBenchmarksTable } from "@/components/evals/public-benchmarks";
 import { DurableTable, L2Table, SuiteTable } from "@/components/evals/tables";
 import { gutter } from "@/components/ui/section";
 import { day, evals, shortSha } from "@/lib/evals";
@@ -10,12 +11,13 @@ export const metadata = pageMetadata({
   path: "/benchmarks",
   title: "Benchmarks",
   description:
-    "HarnessKit eval results from evals/results/latest.json: measured L2 component evals, the crash-and-resume result, grader sanity runs, and live-model results that are still pending.",
+    "HarnessKit benchmarks in two tiers: public benchmarks (planned, no results yet) and internal component and regression tests from evals/results/latest.json, with live-model results still pending.",
 });
 
-function Block({ id, title, children, lead }: { id: string; title: string; lead?: React.ReactNode; children: React.ReactNode }) {
+function Block({ id, title, children, lead, tag }: { id: string; title: string; lead?: React.ReactNode; children: React.ReactNode; tag?: string }) {
   return (
     <section aria-labelledby={id} className={cn(gutter, "border-b border-border py-14")}>
+      {tag && <p className="mb-2 font-mono text-[11px] tracking-[0.12em] text-subtle-foreground uppercase">{tag}</p>}
       <h2 id={id} className="text-[1.5rem] font-semibold tracking-[-0.025em]">
         {title}
       </h2>
@@ -27,6 +29,26 @@ function Block({ id, title, children, lead }: { id: string; title: string; lead?
 
 const code = "font-mono text-[0.9em] text-foreground";
 
+/** A full-width band that says which tier the blocks below it belong to. */
+function TierBand({ id, tier, title, children, planned }: { id: string; tier: string; title: string; children: React.ReactNode; planned?: boolean }) {
+  return (
+    <div
+      role="note"
+      aria-labelledby={id}
+      className={cn(gutter, "border-b border-border bg-card py-6", planned ? "border-t border-dashed" : "")}
+    >
+      <p className="flex items-center gap-2 font-mono text-[11px] tracking-[0.12em] text-foreground uppercase">
+        <span aria-hidden className={cn("size-2", planned ? "border border-muted-foreground" : "bg-muted-foreground")} />
+        {tier}
+      </p>
+      <p id={id} className="mt-2 text-[17px] font-medium tracking-[-0.015em]">
+        {title}
+      </p>
+      <div className="mt-1.5 max-w-3xl text-[14.5px] leading-relaxed text-pretty text-muted-foreground">{children}</div>
+    </div>
+  );
+}
+
 export default function Page() {
   const p = evals.provenance;
   return (
@@ -34,10 +56,36 @@ export default function Page() {
       <PageMain>
         <PageHeader eyebrow="Benchmarks" title="Measured, or marked pending.">
           <p>
-            Everything on this page is rendered from <code className={code}>evals/results/latest.json</code>. No live-model run has been made, so
+            Two tiers. Headline numbers will come from <strong className="font-medium text-foreground">public benchmarks</strong>; none has been
+            run, so that tier is planned and shows no numbers. Everything below it is{" "}
+            <strong className="font-medium text-foreground">internal component and regression testing</strong>, rendered from{" "}
+            <code className={code}>evals/results/latest.json</code>: engineering checks, not benchmark scores. No live-model run has been made, so
             every model result is <strong className="font-medium text-foreground">pending</strong> and shows the command that will produce it.
           </p>
         </PageHeader>
+
+        <TierBand id="tier-public" tier="Tier 1 · Planned" title="Public benchmarks" planned>
+          The trusted benchmarks each harness will be reported on. No run exists yet, so there are no results.
+        </TierBand>
+
+        <section aria-labelledby="public" className={cn(gutter, "border-b border-border py-14")} data-feature-status="planned">
+          <h2 id="public" className="text-[1.5rem] font-semibold tracking-[-0.025em]">
+            Public benchmarks <span className="font-mono text-[0.6em] tracking-wide text-subtle-foreground uppercase">(planned)</span>
+          </h2>
+          <div className="mt-3 max-w-3xl text-[15px] leading-relaxed text-pretty text-muted-foreground">
+            Each row will be filled only by a real run with full provenance. Until then every row says planned.{" "}
+            <a href="/docs/evals#tiers" className="text-foreground underline decoration-border-strong underline-offset-[3px]">
+              Why two tiers
+            </a>
+            .
+          </div>
+          <PublicBenchmarksTable />
+        </section>
+
+        <TierBand id="tier-internal" tier="Tier 2 · Internal" title="Component and regression tests">
+          Small suites and fixtures we wrote ourselves. They tell us when a change breaks something; they are not scores to compare harnesses
+          or models by.
+        </TierBand>
 
         <section aria-label="Provenance" className={cn(gutter, "border-b border-border py-6")}>
           <dl className="grid gap-x-8 gap-y-3 font-mono text-[12px] sm:grid-cols-2 lg:grid-cols-4">
@@ -60,6 +108,7 @@ export default function Page() {
 
         <Block
           id="components"
+          tag="Internal · component tests"
           title="L2 component evals"
           lead={
             <>
@@ -75,6 +124,7 @@ export default function Page() {
 
         <Block
           id="durability"
+          tag="Internal · regression test"
           title="Crash and resume"
           lead={
             <>
@@ -89,6 +139,7 @@ export default function Page() {
 
         <Block
           id="suites"
+          tag="Internal · task suites"
           title="L3 task suites"
           lead={
             <>

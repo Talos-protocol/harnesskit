@@ -714,6 +714,26 @@
           "valueName": null
         },
         {
+          "name": "skip-git-hooks",
+          "short": null,
+          "type": "boolean",
+          "description": "coding: commit without running the repository's git hooks (they run by default; failures go back to the model).",
+          "default": null,
+          "multiple": false,
+          "choices": null,
+          "valueName": null
+        },
+        {
+          "name": "image",
+          "short": null,
+          "type": "string",
+          "description": "coding, triage: run commands in the container sandbox with this OCI image (overrides harnesskit.json \"environment\").",
+          "default": null,
+          "multiple": false,
+          "choices": null,
+          "valueName": "image"
+        },
+        {
           "name": "verbose",
           "short": null,
           "type": "boolean",
@@ -1008,6 +1028,10 @@
         {
           "description": "Re-run the capsule for issue 42",
           "command": "harnesskit repro run 42"
+        },
+        {
+          "description": "Re-run it at the commit it was recorded on",
+          "command": "harnesskit repro run 42 --at-recorded"
         }
       ],
       "subcommands": [
@@ -1015,8 +1039,8 @@
           "name": "run",
           "path": "repro run",
           "aliases": [],
-          "summary": "Re-run a triage repro capsule and compare with the recording",
-          "description": "Runs the capsule's repro command in the hermetic sandbox (allowlisted env, CI=1, TZ=UTC)\nfrom the project root, the same way the triage harness's repro gate did, and checks\nthat it still fails with the recorded signature. Exits 0 when the result matches the\nrecording (the bug still reproduces) and 1 when it diverges (fixed, flaky or changed).",
+          "summary": "Re-run a triage repro capsule, diff its environment and compare with the recording",
+          "description": "Diffs the capsule's recorded environment fingerprint against the current environment and\nprints the drift, then runs the repro command in the sandbox from the project root (the\nhermetic local sandbox, or the container driver harnesskit.json or --image selects) and\nchecks that it still fails with the recorded signature. Verdicts: reproduces (exit 0);\nfixed (no longer reproduces and only the code drifted); env-drift (no longer reproduces\nwhile the toolchain, dependencies or platform drifted); flaky (exit 1 for all three).\n--at-recorded runs against the capsule's recorded commit in a temporary git worktree.",
           "usage": "harnesskit repro run <capsule> [options]",
           "group": "subcommand",
           "passthrough": false,
@@ -1055,7 +1079,85 @@
               "name": "image",
               "short": null,
               "type": "string",
-              "description": "Run inside this OCI image with the container sandbox (no network, read-only root) instead of locally.",
+              "description": "Run inside this OCI image with the container sandbox (no network, read-only root) instead of the configured driver.",
+              "default": null,
+              "multiple": false,
+              "choices": null,
+              "valueName": "image"
+            },
+            {
+              "name": "at-recorded",
+              "short": null,
+              "type": "boolean",
+              "description": "Run against the capsule's recorded commit in a temporary git worktree (removed afterwards), so only environment drift remains.",
+              "default": null,
+              "multiple": false,
+              "choices": null,
+              "valueName": null
+            }
+          ],
+          "examples": [
+            {
+              "description": "Does issue 42 still reproduce? Shows environment drift first",
+              "command": "harnesskit repro run 42"
+            },
+            {
+              "description": "After a fix: expect fixed (exit 1)",
+              "command": "harnesskit repro run 42 --runs 5"
+            },
+            {
+              "description": "Separate code from environment: run at the recorded commit",
+              "command": "harnesskit repro run 42 --at-recorded"
+            },
+            {
+              "description": "Run the capsule in a container",
+              "command": "harnesskit repro run 42 --image node:24-alpine"
+            }
+          ],
+          "subcommands": []
+        }
+      ]
+    },
+    {
+      "name": "env",
+      "path": "env",
+      "aliases": [],
+      "summary": "Show and diff environment fingerprints",
+      "description": null,
+      "usage": "harnesskit env <command> [options]",
+      "group": "runs",
+      "passthrough": false,
+      "defaultSubcommand": "show",
+      "args": [],
+      "flags": [],
+      "examples": [
+        {
+          "description": "Fingerprint the current environment",
+          "command": "harnesskit env show"
+        },
+        {
+          "description": "Drift since a run started",
+          "command": "harnesskit env diff <run-id>"
+        }
+      ],
+      "subcommands": [
+        {
+          "name": "show",
+          "path": "env show",
+          "aliases": [],
+          "summary": "Show the current environment fingerprint and capabilities",
+          "description": "Detects what the environment provides where harness commands run: runtimes and\npackage managers on PATH, lockfile hashes, declared toolchain versions, devcontainer /\nDockerfile presence, commit and dirty state, locale and the sandbox driver. The env hash\nis the sha256 of the canonical JSON of that fingerprint; every run records it in env.json.",
+          "usage": "harnesskit env show [options]",
+          "group": "subcommand",
+          "passthrough": false,
+          "defaultSubcommand": null,
+          "args": [],
+          "flags": [
+            {
+              "name": "image",
+              "short": null,
+              "type": "string",
+              "description": "Probe inside this OCI image (container driver) instead of the driver harnesskit.json selects.",
               "default": null,
               "multiple": false,
               "choices": null,
@@ -1064,16 +1166,76 @@
           ],
           "examples": [
             {
-              "description": "Does issue 42 still reproduce?",
-              "command": "harnesskit repro run 42"
+              "description": "Human-readable fingerprint",
+              "command": "harnesskit env show"
             },
             {
-              "description": "After a fix: expect divergence (exit 1)",
-              "command": "harnesskit repro run 42 --runs 5"
+              "description": "Full fingerprint as JSON",
+              "command": "harnesskit env show --json"
+            }
+          ],
+          "subcommands": []
+        },
+        {
+          "name": "diff",
+          "path": "env diff",
+          "aliases": [],
+          "summary": "Diff two environment fingerprints (default: against the current one)",
+          "description": "Each side is a run id (its env.json), a capsule id (its capsule.json env), or a path to\nan env.json or capsule.json. With one argument it is compared with the current\nenvironment. Drifts are classed code, toolchain, deps or platform.",
+          "usage": "harnesskit env diff <from> [to] [options]",
+          "group": "subcommand",
+          "passthrough": false,
+          "defaultSubcommand": null,
+          "args": [
+            {
+              "name": "from",
+              "description": "Run id, capsule id, or path to env.json / capsule.json.",
+              "required": true,
+              "variadic": false,
+              "choices": null
             },
             {
-              "description": "Run the capsule in a container",
-              "command": "harnesskit repro run 42 --image node:24-alpine"
+              "name": "to",
+              "description": "Same forms; default: the current environment.",
+              "required": false,
+              "variadic": false,
+              "choices": null
+            }
+          ],
+          "flags": [
+            {
+              "name": "image",
+              "short": null,
+              "type": "string",
+              "description": "Probe inside this OCI image (container driver) instead of the driver harnesskit.json selects.",
+              "default": null,
+              "multiple": false,
+              "choices": null,
+              "valueName": "image"
+            },
+            {
+              "name": "exit-code",
+              "short": null,
+              "type": "boolean",
+              "description": "Exit 1 when anything drifted.",
+              "default": null,
+              "multiple": false,
+              "choices": null,
+              "valueName": null
+            }
+          ],
+          "examples": [
+            {
+              "description": "What changed since run coding-1a2b3c recorded its environment?",
+              "command": "harnesskit env diff coding-1a2b3c"
+            },
+            {
+              "description": "Compare a repro capsule with the current environment",
+              "command": "harnesskit env diff 42 --json"
+            },
+            {
+              "description": "Compare two runs",
+              "command": "harnesskit env diff coding-1a2b3c coding-4d5e6f"
             }
           ],
           "subcommands": []
@@ -1137,7 +1299,7 @@
       "path": "doctor",
       "aliases": [],
       "summary": "Check your environment",
-      "description": "Checks the toolchain (required ones first, optional ones marked), API key presence (never its value), harnesskit.json, the registry and a writable .harness/. Exits 1 if a required check fails.",
+      "description": "Checks the toolchain (required ones first, optional ones marked), API key presence (never its value), harnesskit.json, the registry and a writable .harness/, then probes the environment harness commands run in (driver, capabilities and env hash). Exits 1 if a required check fails.",
       "usage": "harnesskit doctor [options]",
       "group": "meta",
       "passthrough": false,

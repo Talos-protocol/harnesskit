@@ -82,7 +82,7 @@ Next
       <CodeBlock
         lang="console"
         code={`$ harnesskit add coding-harness
-✓ Resolved coding-harness + 7 dependencies (core-types, jcs, durable, runtime, sandbox, code-tools, harness-common)
+✓ Resolved coding-harness + 8 dependencies (core-types, jcs, durable, runtime, sandbox, env-probe, code-tools, harness-common)
   registry ~/code/harnesskit/registry (local checkout)
 
   + harness/core/types.ts
@@ -91,27 +91,24 @@ Next
   + harness/durable/journal.ts
   + harness/runtime/loop.ts
   + harness/runtime/tool.ts
+  + harness/runtime/redact.ts
   + harness/sandbox/sandbox.ts
+  + harness/env/probe.ts
+  + harness/env/diff.ts
   + harness/tools/code.ts
+  + harness/tools/shell.ts
   + harness/common.ts
   + harness/coding/index.ts
   + harness/coding/bootstrap.ts
   + harness/coding/prompts.ts
 
-✓ Added 12 files to harness/
+✓ Added 16 files to harness/
 
 Install dependencies
   $ npm install -D @types/node@^24
   (or re-run with --install)
 
-$ harnesskit diff
-✓ core-types matches the registry (1 file)
-✓ jcs matches the registry (1 file)
-✓ durable matches the registry (2 files)
-✓ runtime matches the registry (2 files)
-✓ sandbox matches the registry (1 file)
-✓ code-tools matches the registry (1 file)
-✓ harness-common matches the registry (1 file)
+$ harnesskit diff coding-harness
 ✓ coding-harness matches the registry (3 files)`}
       />
       <P>
@@ -154,46 +151,50 @@ node --input-type=module -e "import { recordCassette } from '$HK/cli/test/helper
   models    main anthropic:claude-opus-5-5 · reviewer anthropic:claude-sonnet-5-5
   cassette  fix.cassette (replay)
 
-   0.0s  ▲ run started coding 0.1.0 · profile standard · sandbox local
+   0.0s  ▲ run started coding 0.1.0 · profile standard · sandbox local · env 70910eb867b0
    0.0s  ● intake
    0.0s    › code_search  "export function add" ✓
    0.1s    › submit_intake ✓
-   0.1s  ✓ intake · 2 steps · 75ms
-   0.3s    › bootstrap.baseline
+   0.1s  ✓ intake · 2 steps · 72ms
+   0.2s    › bootstrap.baseline
    0.3s  ● specify
-   0.4s    › code_view  test/sub.test.js ✓
-   0.4s    › code_create  src/hack.js ✗ denied: In the specify phase you may only create or edit test f…
+   0.3s    › code_view  test/sub.test.js ✓
+   0.3s    › code_create  src/hack.js ✗ denied: In the specify phase you may only create or edit test f…
    0.4s    › code_create  test/add.test.js ✓
-   0.5s    › submit_spec ✓
-   0.5s  ✓ specify · 4 steps · 131ms
-   0.7s  ✓ gate spec passed · exit 1,1
-   0.7s  ● localize
-   0.7s    › code_view  src/math.js ✓
-   0.7s    › submit_localization ✓
-   0.8s  ✓ localize · 2 steps · 77ms
-   0.8s  ● implement
+   0.4s    › submit_spec ✓
+   0.4s  ✓ specify · 4 steps · 134ms
+   0.6s  ✓ gate spec passed · exit 1,1
+   0.6s  ● localize
+   0.6s    › code_view  src/math.js ✓
+   0.6s    › submit_localization ✓
+   0.6s  ✓ localize · 2 steps · 76ms
+   0.7s  ● implement
    0.8s    › code_view  test/add.test.js ✓
    0.8s    › code_edit  test/add.test.js ✗ denied: test/add.test.js is a protected test file. Change th…
-   0.9s    › code_view  src/math.js ✓
+   0.8s    › code_view  src/math.js ✓
    0.9s    › code_edit  src/math.js ✓
    0.9s    › submit_implementation ✓
-   0.9s  ✓ implement · 5 steps · 190ms
-   1.3s  ✓ gate implementation passed · spec 0 · full 0 · lint 0
-   1.3s  ● review.skeptic
-   1.4s    › submit_review ✓
-   1.4s  ✓ review.skeptic · 1 step · 37ms
-   1.7s    › commit 9c998a5
-   1.8s    › commit e62bdfd
+   0.9s  ✓ implement · 5 steps · 167ms
+   1.2s  ✓ gate implementation passed · spec 0 · full 0 · lint 0
+   1.2s  ● review.skeptic
+   1.2s    › submit_review ✓
+   1.2s  ✓ review.skeptic · 1 step · 39ms
+   1.5s    › commit 376ad8e
+   1.5s    › commit ccac597
 
-✓ Succeeded in 1.9s · 5 phases · 14 steps · 14 tool calls · 1.7k tokens
+✓ Succeeded in 1.7s · 5 phases · 14 steps · 14 tool calls · 1.7k tokens
 
   run dir  ~/calc/.harness/runs/coding-29d649399f98
   journal  ~/calc/.harness/runs/coding-29d649399f98/journal.jsonl
-  commits  9c998a5 test: reproduce add() subtracts instead of adding
-           e62bdfd fix: add() subtracts instead of adding`}
+  commits  376ad8e test: reproduce add() subtracts instead of adding
+           ccac597 fix: add() subtracts instead of adding`}
       />
       <P>Read it top to bottom:</P>
       <OL>
+        <li>
+          <strong>run started</strong> names the sandbox and the hash of the environment the run started in. The full fingerprint is in the
+          run&apos;s <C>env.json</C>; see <A href="/docs/concepts/sandbox-and-environments">Sandbox and environments</A>.
+        </li>
         <li>
           <strong>intake</strong> classifies the task as a bug fix.
         </li>
@@ -203,12 +204,12 @@ node --input-type=module -e "import { recordCassette } from '$HK/cli/test/helper
           times (exit 1,1).
         </li>
         <li>
-          <strong>implement</strong> fixes the code. A guard denies editing the now-protected test. The <strong>implementation gate</strong> requires
-          the spec, the full suite and lint to pass.
+          <strong>implement</strong> fixes the code. A guard denies editing the now-protected test. The <strong>implementation gate</strong> checks
+          that the protected tests are unchanged, then requires the spec, the full suite and lint to pass.
         </li>
         <li>
           <strong>review.skeptic</strong> reviews the diff in a fresh context, then the harness makes two commits: the failing test first, then the
-          fix.
+          fix. The commits run the repository&apos;s git hooks, if it has any (<C>--skip-git-hooks</C> opts out).
         </li>
       </OL>
       <P>
@@ -222,44 +223,44 @@ node --input-type=module -e "import { recordCassette } from '$HK/cli/test/helper
         lang="console"
         code={`$ harnesskit runs ls --cwd ../calc
   RUN                  HARNESS  STATUS     STARTED (UTC)        DURATION  STEPS  TOOLS  TOKENS
-  coding-29d649399f98  coding   ✓ success  2026-12-07 06:31:34  1.8s      14     14     1.7k
+  coding-29d649399f98  coding   ✓ success  2026-12-07 09:48:04  1.5s      14     14     1.7k
 
 1 run · details: harnesskit runs show <id>
 
 $ harnesskit runs show coding-29 --cwd ../calc
 coding-29d649399f98  ✓ success
   harness  coding · 0.1.0 · profile standard
-  started  2026-12-07 06:31:34 UTC · 1.8s
-  totals   166 events · 5 phases · 14 steps · 14 tool calls · 1.7k tokens
+  started  2026-12-07 09:48:04 UTC · 1.5s
+  totals   168 events · 5 phases · 14 steps · 14 tool calls · 1.7k tokens
   models   main anthropic:claude-opus-5-5 · reviewer anthropic:claude-sonnet-5-5
   gates    ✓ spec  ✓ implementation
   journal  .harness/runs/coding-29d649399f98/journal.jsonl
 
    SEQ       T+  EVENT           DETAIL
      0      0ms  run.started     coding · 0.1.0 · profile standard · main=anthropic:claude-opus-5-5 reviewer=anthrop…
-     1      7ms  phase.started   intake
+     1      5ms  phase.started   intake
      6     26ms  model.response  tool_use · 100→20 tok · calls code_search
-     7     29ms  tool.call       code_search "export function add"
-    10     41ms  tool.result     src/math.js:1: export function add(a, b) {
+     7     30ms  tool.call       code_search "export function add"
+    10     40ms  tool.result     src/math.js:1: export function add(a, b) {
    …
-    49    401ms  tool.call       code_create src/hack.js
-    50    405ms  tool.result     error: Denied: In the specify phase you may only create or edit test files; src/hac…
+    49    335ms  tool.call       code_create src/hack.js
+    50    339ms  tool.result     error: Denied: In the specify phase you may only create or edit test files; src/hac…
    …
-    72    664ms  verify.result   spec pass exit 1,1
+    72    562ms  verify.result   spec pass exit 1,1
    …
-   142     1.3s  verify.result   implementation pass spec 0 · full 0 · lint 0
+   144     1.2s  verify.result   implementation pass spec 0 · full 0 · lint 0
    …
-   165     1.8s  run.finished    success
+   167     1.5s  run.finished    success
 
-  110 events hidden; --all shows them
+  112 events hidden; --all shows them
 
   case file  .harness/runs/coding-29d649399f98/case.json
   fields     baseline, commands, implementation, intake, localization, profile, result, reviews, spec, task
 
 $ git -C ../calc log --oneline
-e62bdfd fix: add() subtracts instead of adding
-9c998a5 test: reproduce add() subtracts instead of adding
-e95cd3a init`}
+ccac597 fix: add() subtracts instead of adding
+376ad8e test: reproduce add() subtracts instead of adding
+e4f4132 init`}
       />
       <P>
         A unique prefix of the run id is enough (<C>coding-29</C>). <C>runs show --type verify</C> filters the timeline, <C>--all</C> includes
@@ -278,46 +279,58 @@ e95cd3a init`}
 ▲ HarnessKit · Coding Agent
   run       demo
   …
-   0.4s  ● specify
+   0.0s  ▲ run started coding 0.1.0 · profile standard · sandbox local · env 70910eb867b0
    …
-   0.5s  ✓ specify · 4 steps · 139ms
+   0.3s  ● specify
+   …
+   0.4s  ✓ specify · 4 steps · 138ms
 Killed: 9
 
 $ harnesskit runs ls --cwd ../calc2
   RUN   HARNESS  STATUS        STARTED (UTC)        DURATION  STEPS  TOOLS  TOKENS
-  demo  coding   ◌ incomplete  2026-12-07 06:31:55  892ms     11     11     1.3k
+  demo  coding   ◌ incomplete  2026-12-07 09:48:21  410ms     6      6      720
 
 1 run · details: harnesskit runs show <id> · 1 resumable: harnesskit runs resume <id>
 
 $ harnesskit runs resume demo --cwd ../calc2
 ▲ HarnessKit · Coding Agent
-  run       demo  resuming · 118 events journaled
+  run       demo  resuming · 71 events journaled
   repo      ~/calc2
   task      add(2, 3) returns -1 instead of 5. Fix it.
   models    main anthropic:claude-opus-5-5 · reviewer anthropic:claude-sonnet-5-5
   cassette  fix.cassette (replay)
 
-   0.0s    › code_view  src/math.js ✓
-   0.1s    › code_edit  src/math.js ✓
-   0.1s    › submit_implementation ✓
-   0.1s  ✓ implement · 5 steps · 448ms
-   0.5s  ✓ gate implementation passed · spec 0 · full 0 · lint 0
-   0.7s  ● review.skeptic
-   0.7s    › submit_review ✓
-   0.7s  ✓ review.skeptic · 1 step · 40ms
-   1.4s    › commit 0b96175
-   1.6s    › commit 4e1c76a
+   0.1s  ✓ gate spec passed · exit 1,1
+   0.1s  ● localize
+   0.2s    › code_view  src/math.js ✓
+   0.2s    › submit_localization ✓
+   0.2s  ✓ localize · 2 steps · 79ms
+   0.3s  ● implement
+   0.4s    › code_view  test/add.test.js ✓
+   0.5s    › code_edit  test/add.test.js ✗ denied: test/add.test.js is a protected test file. Change th…
+   0.5s    › code_view  src/math.js ✓
+   0.6s    › code_edit  src/math.js ✓
+   0.6s    › submit_implementation ✓
+   0.6s  ✓ implement · 5 steps · 301ms
+   0.9s  ✓ gate implementation passed · spec 0 · full 0 · lint 0
+   1.0s  ● review.skeptic
+   1.0s    › submit_review ✓
+   1.0s  ✓ review.skeptic · 1 step · 39ms
+   1.2s    › commit d8df57b
+   1.3s    › commit a752b47
 
-✓ Succeeded in 1.6s · 5 phases · 14 steps · 14 tool calls · 1.7k tokens
+✓ Succeeded in 1.3s · 5 phases · 14 steps · 14 tool calls · 1.7k tokens
 
 $ git -C ../calc2 log --oneline
-4e1c76a fix: add() subtracts instead of adding
-0b96175 test: reproduce add() subtracts instead of adding
-90843e0 init`}
+a752b47 fix: add() subtracts instead of adding
+d8df57b test: reproduce add() subtracts instead of adding
+e4f4132 init`}
       />
       <P>
-        The 118 journaled events were replayed, not re-executed: no model call was repeated and no file was edited twice. Execution went live
-        again at the first activity without a journaled result, and the run ended with exactly two new commits, as before.{" "}
+        The 71 journaled events were replayed, not re-executed: no model call was repeated and no file was edited twice. Execution went live
+        again at the first activity without a journaled result (here the spec gate), and the run ended with exactly two new commits, as
+        before. The resumed run keeps the environment hash it recorded at start; <C>harnesskit env diff demo --cwd ../calc2</C> shows what
+        changed since.{" "}
         <C>runs resume</C> repeats the saved <C>invocation.json</C> with the same run id. When the harness itself crashes (rather than being
         killed), the CLI exits with code 75 and prints the resume command. <A href="/docs/guides/crash-and-resume">Crash and resume</A> covers the
         details and the limits.
