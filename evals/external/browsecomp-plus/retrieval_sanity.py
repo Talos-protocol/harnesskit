@@ -63,9 +63,6 @@ def main() -> None:
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
 
-    ensure_java_home()
-    BM25Searcher = official_bm25_searcher(os.getcwd())
-    searcher = BM25Searcher(argparse.Namespace(index_path=a.index))
     queries = []
     with open(a.queries, encoding="utf-8") as f:
         for line in f:
@@ -87,13 +84,19 @@ def main() -> None:
             qid = line.split(" ", 1)[0]
             if not order or order[-1] != qid:
                 order.append(qid)
-        keep = set(order[:-1])
+        # the last query may have been cut off mid-write unless it has all k hits
+        last_complete = bool(order) and sum(1 for l in lines if l.split(" ", 1)[0] == order[-1]) == a.k
+        done = order if last_complete else order[:-1]
+        keep = set(done)
         with open(run_path, "w") as f:
             f.writelines(l + "\n" for l in lines if l.split(" ", 1)[0] in keep)
-        done = order[:-1]
     todo = [(qid, q) for qid, q in queries if qid not in set(done)]
     if a.max_queries:
         todo = todo[: a.max_queries]
+    if todo:  # the JVM is only started when there is retrieval left to do
+        ensure_java_home()
+        BM25Searcher = official_bm25_searcher(os.getcwd())
+        searcher = BM25Searcher(argparse.Namespace(index_path=a.index))
     with open(run_path, "a") as out:
         for i, (qid, q) in enumerate(todo, start=1):
             hits = searcher.searcher.search(q, a.k)
@@ -108,19 +111,26 @@ def main() -> None:
         print(json.dumps({"partial": True, "done": len(done) + len(todo), "remaining": remaining}))
         return
 
+    # trec_eval semantics via pytrec_eval (Python bindings to the C trec_eval). Means are
+    # over every query in the qrels (a query missing from the run would count as 0, as
+    # with `trec_eval -c`; here all 830 are present).
+    import pytrec_eval
+
+    run: dict = {}
+    for line in open(run_path):
+        qid, _q0, docid, _rank, score, _tag = line.split()
+        run.setdefault(qid, {})[docid] = float(score)
+    measures = {"recall.5", "recall.100", "recall.1000", "ndcg_cut.10"}
     metrics = {}
     for qrel in ("qrel_evidence", "qrel_golds"):
-        res = subprocess.run(
-            [sys.executable, "-m", "pyserini.eval.trec_eval", "-c", "-m", "recall.5,100,1000", "-m", "ndcg_cut.10",
-             f"topics-qrels/{qrel}.txt", run_path],
-            capture_output=True, text=True,
-        )
-        vals = {}
-        for line in res.stdout.splitlines():
-            parts = line.split()
-            if len(parts) == 3 and parts[1] == "all":
-                vals[parts[0]] = float(parts[2])
-        metrics[qrel] = vals or {"error": res.stderr[-2000:]}
+        qrels: dict = {}
+        for line in open(f"topics-qrels/{qrel}.txt"):
+            qid, _it, docid, rel = line.split()
+            qrels.setdefault(qid, {})[docid] = int(rel)
+        per = pytrec_eval.RelevanceEvaluator(qrels, measures).evaluate(run)
+        keys = ["recall_5", "recall_100", "recall_1000", "ndcg_cut_10"]
+        metrics[qrel] = {k: round(100 * sum(per.get(q, {}).get(k, 0.0) for q in qrels) / len(qrels), 2) for k in keys}
+        metrics[qrel]["queries"] = len(qrels)
 
     ref = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
     summary = {
@@ -128,12 +138,12 @@ def main() -> None:
         "kind": "retrieval-wiring-sanity",
         "is_sanity": True,
         "retriever": "BM25 via official searcher.searchers.bm25_searcher.BM25Searcher (pyserini LuceneSearcher, default k1=0.9 b=0.4) over the official prebuilt index Tevatron/browsecomp-plus-indexes bm25/",
-        "scorer": "pyserini.eval.trec_eval -c against official topics-qrels",
+        "scorer": "trec_eval measures via pytrec_eval against the official topics-qrels (qrel_evidence.txt, qrel_golds.txt); percentages, mean over all qrel queries",
+        "paper_bm25_reference": {"source": "BrowseComp-Plus (arXiv:2508.06600) Table 2, BM25, percentages", "qrel_evidence": {"recall_5": 1.2, "recall_100": 4.7, "recall_1000": 13.7, "ndcg_cut_10": 1.6}, "qrel_golds": {"recall_5": 1.4, "recall_100": 6.1, "recall_1000": 17.3, "ndcg_cut_10": 1.7}},
         "bcp_commit": ref,
         "queries": len(queries),
         "k": a.k,
-
-        "seconds": round(elapsed, 1),
+        "seconds_last_invocation": round(elapsed, 1),
         "metrics": metrics,
         "host": {"platform": platform.platform(), "machine": platform.machine(), "cpus": os.cpu_count()},
     }

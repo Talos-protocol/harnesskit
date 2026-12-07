@@ -22,7 +22,7 @@ git fetch -q origin || true
 git checkout -q "$BCP_REF"
 java -version 2>&1 | head -1
 [ -d .venv-hk ] || "$UV" venv -q --python 3.12 .venv-hk
-VIRTUAL_ENV="$BCP_HOME/.venv-hk" "$UV" pip install -q "pyserini==1.2.0" "datasets>=4.0.0" "openai>=1.97.0" "huggingface_hub[cli]" "python-dotenv" "tqdm" "rich" "faiss-cpu" "torch" "transformers" --index-strategy unsafe-best-match --extra-index-url https://download.pytorch.org/whl/cpu
+VIRTUAL_ENV="$BCP_HOME/.venv-hk" "$UV" pip install -q "pyserini==1.2.0" "datasets>=4.0.0" "openai>=1.97.0" "huggingface_hub[cli]" "pytrec-eval-terrier" "python-dotenv" "tqdm" "rich" "faiss-cpu" "torch" "transformers" --index-strategy unsafe-best-match --extra-index-url https://download.pytorch.org/whl/cpu
 PY="$BCP_HOME/.venv-hk/bin/python"
 
 # Official prebuilt BM25 (Lucene) index over Tevatron/browsecomp-plus-corpus.
