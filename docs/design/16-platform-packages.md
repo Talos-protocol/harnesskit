@@ -1,6 +1,6 @@
 # 16 — Platform packages: contracts between the shared parts
 
-Status: **Accepted, being built (Wave B)** · Owner: platform · Depends on: 12 (durable), 14 (agent-agnostic), 15 (kernel)
+Status: **Built** · Owner: platform · Depends on: 12 (durable), 14 (agent-agnostic), 15 (kernel)
 
 HarnessKit is one shared platform plus thin recipes. A recipe is a **skill pack + a phase graph + its domain gates**. Everything generic lives in a platform package. This doc fixes the interfaces between packages so they can be built in parallel and merged without guessing.
 
