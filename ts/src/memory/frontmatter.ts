@@ -24,9 +24,9 @@ function scalar(raw: string): unknown {
 }
 
 export function parseFrontmatter(text: string): { data: Frontmatter; body: string } {
-  const src = text.replace(/^﻿/, "").replace(/\r\n/g, "\n");
+  const src = text.replace(/^\uFEFF/, "").replace(/\r\n/g, "\n");
   if (!src.startsWith("---\n")) return { data: {}, body: src };
-  const end = src.indexOf("\n---", 4);
+  const end = src.indexOf("\n---", 3); // 3: also finds the close of an empty block
   if (end < 0) return { data: {}, body: src };
   const head = src.slice(4, end).split("\n");
   const after = src.slice(end + 4);
