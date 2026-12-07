@@ -1,0 +1,36 @@
+{
+  "$schema": "../schema/item.schema.json",
+  "name": "coding-harness",
+  "type": "harness",
+  "title": "Coding Agent",
+  "description": "Intake, bootstrap, spec-first tests, localization, implementation behind ground-truth gates and tamper guards, lens review, bug-first commits.",
+  "status": "experimental",
+  "files": [
+    {
+      "path": "harnesses/coding/index.ts",
+      "target": "coding/index.ts"
+    },
+    {
+      "path": "harnesses/coding/bootstrap.ts",
+      "target": "coding/bootstrap.ts"
+    },
+    {
+      "path": "harnesses/coding/prompts.ts",
+      "target": "coding/prompts.ts"
+    }
+  ],
+  "dependencies": [],
+  "devDependencies": [
+    "@types/node@^24"
+  ],
+  "registryDependencies": [
+    "core-types",
+    "jcs",
+    "durable",
+    "runtime",
+    "sandbox",
+    "code-tools",
+    "harness-common"
+  ],
+  "docs": "docs/design/05-harnesses/coding-agent.md"
+}

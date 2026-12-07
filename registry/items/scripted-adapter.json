@@ -1,0 +1,20 @@
+{
+  "$schema": "../schema/item.schema.json",
+  "name": "scripted-adapter",
+  "type": "adapter",
+  "title": "Scripted adapter",
+  "description": "Returns pre-written step results in order. For tests and conformance fixtures.",
+  "status": "stable",
+  "files": [
+    {
+      "path": "adapters/scripted.ts",
+      "target": "adapters/scripted.ts"
+    }
+  ],
+  "dependencies": [],
+  "devDependencies": [],
+  "registryDependencies": [
+    "core-types"
+  ],
+  "docs": "docs/design/03-model-adapters.md"
+}

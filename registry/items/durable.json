@@ -1,0 +1,27 @@
+{
+  "$schema": "../schema/item.schema.json",
+  "name": "durable",
+  "type": "runtime",
+  "title": "Durable execution",
+  "description": "Append-only JSONL journal and positional-replay DurableContext: activities run exactly once, crashed runs resume, unknown external outcomes suspend.",
+  "status": "stable",
+  "files": [
+    {
+      "path": "durable/context.ts",
+      "target": "durable/context.ts"
+    },
+    {
+      "path": "durable/journal.ts",
+      "target": "durable/journal.ts"
+    }
+  ],
+  "dependencies": [],
+  "devDependencies": [
+    "@types/node@^24"
+  ],
+  "registryDependencies": [
+    "core-types",
+    "jcs"
+  ],
+  "docs": "docs/design/12-durable-execution.md"
+}

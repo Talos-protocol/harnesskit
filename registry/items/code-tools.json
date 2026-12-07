@@ -1,0 +1,23 @@
+{
+  "$schema": "../schema/item.schema.json",
+  "name": "code-tools",
+  "type": "tool",
+  "title": "Code tools",
+  "description": "Agent-computer interface for code: windowed views, capped search, unique-match edits with stale-write protection, shell.",
+  "status": "stable",
+  "files": [
+    {
+      "path": "tools/code.ts",
+      "target": "tools/code.ts"
+    }
+  ],
+  "dependencies": [],
+  "devDependencies": [
+    "@types/node@^24"
+  ],
+  "registryDependencies": [
+    "runtime",
+    "sandbox"
+  ],
+  "docs": "docs/design/04-primitives.md"
+}

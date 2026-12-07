@@ -73,10 +73,15 @@ export type CodingOutcome = {
 
 const strArr = { type: "array", items: { type: "string" } };
 
+/** The run id used when none is given: re-running the same task on the same repo resumes it. */
+export function defaultRunId(cfg: Pick<CodingConfig, "task" | "repo">): string {
+  return `coding-${hash({ task: cfg.task, repo: cfg.repo }).slice(0, 12)}`;
+}
+
 export async function runCodingAgent(cfg: CodingConfig): Promise<CodingOutcome> {
   const profile = cfg.profile ?? "standard";
   const mode = cfg.mode ?? "autonomous";
-  const runId = cfg.runId ?? `coding-${hash({ task: cfg.task, repo: cfg.repo }).slice(0, 12)}`;
+  const runId = cfg.runId ?? defaultRunId(cfg);
   const runDir = join(cfg.repo, ".harness", "runs", runId);
   const ctx = new DurableContext(new FileJournalStore(join(runDir, "journal.jsonl")), {
     runId,

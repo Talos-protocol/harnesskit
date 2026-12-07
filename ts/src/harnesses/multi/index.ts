@@ -63,8 +63,13 @@ export type MultiOutcome = { outcome: "success" | "failed" | "crashed" | "suspen
 
 const strArr = { type: "array", items: { type: "string" } };
 
+/** The run id used when none is given: re-running the same goal resumes it. */
+export function defaultRunId(cfg: Pick<MultiConfig, "goal">): string {
+  return `multi-${hash(cfg.goal).slice(0, 10)}`;
+}
+
 export async function runMultiAgent(cfg: MultiConfig): Promise<MultiOutcome> {
-  const runId = cfg.runId ?? `multi-${hash(cfg.goal).slice(0, 10)}`;
+  const runId = cfg.runId ?? defaultRunId(cfg);
   const runDir = join(cfg.repo, ".harness", "runs", runId);
   const ctx = new DurableContext(new FileJournalStore(join(runDir, "journal.jsonl")), {
     runId,

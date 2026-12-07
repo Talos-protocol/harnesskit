@@ -1,0 +1,28 @@
+{
+  "$schema": "../schema/item.schema.json",
+  "name": "multi-agent-harness",
+  "type": "harness",
+  "title": "Multi-Agent Orchestration",
+  "description": "Task DAG, a Coding Agent per task in its own worktree, git-derived results, merge queue, supervisor retry/drop and global acceptance.",
+  "status": "experimental",
+  "files": [
+    {
+      "path": "harnesses/multi/index.ts",
+      "target": "multi/index.ts"
+    }
+  ],
+  "dependencies": [],
+  "devDependencies": [
+    "@types/node@^24"
+  ],
+  "registryDependencies": [
+    "core-types",
+    "jcs",
+    "durable",
+    "sandbox",
+    "code-tools",
+    "harness-common",
+    "coding-harness"
+  ],
+  "docs": "docs/design/05-harnesses/multi-agent.md"
+}
