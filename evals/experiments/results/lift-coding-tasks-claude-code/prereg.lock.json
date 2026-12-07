@@ -1,0 +1,7 @@
+{
+  "experiment": "lift-coding-tasks-claude-code",
+  "prereg_sha256": "811d9c578b2b266e56d1bf543e86c8ec00e155237e3ca7c58067127d8e887e28",
+  "locked_at": "2026-12-07T18:23:18.754Z",
+  "git_sha": "c38bfd1656b55498211cd39a5b4f0e78c8c30b0c",
+  "file": "evals/experiments/lift-coding-tasks-claude-code.json"
+}

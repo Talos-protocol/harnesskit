@@ -1,0 +1,260 @@
+{
+  "schema": "harnesskit-evals/lift-results/0.1",
+  "kind": "lift",
+  "experiment": "lift-coding-tasks-claude-code",
+  "title": "Harness lift on the internal coding-tasks suite (simple pilot): Claude Code, bare vs. HarnessKit",
+  "file": "evals/experiments/lift-coding-tasks-claude-code.json",
+  "prereg_sha256": "811d9c578b2b266e56d1bf543e86c8ec00e155237e3ca7c58067127d8e887e28",
+  "lock": {
+    "experiment": "lift-coding-tasks-claude-code",
+    "prereg_sha256": "811d9c578b2b266e56d1bf543e86c8ec00e155237e3ca7c58067127d8e887e28",
+    "locked_at": "2026-12-07T18:23:18.754Z",
+    "git_sha": "c38bfd1656b55498211cd39a5b4f0e78c8c30b0c",
+    "file": "evals/experiments/lift-coding-tasks-claude-code.json"
+  },
+  "status": "complete",
+  "provenance": {
+    "git_sha": "c38bfd1656b55498211cd39a5b4f0e78c8c30b0c",
+    "git_dirty": true,
+    "spec_version": "harnesskit/0.1",
+    "harness": {
+      "coding_recipe": "0.3.0"
+    },
+    "agents": {
+      "claude-code": "2.1.337 (Claude Code)"
+    },
+    "models": [
+      "anthropic:claude-opus-5-5"
+    ],
+    "benchmark": {
+      "id": "hk-coding-tasks",
+      "version": "coding-tasks@0.1.0",
+      "split": "dev+test"
+    },
+    "hardware": {
+      "platform": "linux",
+      "arch": "x64",
+      "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+      "cpus": 2,
+      "mem_gb": 13
+    },
+    "node_version": "v22.23.4",
+    "docker_version": null,
+    "date": "2026-12-07T18:40:55.409Z",
+    "command": "node ts/src/evals/cli.ts lift analyze evals/experiments/lift-coding-tasks-claude-code.json"
+  },
+  "tasks": [
+    "chunk-validate-size",
+    "extract-compute-tax",
+    "fix-add-sign",
+    "lru-cache",
+    "median-numeric",
+    "parse-duration-sum",
+    "range-exclusive-end",
+    "slugify"
+  ],
+  "trials_file": "evals/experiments/results/lift-coding-tasks-claude-code/trials.jsonl",
+  "grades_file": "evals/experiments/results/lift-coding-tasks-claude-code/grades.jsonl",
+  "analysis": {
+    "complete": true,
+    "expected_trials": 32,
+    "recorded_trials": 32,
+    "graded_trials": 32,
+    "conditions": {
+      "claude-code@anthropic:claude-opus-5-5": {
+        "bare": {
+          "condition": "bare",
+          "trials": 16,
+          "graded": 16,
+          "passed": 16,
+          "resolve_rate": 1,
+          "resolve_rate_ci95": [
+            0.8064,
+            1
+          ],
+          "errors": 0,
+          "mean_cost_usd": 0.079178,
+          "mean_tokens": 1031.625,
+          "mean_wall_s": 12.148438,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          }
+        },
+        "harnessed": {
+          "condition": "harnessed",
+          "trials": 16,
+          "graded": 16,
+          "passed": 16,
+          "resolve_rate": 1,
+          "resolve_rate_ci95": [
+            0.8064,
+            1
+          ],
+          "errors": 0,
+          "mean_cost_usd": 0.419465,
+          "mean_tokens": 4132.5625,
+          "mean_wall_s": 54.21475,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          }
+        }
+      }
+    },
+    "comparisons": [
+      {
+        "agent": "claude-code",
+        "model": "anthropic:claude-opus-5-5",
+        "a": "bare",
+        "b": "harnessed",
+        "tasks_paired": 8,
+        "excluded_tasks": [],
+        "table": {
+          "both": 16,
+          "only_a": 0,
+          "only_b": 0,
+          "neither": 0
+        },
+        "mcnemar": {
+          "b": 0,
+          "c": 0,
+          "discordant": 0,
+          "p_value": 1,
+          "mid_p_value": 1
+        },
+        "resolve_rate_delta": {
+          "n": 8,
+          "mean": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "B": 10000,
+          "seed": 20261207,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 8,
+          "mean": 0.340287,
+          "ci": [
+            0.303267,
+            0.382231
+          ],
+          "B": 10000,
+          "seed": 20261207,
+          "level": 0.95,
+          "mean_a": 0.079178,
+          "mean_b": 0.419465,
+          "unknown_tasks": 0
+        },
+        "tokens_delta": {
+          "n": 8,
+          "mean": 3100.9375,
+          "ci": [
+            2719,
+            3474.38125
+          ],
+          "B": 10000,
+          "seed": 20261207,
+          "level": 0.95,
+          "mean_a": 1031.625,
+          "mean_b": 4132.5625,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 8,
+          "mean": 42.066312,
+          "ci": [
+            36.670163,
+            47.729638
+          ],
+          "B": 10000,
+          "seed": 20261207,
+          "level": 0.95,
+          "mean_a": 12.148438,
+          "mean_b": 54.21475,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": 5.2977,
+          "latency_ratio": 4.4627,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        }
+      }
+    ],
+    "hypotheses": [
+      {
+        "id": "H1-claude",
+        "statement": "With the same model, Claude Code with HarnessKit (MCP server, skills, pre-tool hook, coding harness) resolves more coding-tasks trials than Claude Code alone.",
+        "confirmatory": true,
+        "metric": "resolve_rate",
+        "test": "mcnemar-exact",
+        "p_value": 1,
+        "p_adjusted": 1,
+        "ci": [
+          0,
+          0
+        ],
+        "estimate": 0,
+        "alpha": 0.05,
+        "verdict": "not supported"
+      },
+      {
+        "id": "H2-claude-cost",
+        "statement": "HarnessKit increases Claude Code's mean cost per task; the paired 95% bootstrap CI of the cost delta is reported whatever its sign.",
+        "confirmatory": false,
+        "metric": "cost_usd",
+        "test": "paired-bootstrap",
+        "p_value": null,
+        "p_adjusted": null,
+        "ci": [
+          0.303267,
+          0.382231
+        ],
+        "estimate": 0.340287,
+        "alpha": 0.05,
+        "verdict": "supported"
+      },
+      {
+        "id": "H3-claude-wall",
+        "statement": "HarnessKit increases wall time per task.",
+        "confirmatory": false,
+        "metric": "wall_s",
+        "test": "paired-bootstrap",
+        "p_value": null,
+        "p_adjusted": null,
+        "ci": [
+          36.670163,
+          47.729638
+        ],
+        "estimate": 42.066312,
+        "alpha": 0.05,
+        "verdict": "supported"
+      }
+    ],
+    "notes": []
+  }
+}
