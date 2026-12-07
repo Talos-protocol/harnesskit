@@ -22,7 +22,9 @@ function Frame({ children, caption }: { children: React.ReactNode; caption: stri
   );
 }
 
-function Pct({ pointer, value }: { pointer: string; value: number }) {
+/** A metric with its source. Null means undefined (precision when nothing was flagged), shown as "n/a", never as 0%. */
+function Pct({ pointer, value }: { pointer: string; value: number | null }) {
+  if (value === null) return <span title="undefined: the component flagged nothing on this split">n/a</span>;
   return <Claim source={src(pointer)}>{pct(value)}</Claim>;
 }
 

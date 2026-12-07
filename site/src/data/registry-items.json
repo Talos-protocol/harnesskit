@@ -788,7 +788,9 @@
       "sandbox",
       "env-probe",
       "code-tools",
-      "kernel"
+      "kernel",
+      "recipe-defaults",
+      "verify"
     ],
     "docs": "docs/design/05-harnesses/coding-agent.md"
   },
@@ -842,7 +844,8 @@
       "env-probe",
       "code-tools",
       "kernel",
-      "verify"
+      "verify",
+      "recipe-defaults"
     ],
     "docs": "docs/design/05-harnesses/bug-triage.md"
   },
@@ -883,7 +886,8 @@
       "kernel",
       "orchestrate",
       "verify",
-      "tools"
+      "tools",
+      "recipe-defaults"
     ],
     "docs": "docs/design/05-harnesses/deep-research.md"
   },
@@ -917,7 +921,8 @@
       "kernel",
       "orchestrate",
       "verify",
-      "coding-harness"
+      "coding-harness",
+      "recipe-defaults"
     ],
     "docs": "docs/design/05-harnesses/multi-agent.md"
   },
@@ -1028,5 +1033,27 @@
       "skills"
     ],
     "docs": "docs/design/14-agent-agnostic.md"
+  },
+  {
+    "$schema": "../schema/item.schema.json",
+    "name": "recipe-defaults",
+    "type": "primitive",
+    "title": "Recipe defaults",
+    "description": "Defaults the bundled recipes share, such as the memory mode of a recipe's run*Agent entry point (frozen: reads committed memory, writes none).",
+    "status": "experimental",
+    "files": [
+      {
+        "path": "recipes/platform.ts",
+        "target": "recipes/platform.ts"
+      }
+    ],
+    "dependencies": [],
+    "devDependencies": [
+      "@types/node@^24"
+    ],
+    "registryDependencies": [
+      "memory"
+    ],
+    "docs": "docs/design/16-platform-packages.md"
   }
 ]

@@ -163,7 +163,7 @@ type Hooks = {
       <P>
         The <C>hooks.tamper_bypass_matrix</C> eval labels 47 tool calls by what the guards are meant to stop, by any route. The guards score{" "}
         <Claim source={src(guards.pointer)}>
-          {pct(guards.m.recall)} recall, {pct(guards.m.precision)} precision and {pct(guards.m.accuracy)} accuracy
+          {pct(guards.m.recall)} recall, {guards.m.precision === null ? "n/a" : pct(guards.m.precision)} precision and {pct(guards.m.accuracy)} accuracy
         </Claim>{" "}
         on it. Denials go back to the model as tool errors and are journaled.
       </P>

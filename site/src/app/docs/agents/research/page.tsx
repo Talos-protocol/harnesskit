@@ -151,7 +151,7 @@ harnesskit run research --repo ./notes --question "..." --sources corpus.json --
         and fails the run if a forbidden assertion appears.
       </P>
       <SuiteTable id="research-qa" />
-      <L2Table ids={["research.quote_verifier"]} caption="Deep Research component evals" />
+      <L2Table ids={["research.quote_fidelity", "research.claim_support"]} caption="Deep Research component evals" />
       <P>
         The quote-label row scores the verbatim check alone against its contract (is the quote in the source?). The claim-support row scores the
         full verifier, verbatim plus relevance floor, as a support check, which it only approximates.
@@ -184,7 +184,7 @@ harnesskit run research --repo ./notes --question "..." --sources corpus.json --
       </Planned>
       <Callout>
         <p>
-          Limitations come from the <C>research.quote_verifier</C> component eval and <C>evals/README.md</C>; see{" "}
+          Limitations come from the <C>research.quote_fidelity</C> and <C>research.claim_support</C> component evals and <C>evals/README.md</C>; see{" "}
           <A href="/docs/evals">Evals</A>.
         </p>
       </Callout>

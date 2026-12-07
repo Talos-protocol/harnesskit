@@ -14,7 +14,8 @@ export type Confusion = {
   fp: number;
   tn: number;
   fn: number;
-  precision: number;
+  /** Null when nothing was flagged (no positives predicted), so precision is undefined. */
+  precision: number | null;
   recall: number;
   accuracy: number;
   accuracy_ci95: [number, number];
@@ -93,8 +94,8 @@ export const L2_ROWS: { id: string; key: string; label: string; note?: string }[
   { id: "triage.grounding_gate", key: "main", label: "triage.grounding_gate" },
   { id: "triage.dedup_fingerprint", key: "candidate@0.25", label: "triage.dedup_fingerprint", note: "@0.25 (candidates)" },
   { id: "triage.dedup_fingerprint", key: "auto_duplicate@0.9", label: "triage.dedup_fingerprint", note: "@0.9 (auto-duplicate)" },
-  { id: "research.quote_verifier", key: "quote_verification", label: "research.quote_verifier", note: "quote labels" },
-  { id: "research.quote_verifier", key: "claim_support", label: "research.quote_verifier", note: "claim-support labels" },
+  { id: "research.quote_fidelity", key: "main", label: "research.quote_fidelity", note: "quote labels" },
+  { id: "research.claim_support", key: "main", label: "research.claim_support", note: "claim-support labels" },
   { id: "coding.code_edit_protection", key: "main", label: "coding.code_edit_protection" },
   { id: "multi.validate_dag", key: "main", label: "multi.validate_dag" },
   { id: "multi.ownership_globs", key: "main", label: "multi.ownership_globs" },
