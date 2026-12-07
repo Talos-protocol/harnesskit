@@ -1,0 +1,57 @@
+{
+  "$schema": "../schema/item.schema.json",
+  "name": "orchestrate",
+  "type": "primitive",
+  "title": "Plan orchestration",
+  "description": "Plan DAGs: a validator that returns every problem, a durable executor with map and fan-out/select nodes, deadlines and replanning, and renderPlan / planToJson / planToMermaid views.",
+  "status": "experimental",
+  "files": [
+    {
+      "path": "orchestrate/index.ts",
+      "target": "orchestrate/index.ts"
+    },
+    {
+      "path": "orchestrate/execute.ts",
+      "target": "orchestrate/execute.ts"
+    },
+    {
+      "path": "orchestrate/export.ts",
+      "target": "orchestrate/export.ts"
+    },
+    {
+      "path": "orchestrate/format.ts",
+      "target": "orchestrate/format.ts"
+    },
+    {
+      "path": "orchestrate/globs.ts",
+      "target": "orchestrate/globs.ts"
+    },
+    {
+      "path": "orchestrate/graph.ts",
+      "target": "orchestrate/graph.ts"
+    },
+    {
+      "path": "orchestrate/layout.ts",
+      "target": "orchestrate/layout.ts"
+    },
+    {
+      "path": "orchestrate/render.ts",
+      "target": "orchestrate/render.ts"
+    },
+    {
+      "path": "orchestrate/types.ts",
+      "target": "orchestrate/types.ts"
+    },
+    {
+      "path": "orchestrate/validate.ts",
+      "target": "orchestrate/validate.ts"
+    }
+  ],
+  "dependencies": [],
+  "devDependencies": [],
+  "registryDependencies": [
+    "core-types",
+    "durable"
+  ],
+  "docs": "docs/design/16-platform-packages.md"
+}

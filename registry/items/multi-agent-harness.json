@@ -9,6 +9,10 @@
     {
       "path": "harnesses/multi/index.ts",
       "target": "multi/index.ts"
+    },
+    {
+      "path": "recipes/multi/index.ts",
+      "target": "multi/recipe.ts"
     }
   ],
   "dependencies": [],
@@ -20,9 +24,10 @@
     "jcs",
     "durable",
     "sandbox",
-    "env-probe",
     "code-tools",
-    "harness-common",
+    "kernel",
+    "orchestrate",
+    "verify",
     "coding-harness"
   ],
   "docs": "docs/design/05-harnesses/multi-agent.md"

@@ -3,7 +3,7 @@
   "name": "triage-harness",
   "type": "harness",
   "title": "Bug Triage",
-  "description": "Fingerprint, enrichment, dedupe, sandboxed repro capsule, on-demand observability, root cause, grounding gate, decision policy and tracker actions.",
+  "description": "Fingerprint, enrichment, dedupe, repro capsule, on-demand observability, root cause, grounding gate, policy and actions, against a local tracker or GitHub Issues.",
   "status": "experimental",
   "files": [
     {
@@ -11,19 +11,27 @@
       "target": "triage/index.ts"
     },
     {
-      "path": "harnesses/triage/fingerprint.ts",
+      "path": "recipes/triage/index.ts",
+      "target": "triage/recipe.ts"
+    },
+    {
+      "path": "recipes/triage/fingerprint.ts",
       "target": "triage/fingerprint.ts"
     },
     {
-      "path": "harnesses/triage/observability.ts",
+      "path": "recipes/triage/github.ts",
+      "target": "triage/github.ts"
+    },
+    {
+      "path": "recipes/triage/observability.ts",
       "target": "triage/observability.ts"
     },
     {
-      "path": "harnesses/triage/prompts.ts",
+      "path": "recipes/triage/prompts.ts",
       "target": "triage/prompts.ts"
     },
     {
-      "path": "harnesses/triage/tracker.ts",
+      "path": "recipes/triage/tracker.ts",
       "target": "triage/tracker.ts"
     }
   ],
@@ -39,7 +47,8 @@
     "sandbox",
     "env-probe",
     "code-tools",
-    "harness-common"
+    "kernel",
+    "verify"
   ],
   "docs": "docs/design/05-harnesses/bug-triage.md"
 }

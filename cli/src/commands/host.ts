@@ -1,5 +1,7 @@
 import { resolve } from "node:path";
 import type { CommandContext, CommandSpec } from "../lib/command.ts";
+import type { ServeConfig } from "../../../ts/src/serve/index.ts";
+import { loadConfig } from "../lib/config.ts";
 import { CliError, EXIT, usageError } from "../lib/errors.ts";
 import { cliVersion } from "../lib/paths.ts";
 import { str, bool } from "./shared.ts";
@@ -37,6 +39,32 @@ export const serve: CommandSpec = {
   run: runServe,
 };
 
+/**
+ * What serve's resource factories read from harnesskit.json (models,
+ * openaiCompatible, github.repo, search.order), validated by the CLI's schema.
+ * No file: no config, so the server reads its own default on each open.
+ * An invalid file is not passed on: the warning says why, and the server
+ * falls back to reading what it can.
+ */
+export function serveConfig(root: string): { config?: ServeConfig; warning?: string } {
+  let loaded;
+  try {
+    loaded = loadConfig(root);
+  } catch (err) {
+    return { warning: err instanceof Error ? err.message : String(err) };
+  }
+  if (!loaded) return {};
+  const c = loaded.config;
+  return {
+    config: {
+      models: { ...c.models },
+      ...(c.openaiCompatible ? { openaiCompatible: c.openaiCompatible as ServeConfig["openaiCompatible"] } : {}),
+      ...(c.github?.repo ? { github: { repo: c.github.repo } } : {}),
+      ...(c.search?.order ? { search: { order: [...c.search.order] } } : {}),
+    },
+  };
+}
+
 async function runServe(ctx: CommandContext): Promise<number> {
   const http = str(ctx, "http");
   if (http !== undefined && bool(ctx, "stdio")) throw usageError("Pick one transport: --stdio or --http <port>.");
@@ -45,15 +73,18 @@ async function runServe(ctx: CommandContext): Promise<number> {
   const root = raw && !raw.includes("${") ? resolve(ctx.cwd, raw) : ctx.cwd;
   const serveMod = await import("../../../ts/src/serve/index.ts");
   const version = cliVersion();
+  const { config, warning } = serveConfig(root);
+  if (warning) process.stderr.write(`harnesskit serve: ${warning}\n`);
+  const settings = config ? { config } : {};
   if (http === undefined) {
-    await serveMod.serveStdio({ root, version });
+    await serveMod.serveStdio({ root, version, ...settings });
     return EXIT.OK;
   }
   const port = Number(http);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw usageError(`--http ${http} is not a port number.`);
   let handle;
   try {
-    handle = await serveMod.serveHttp({ root, port, host: str(ctx, "host") ?? "127.0.0.1", version });
+    handle = await serveMod.serveHttp({ root, port, host: str(ctx, "host") ?? "127.0.0.1", version, ...settings });
   } catch (err) {
     throw new CliError(err instanceof Error ? err.message : String(err), { hint: `export ${serveMod.TOKEN_ENV}=<a long random string>, or drop --host.` });
   }

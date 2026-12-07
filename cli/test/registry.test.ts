@@ -17,16 +17,27 @@ const REGISTRY = join(REPO, "registry");
 test("the repo registry validates: files exist, imports stay in each closure, no cycles", () => {
   const v = validateRegistry(REGISTRY);
   assert.deepEqual(v.issues, []);
-  assert.equal(v.items.size, 19);
-  for (const name of ["core-types", "jcs", "durable", "runtime", "anthropic-adapter", "openai-adapter", "openai-compatible-adapter", "gemini-adapter", "kernel", "cassette-adapter", "scripted-adapter", "sandbox", "env-probe", "code-tools", "harness-common", "coding-harness", "triage-harness", "research-harness", "multi-agent-harness"]) {
+  assert.equal(v.items.size, 28);
+  for (const name of [
+    "core-types", "jcs", "durable", "runtime", "anthropic-adapter", "openai-adapter", "openai-compatible-adapter", "gemini-adapter", "model-adapters", "cassette-adapter", "scripted-adapter",
+    "sandbox", "env-probe", "storage", "code-tools", "tools", "context", "memory", "orchestrate", "skills", "kernel", "verify", "serve", "hosts",
+    "coding-harness", "triage-harness", "research-harness", "multi-agent-harness",
+  ]) {
     assert.ok(v.items.has(name), name);
   }
+  // The kernel library and the old harness-common path (common.ts) ship inside the kernel item.
+  const kernel = v.items.get("kernel")!.files.map((f) => f.target);
+  assert.ok(kernel.includes("kernel/library/guards.ts") && kernel.includes("common.ts"));
+  // Recipes ship with their harness item, next to the shim index (as coding/recipe.ts does).
+  const research = v.items.get("research-harness")!.files.map((f) => f.target);
+  for (const t of ["research/index.ts", "research/recipe.ts", "research/sources.ts", "research/web.ts"]) assert.ok(research.includes(t), t);
+  assert.ok(v.items.get("triage-harness")!.files.some((f) => f.target === "triage/github.ts"));
 });
 
 test("build-registry script: --check passes on the repo registry", () => {
   const r = spawnSync(process.execPath, [join(CLI_DIR, "scripts", "build-registry.ts"), "--check"], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /19 items valid/);
+  assert.match(r.stdout, /28 items valid/);
 });
 
 /** A tiny source registry with a src/ tree, for breaking on purpose. */
@@ -86,7 +97,7 @@ test("build emits r/ with inlined content that the CLI can use as a registry, fr
   const out = tempDir("built");
   const v = validateRegistry(REGISTRY);
   const written = buildRegistry(v, out);
-  assert.equal(written.length, 20);
+  assert.equal(written.length, 29);
   const built = JSON.parse(readFileSync(join(out, "coding-harness.json"), "utf8"));
   assert.equal(built.files[0].content, readFileSync(join(REPO, "ts/src/harnesses/coding/index.ts"), "utf8"));
   const idx = JSON.parse(readFileSync(join(out, "registry.json"), "utf8"));
@@ -170,8 +181,10 @@ test("planFiles maps every file of a closure under the install dir", async () =>
   const items = await resolveClosure(new PathRegistry(REGISTRY), ["triage-harness"]);
   const plan = planFiles(items, "agents/");
   assert.ok(plan.every((f) => f.target.startsWith("agents/")));
-  const triage = plan.find((f) => f.target === "agents/triage/index.ts")!;
+  const triage = plan.find((f) => f.target === "agents/triage/recipe.ts")!;
   assert.match(triage.content, /from "\.\.\/tools\/code\.ts"/);
+  assert.match(triage.content, /from "\.\/fingerprint\.ts"/);
+  assert.match(plan.find((f) => f.target === "agents/triage/index.ts")!.content, /from "\.\/recipe\.ts"/);
 });
 
 test("unified diff", () => {

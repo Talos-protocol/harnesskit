@@ -12,18 +12,18 @@
       "site": "\\bcheckpoint(?:s|ing)?\\b"
     },
     {
-      "id": "memory-layer",
-      "readme": "memory layer",
-      "site": "\\b(?:episodic|semantic|shared|vector)[ -]memory\\b|\\bsession, episodic\\b|\\bcommon memory layer\\b|\\bmemory (?:layer|snapshots?|store)\\b"
+      "id": "memory-blackboard",
+      "readme": "the memory blackboard",
+      "site": "\\b(?:memory )?blackboard\\b|\\bvector (?:recall|memory|search)\\b"
     },
     {
       "id": "other-adapters",
-      "readme": "OpenAI / Google / OpenAI-compatible adapters",
-      "site": "\\bmodel[- ]agnostic\\b|\\b(?:OpenAI|Gemini|Google)(?:-compatible)? (?:adapters?|models?|support|endpoints?|Responses API)\\b|\\bopen-weight models\\b|\\bany (?:model )?provider\\b|\\b(?:Bedrock|Vertex|Azure)(?: OpenAI)? adapters?\\b"
+      "readme": "Azure, Vertex and Bedrock adapters",
+      "site": "\\b(?:Bedrock|Vertex|Azure)(?: OpenAI)? adapters? (?:is|are) (?:available|supported|built)\\b|\\b(?:Python|Rust) (?:OpenAI|Gemini|Google)(?:-compatible)? adapters?\\b"
     },
     {
       "id": "host-driven-mode",
-      "untilCommand": "mcp",
+      "untilCommand": "serve",
       "site": "\\bhost[- ]driven\\b|\\bMCP server\\b|\\bharnesskit mcp\\b|\\binit --agent\\b|\\b(?:any|your(?: own)?) host agents?\\b|\\bfrom (?:inside )?(?:Claude Code|Codex|Cursor|Copilot|Antigravity)\\b"
     },
     {
@@ -35,11 +35,6 @@
       "id": "queue-executor",
       "readme": "queue executor, leases, timers and approval signals",
       "site": "\\bqueue executor\\b|\\bapproval signals?\\b|\\bdurable timers?\\b"
-    },
-    {
-      "id": "live-web-search",
-      "readme": "live web search for research",
-      "site": "\\b(?:live |real-time )?web search\\b|\\bsearch(?:es|ing)? the (?:web|internet)\\b"
     },
     {
       "id": "harness-ports",

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import type { Event } from "../../../ts/src/core/types.ts";
 import type { CommandContext, CommandSpec } from "../lib/command.ts";
 import { CliError, usageError } from "../lib/errors.ts";
 import { fmtMs, fmtTokens, plural, truncate } from "../lib/output.ts";
@@ -76,9 +77,11 @@ const show: CommandSpec = {
   flags: [
     { name: "all", short: "a", type: "boolean", description: "Include every event (activity, model.request and case.updated events are hidden by default)." },
     { name: "type", short: "t", type: "string", valueName: "prefix", description: "Only events whose type starts with <prefix> (e.g. tool, verify, phase)." },
+    { name: "plan", type: "boolean", description: "Draw the run's plan DAG instead of the timeline (multi and research runs). With --json: the planToJson view model." },
   ],
   examples: [
     { description: "Timeline of a run", command: "harnesskit runs show coding-1a2b3c" },
+    { description: "The plan DAG of a research or multi run, with node status, timing and the critical path", command: "harnesskit runs show research-1a2b3c --plan" },
     { description: "Only tool calls and results", command: "harnesskit runs show coding-1a2b3c --type tool" },
     { description: "Every event as JSON", command: "harnesskit runs show coding-1a2b3c --json" },
   ],
@@ -90,6 +93,7 @@ const show: CommandSpec = {
     const sum = summarize(id, dir, events);
     const casePath = join(dir, "case.json");
     const kase = existsSync(casePath) ? (JSON.parse(readFileSync(casePath, "utf8")) as Record<string, unknown>) : undefined;
+    if (bool(ctx, "plan")) return showPlan(ctx, sum, kase ?? caseFromJournal(events));
     const type = str(ctx, "type");
     const hidden = /^(activity\.|model\.request|case\.updated|step\.started)/;
     const shown = events.filter((e) => (type ? e.type.startsWith(type) : bool(ctx, "all") || !hidden.test(e.type)));
@@ -116,6 +120,47 @@ const show: CommandSpec = {
     return 0;
   },
 };
+
+/** The case file as the journal's `case.updated` events build it (for a run dir without case.json). */
+function caseFromJournal(events: Event[]): Record<string, unknown> | undefined {
+  const updates = events.filter((e) => e.type === "case.updated" && typeof e.data["field"] === "string");
+  if (!updates.length) return undefined;
+  return Object.fromEntries(updates.map((e) => [e.data["field"] as string, e.data["value"]]));
+}
+
+const PLAN_HARNESSES = ["multi", "research"];
+
+/** `runs show <id> --plan`: the recipe's `planOf(case)` through orchestrate's renderPlan / planToJson. */
+async function showPlan(ctx: CommandContext, sum: RunSummary, kase: Record<string, unknown> | undefined): Promise<number> {
+  const { ui } = ctx;
+  if (!PLAN_HARNESSES.includes(sum.harness)) {
+    throw new CliError(`Run ${sum.id} is a ${sum.harness} run; it has no plan DAG. --plan works for multi and research runs.`, {
+      hint: `See its timeline with \`harnesskit runs show ${sum.id}\`.`,
+      code: "no_plan",
+    });
+  }
+  // Loaded on demand, like serve: only --plan pays for the recipe modules.
+  const view = kase
+    ? sum.harness === "multi"
+      ? (await import("../../../ts/src/recipes/multi/index.ts")).planOf(kase as never)
+      : (await import("../../../ts/src/recipes/research/index.ts")).planOf(kase as never)
+    : undefined;
+  if (!view) {
+    throw new CliError(`Run ${sum.id} has no accepted task plan yet${kase ? "" : " (no case file)"}.`, {
+      hint: sum.status === "incomplete" ? `The plan appears once its decompose phase is accepted; follow it with \`harnesskit runs show ${sum.id}\`.` : `See its timeline with \`harnesskit runs show ${sum.id}\`.`,
+      code: "no_plan",
+    });
+  }
+  const { planToJson, renderPlan } = await import("../../../ts/src/orchestrate/index.ts");
+  if (ui.opts.json) {
+    ui.json(planToJson(view.plan, view.state, { catalog: view.catalog }));
+    return 0;
+  }
+  header(ctx, sum);
+  ui.log();
+  ui.print(renderPlan(view.plan, view.state, { catalog: view.catalog, width: Math.min(ui.columns, 100), color: ui.opts.color }));
+  return 0;
+}
 
 function header(ctx: CommandContext, sum: RunSummary): void {
   const { ui } = ctx;

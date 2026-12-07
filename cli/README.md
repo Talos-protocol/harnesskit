@@ -92,7 +92,7 @@ Flags: `--agent`, `--harness`, `--remove`, `--dry-run`, `--launcher`.
 Copies each item and its transitive `registryDependencies` into the install dir. Relative imports are rewritten to the copied locations (e.g. `recipes/coding/index.ts` → `harness/coding/recipe.ts`, with `../../core/jcs.ts` → `../core/jcs.ts`), so the tree compiles standalone. Files you have modified are kept unless you pass `--overwrite` or confirm the prompt. Files identical to the registry are skipped.
 
 ```bash
-harnesskit add coding-harness                   # + 7 dependencies, 12 files
+harnesskit add coding-harness                   # + 13 dependencies, 64 files
 harnesskit add coding-harness --dry-run         # show the plan, write nothing
 harnesskit add anthropic-adapter --install      # also runs: pnpm add @anthropic-ai/sdk@^1.17.0
 harnesskit add triage-harness --path src/agents --overwrite
@@ -139,6 +139,7 @@ harnesskit run coding --task "..." --model openai:gpt-6.2-sol --reviewer gemini:
 harnesskit run coding --task "..." --model openai-compatible:ollama/qwen3:8b --reviewer openai-compatible:ollama/qwen3:8b
 harnesskit run triage --repo . --issue issue.json --tracker tracker.json --observability obs.json
 harnesskit run research --question "..." --sources corpus.json     # writes report.md into the run dir
+harnesskit run research --question "..."                         # live web search (a search API key)
 harnesskit run multi --repo . --goal "add CSV and JSON exporters"
 ```
 
@@ -147,7 +148,7 @@ harnesskit run multi --repo . --goal "add CSV and JSON exporters"
 | `--repo <dir>` | all | Repository (research: working dir). Default `.` |
 | `--task`, `--task-file` | coding | The task |
 | `--issue`, `--tracker`, `--observability` | triage | Issue JSON, local tracker JSON, observability fixture |
-| `--question`, `--sources` | research | Question and source corpus (live web search is not built) |
+| `--question`, `--sources` | research | Question, and a source corpus. Without `--sources`: live web search (needs `BRAVE_API_KEY`, `TAVILY_API_KEY`, `EXA_API_KEY` or `SEARXNG_URL`; provider order from `search.order`) |
 | `--goal` | multi | Goal to decompose |
 | `--model`, `--reviewer`, `--worker` | all | Model refs (see [Models and providers](#models-and-providers)); default from `harnesskit.json`, else opus/sonnet/haiku 5.5 |
 | `--profile fast\|standard\|elite` | all | Default `standard` |
@@ -228,9 +229,35 @@ harnesskit runs                         # = runs ls
 harnesskit runs ls --status incomplete --json
 harnesskit runs show coding-5a          # header + timeline; activity/model.request/case events hidden (--all)
 harnesskit runs show coding-5a --type tool
+harnesskit runs show research-1a --plan   # multi and research: the plan DAG with status, timing, critical path
+harnesskit runs show multi-7c --plan --json   # planToJson: the view model for a trace viewer
 harnesskit runs replay coding-5a        # re-render the live log; nothing re-executes
 harnesskit runs replay coding-5a --speed 4
 harnesskit runs resume coding-5a        # after a crash (exit 75) or Ctrl-C
+```
+
+`--plan` draws a multi or research run's plan with orchestrate's `renderPlan`, from the run's case file (`case.json`, else the journal's `case.updated` events) through the recipe's `planOf(case)`. A multi run shows its task DAG once the decomposition is accepted; a research run shows scope → plan → one map node per wave → gap analysis → write, as far as it got. `--plan --json` prints `planToJson` (nodes with lane, status, timing, cost and critical flag, edges, totals). Other harnesses have no plan: the command says so and exits 1 (`no_plan`).
+
+```text
+$ harnesskit runs show research-1a2b --plan
+research-1a2b  ✓ success
+  harness  research · 0.2.0 · profile standard
+  started  2026-12-06 10:00:00 UTC · 3m 12s
+  …
+╭─ research ───────────────────────────────────────────── succeeded · 5/5 ─╮
+│ How fast is the ingest service after the 3.0 release?                    │
+╰──────────────────────────────────────────────────────────────────────────╯
+      NODE   KIND     ROLE    STEP                   TIME  COST
+ ✔   ▸scope  task     main    research.scope
+ ✔   ▸plan   task     main    research.plan
+ ✔   ▸w1     map 2/2  worker  research.sub_question
+ ├─╮
+ │ ✔ ▸gaps1  task     main    research.gaps
+ ├─╯
+ ✔   ▸write  join     main    research.write
+ ──────────────────────────────────────────────────────────────────────────
+  ✔ 5 done
+  ▸ critical path  scope → plan → w1 → gaps1 → write
 ```
 
 Statuses:
@@ -243,6 +270,25 @@ Statuses:
 | `incomplete` | The journal just stops (crash, kill, Ctrl-C, or still running). Resumable when `invocation.json` exists |
 
 `runs resume` re-runs the saved invocation with the same run id. Journaled steps are replayed, not re-executed. Runs started by `ts/src/cli.ts` or by code have no `invocation.json`; re-run the original command with `--run-id <id>` instead.
+
+### `memory review | approve <id> | reject <id> | consolidate`
+
+Human review of the project's memory (`docs/design/16-platform-packages.md` §3.6, `ts/src/memory/`). Agents never write memory directly: they propose, and the write gate files each proposal under `.harnesskit/memory/proposals/`, or under `proposals/quarantine/` when the content came from an untrusted source (an issue body, a web page) or looks like an injection. Pending proposals are promoted by consolidation once two independent runs back them; quarantined ones only by a person.
+
+```bash
+harnesskit memory                      # = memory review
+harnesskit memory review --json        # {root, items: [{id, kind, state, title, body?, harness?, provenance, reasons, created}]}
+harnesskit memory approve q-81be4c2a   # promote as source: human (a note into notes/, a bullet into its harness's playbook)
+harnesskit memory approve p-3f2a --note "checked against the migration docs"
+harnesskit memory reject q-81be        # delete the proposal file
+harnesskit memory consolidate          # dedupe, promote, expire by TTL, report stale notes
+```
+
+- `review` lists pending proposals, then quarantined ones, oldest first: id, kind (`note` or `bullet`), state, the note title and body or the bullet delta, every provenance entry (source, run id, `untrusted`, evidence) and the gate's reasons.
+- `approve <id>` writes the item with a provenance entry `{source: "human", run_id: "review", evidence: [<proposal id>, <--note>]}` and deletes the proposal. A note goes to `.harnesskit/memory/notes/<slug>.md` (merged into an existing note of the same title); a bullet delta is appended to `.harnesskit/memory/playbooks/<harness>.jsonl`.
+- `reject <id>` deletes the proposal file.
+- Ids accept a unique prefix. An unknown or ambiguous id exits 1 with the ids to choose from (`harnesskit memory review`).
+- `consolidate` runs `memory.consolidate()` (no model) and prints its report: deduped, promoted (note and reason), expired, stale notes with their changed anchors, and what is still pending or quarantined. `--json` prints the `ConsolidationReport`.
 
 ### `repro run <capsule>`
 
@@ -338,7 +384,9 @@ The HarnessKit MCP server that agent hosts start (`init --agent` writes the entr
 | `hk_verify(run_id)` | Integrity checks now (e.g. protected tests unchanged) |
 | `hk_finish(run_id, request_id)` | Returns the outcome; an active run ends as abandoned |
 
-Retrying a `request_id` returns the recorded result without running anything again; reusing one for a different request is an error that says so. Errors are MCP tool errors (`isError: true`) whose text names the fix. The server keeps nothing that matters in memory: after a restart, any tool call reopens the run from its journal. Served harnesses: `coding` (triage, research and multi join as they move to the kernel).
+Retrying a `request_id` returns the recorded result without running anything again; reusing one for a different request is an error that says so. Errors are MCP tool errors (`isError: true`) whose text names the fix. The server keeps nothing that matters in memory: after a restart, any tool call reopens the run from its journal. Served harnesses: `coding`, `triage` (GitHub Issues through `GITHUB_TOKEN` or `gh`, repository from `github.repo` or the origin remote; else `.harness/issues.json`), `research` (web search in `search.order`; with no search key the host searches and hands results in with `sources_add`) and `multi`.
+
+`serve` reads `harnesskit.json` once at start, through the same schema as the rest of the CLI, and passes `models`, `openaiCompatible`, `github.repo` and `search.order` to the harnesses' resource factories. Without the file the server reads its defaults on each open. An invalid file is reported on stderr and not passed on; restart the server after editing it.
 
 ```bash
 harnesskit serve --stdio                        # what hosts run (the default)
@@ -385,7 +433,7 @@ Checks Node ≥ 22.18, git, pnpm/npm (required), python3, uv, cargo and docker (
   ▲ ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN  not set for main, reviewer, worker (optional)
                         Needed for live runs; cassette replays run offline without it.
   ✓ harnesskit.json     valid · installDir harness/ (optional)
-  ✓ registry            18 items · ../harnesskit/registry (local checkout) (optional)
+  ✓ registry            28 items · ../harnesskit/registry (local checkout) (optional)
   ✓ .harness/ writable  will be created on first run
   ✓ environment         local · network unrestricted · env 3695a538a577
 
@@ -426,6 +474,8 @@ Environment  (detected, not managed: harnesskit env show for the full fingerprin
 | `models.main` / `.reviewer` / `.worker` | `<provider>:<model-id>` | Defaults for `run` |
 | `environment` (optional) | `"local"` \| `"docker"` \| `"devcontainer"` | Where `run` (coding, triage) and `repro run` execute commands. `local` (default): the hermetic local sandbox. `docker`: the container sandbox with `image`. `devcontainer`: the container sandbox with the `image` from `.devcontainer/devcontainer.json`. HarnessKit never builds images |
 | `image` (optional) | string | OCI image for `docker` (required), or the image you built from a devcontainer that builds its own |
+| `github` (optional) | `{ "repo": "owner/name" }` | The GitHub repository the triage harness reads and labels issues in (host mode), when the origin remote is not it. Credentials stay in `GITHUB_TOKEN` / `GH_TOKEN` or the `gh` CLI |
+| `search` (optional) | `{ "order": ["brave", "tavily", "exa", "searxng"] }` | Web search providers to try, in order, for research (`run research` without `--sources`, and `serve`). Providers whose key is not set are skipped. Default: `HARNESSKIT_WEB_SEARCH` (comma-separated), else Brave, Tavily, Exa, SearXNG |
 | `openaiCompatible` (optional) | object | OpenAI-compatible profiles by name, for `openai-compatible:<profile>/<model>` refs. Each entry overrides a built-in profile or defines a new one (`baseURL` required). Fields: `baseURL`, `apiKeyEnv` (env var name or `null`; never the key), `apiKeyOptional`, `tools`, `parallelToolCalls`, `streamingUsage`, `stream`, `reasoningField` (`reasoning_content` \| `reasoning_details` \| `reasoning` \| `null`), `reasoningEcho`, `effortLevels`, `headers`, `extraBody`, and `models` (per-model overrides of the flags) |
 
 ```json
@@ -433,6 +483,11 @@ Environment  (detected, not managed: harnesskit env show for the full fingerprin
   "ollama": { "models": { "gemma3:4b": { "tools": false } } },
   "box": { "baseURL": "http://gpu-box:8000/v1", "apiKeyEnv": "BOX_API_KEY", "tools": true, "parallelToolCalls": true }
 }
+```
+
+```json
+"github": { "repo": "octo/widgets" },
+"search": { "order": ["tavily", "brave"] }
 ```
 
 Unknown keys are rejected. `doctor` validates the file.
@@ -461,7 +516,7 @@ An item manifest:
   "files": [{ "path": "harnesses/coding/index.ts", "target": "coding/index.ts" }],
   "dependencies": [],
   "devDependencies": ["@types/node@^24"],
-  "registryDependencies": ["core-types", "jcs", "durable", "runtime", "sandbox", "code-tools", "harness-common"],
+  "registryDependencies": ["core-types", "jcs", "durable", "runtime", "sandbox", "env-probe", "code-tools", "kernel"],
   "docs": "docs/design/05-harnesses/coding-agent.md"
 }
 ```
@@ -471,7 +526,14 @@ An item manifest:
 - `dependencies` / `devDependencies` are npm specs (`name` or `name@range`). `registryDependencies` are item names, resolved transitively.
 - `docs` is a repo-relative design-doc path (no docs site is hosted yet).
 
-Items: `core-types`, `jcs`, `durable`, `runtime`, `anthropic-adapter`, `openai-adapter`, `openai-compatible-adapter`, `gemini-adapter`, `cassette-adapter`, `scripted-adapter`, `sandbox`, `code-tools`, `harness-common`, `coding-harness`, `triage-harness`, `research-harness`, `multi-agent-harness`.
+Items (28):
+
+- runtime: `core-types`, `jcs`, `durable`, `runtime`, `kernel`, `serve`;
+- adapters: `anthropic-adapter`, `openai-adapter`, `openai-compatible-adapter`, `gemini-adapter`, `cassette-adapter`, `scripted-adapter`, `model-adapters` (`adapterFor`);
+- platform packages (doc 16): `sandbox`, `env-probe`, `storage`, `code-tools`, `tools`, `context`, `memory`, `orchestrate`, `skills`, `verify`, `hosts`;
+- harnesses: `coding-harness`, `triage-harness`, `research-harness`, `multi-agent-harness`.
+
+A harness item ships its recipe next to the old entry point: `recipes/<name>/index.ts` becomes `<name>/recipe.ts`, the recipe's other files (`triage/github.ts`, `research/web.ts`, `research/sources.ts`, …) sit beside it, and `<name>/index.ts` re-exports the recipe. The kernel library (`kernel/library/`) and `common.ts` (the old `harness-common` item) ship inside `kernel`, because the library and the kernel import each other.
 
 **Validate and build:**
 
@@ -515,6 +577,9 @@ Validation fails when any of the following is true, and nothing is written:
 | `OPENAI_API_KEY` | Required for live `openai:*` runs. Never printed |
 | `GEMINI_API_KEY` | Required for live `gemini:*` runs (also accepted: `GOOGLE_API_KEY`). Never printed |
 | `OPENROUTER_API_KEY`, `DEEPSEEK_API_KEY`, `GROQ_API_KEY`, `TOGETHER_API_KEY`, `VLLM_API_KEY` | Keys for the built-in OpenAI-compatible profiles; custom profiles name their own with `apiKeyEnv`. Never printed |
+| `BRAVE_API_KEY`, `TAVILY_API_KEY`, `EXA_API_KEY`, `SEARXNG_URL` | Web search for research (`run research` without `--sources`, and `serve`). Never printed |
+| `HARNESSKIT_WEB_SEARCH` | Search provider order, comma-separated, when `harnesskit.json` has no `search.order` |
+| `GITHUB_TOKEN` (or `GH_TOKEN`) | GitHub Issues for the triage harness in `serve` (else the `gh` CLI's login). Never printed |
 | `HARNESSKIT_REGISTRY` | Registry path or URL (see resolution order) |
 | `HARNESSKIT_MCP_TOKEN` | Bearer token for `serve --http`; required off loopback. Never printed |
 | `HARNESSKIT_APP_DIRS` | Where `init --agent auto` looks for app bundles (default `/Applications`, `~/Applications` on macOS; empty turns it off) |

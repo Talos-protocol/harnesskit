@@ -43,7 +43,7 @@ export default function Page() {
     >
       <H2 id="phases">Phases</H2>
       <P>
-        <C>runPhase</C> (in the <C>harness-common</C> item, <C>ts/src/harnesses/common.ts</C>) runs one model-directed stretch of work: a system
+        An agent phase (declared with <C>defineHarness</C> and run by <C>HarnessSession</C>, both in the <C>kernel</C> item, <C>ts/src/kernel/</C>) runs one model-directed stretch of work: a system
         prompt, an input, a set of tools and exactly one <strong>submit tool</strong>. It journals <C>phase.started</C>, runs the loop, and
         journals <C>phase.finished</C>. A phase succeeds only if the model calls its submit tool successfully; ending the turn, running out of
         steps or refusing raises <C>PhaseFailed</C>, which fails the run.

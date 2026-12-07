@@ -19,6 +19,11 @@ import { CliError } from "./errors.ts";
  *               overrides a built-in profile (openrouter, deepseek, groq, together,
  *               ollama, vllm, lmstudio) or defines a new one (baseURL required).
  *               Keys go in env vars named by apiKeyEnv, never in this file.
+ *   github      optional: { repo: "owner/name" } when the origin remote is not
+ *               the GitHub repository to triage in (serve's triage harness).
+ *   search      optional: { order: ["brave", "tavily", "exa", "searxng"] }, the
+ *               web search providers to try, in order (research; else env
+ *               HARNESSKIT_WEB_SEARCH, else each provider's default priority).
  */
 export const CONFIG_FILE = "harnesskit.json";
 
@@ -39,6 +44,8 @@ export type HarnessKitConfig = {
   environment?: Environment;
   image?: string;
   openaiCompatible?: Record<string, CompatProfileConfig>;
+  github?: { repo?: string };
+  search?: { order?: string[] };
 };
 
 /** One `openaiCompatible` entry (see ts/src/adapters/openai-compatible.ts CompatProfile). */
@@ -87,6 +94,29 @@ function validateCompat(raw: unknown): string[] {
   return problems;
 }
 
+/** `github` and `search`: shapes only, so a provider added to the research recipe needs no CLI change. */
+function validateIntegrations(o: Record<string, unknown>): string[] {
+  const problems: string[] = [];
+  const obj = (key: string, keys: string[]): Record<string, unknown> | undefined => {
+    const v = o[key];
+    if (v === undefined) return undefined;
+    if (typeof v !== "object" || v === null || Array.isArray(v)) {
+      problems.push(`"${key}" must be an object`);
+      return undefined;
+    }
+    for (const k of Object.keys(v)) if (!keys.includes(k)) problems.push(`"${key}": unknown key "${k}"`);
+    return v as Record<string, unknown>;
+  };
+  const gh = obj("github", ["repo"]);
+  if (gh && gh["repo"] !== undefined && (typeof gh["repo"] !== "string" || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(gh["repo"]))) problems.push(`"github.repo" must be "owner/name"`);
+  const search = obj("search", ["order"]);
+  const order = search?.["order"];
+  if (order !== undefined && (!Array.isArray(order) || !order.every((x) => typeof x === "string" && /^[a-z][a-z0-9_-]*$/.test(x)))) {
+    problems.push(`"search.order" must be a list of provider ids, e.g. ["brave", "tavily", "exa", "searxng"]`);
+  }
+  return problems;
+}
+
 export const ENVIRONMENTS = ["local", "docker", "devcontainer"] as const;
 export type Environment = (typeof ENVIRONMENTS)[number];
 
@@ -104,7 +134,7 @@ export function validateConfig(raw: unknown): string[] {
   const problems: string[] = [];
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return ["must be a JSON object"];
   const o = raw as Record<string, unknown>;
-  const known = new Set(["$schema", "version", "language", "installDir", "registry", "models", "environment", "image", "openaiCompatible"]);
+  const known = new Set(["$schema", "version", "language", "installDir", "registry", "models", "environment", "image", "openaiCompatible", "github", "search"]);
   for (const k of Object.keys(o)) if (!known.has(k)) problems.push(`unknown key "${k}"`);
   if (o["version"] !== 1) problems.push(`"version" must be 1`);
   if (!LANGUAGES.includes(o["language"] as "ts")) problems.push(`"language" must be one of: ${LANGUAGES.join(", ")} (Python and Rust registries are not built yet)`);
@@ -125,6 +155,7 @@ export function validateConfig(raw: unknown): string[] {
   const image = o["image"];
   if (image !== undefined && (typeof image !== "string" || image.trim() === "")) problems.push(`"image" must be a non-empty OCI image reference`);
   if (o["openaiCompatible"] !== undefined) problems.push(...validateCompat(o["openaiCompatible"]));
+  problems.push(...validateIntegrations(o));
   if (env === "docker" && image === undefined) problems.push(`"environment": "docker" needs "image" (an image you build or pull; HarnessKit does not build images)`);
   return problems;
 }

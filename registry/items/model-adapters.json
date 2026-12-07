@@ -1,0 +1,26 @@
+{
+  "$schema": "../schema/item.schema.json",
+  "name": "model-adapters",
+  "type": "adapter",
+  "title": "Model adapter registry",
+  "description": "adapterFor(modelRef): one registry from <provider>:<model-id> refs to the Anthropic, OpenAI, Gemini and OpenAI-compatible adapters, loading each SDK only when a run uses it.",
+  "status": "experimental",
+  "files": [
+    {
+      "path": "adapters/index.ts",
+      "target": "adapters/index.ts"
+    }
+  ],
+  "dependencies": [],
+  "devDependencies": [
+    "@types/node@^24"
+  ],
+  "registryDependencies": [
+    "core-types",
+    "anthropic-adapter",
+    "openai-adapter",
+    "gemini-adapter",
+    "openai-compatible-adapter"
+  ],
+  "docs": "docs/design/03-model-adapters.md"
+}
