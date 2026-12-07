@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, posix } from "node:path";
 import { canonicalize } from "../core/jcs.ts";
 import type { Effort, Message, ModelAdapter, ModelRef, StepRequest, StepResult } from "../core/types.ts";
 import { userMessage } from "../core/types.ts";
@@ -8,6 +8,15 @@ import { runLoop, type Hooks, type LoopResult } from "../runtime/loop.ts";
 import { toolSpec, type Tool } from "../runtime/tool.ts";
 
 /** Shared building blocks for harnesses (design doc 05 README: shared anatomy). */
+
+/**
+ * Normalize a workspace-relative path as the sandbox will resolve it, so guards
+ * compare the file that will actually be touched (`src/../test/a.js`, `test//a.js`
+ * and `./test/a.js` are all `test/a.js`). A result starting with `../` is outside.
+ */
+export function workspacePath(p: string): string {
+  return posix.normalize(p).replace(/^\.\//, "");
+}
 
 export type Profile = "fast" | "standard" | "elite";
 export type Mode = "interactive" | "autonomous";

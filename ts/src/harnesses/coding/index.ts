@@ -6,7 +6,7 @@ import { FileJournalStore } from "../../durable/journal.ts";
 import type { Hooks } from "../../runtime/loop.ts";
 import { LocalSandbox, type Sandbox } from "../../sandbox/sandbox.ts";
 import { codeTools, listFiles, tail, type ReadTracker } from "../../tools/code.ts";
-import { CaseFile, PhaseFailed, runPhase, submitTool, withFeedback, type Mode, type Models, type Profile } from "../common.ts";
+import { CaseFile, PhaseFailed, runPhase, submitTool, withFeedback, workspacePath, type Mode, type Models, type Profile } from "../common.ts";
 import { detectCommands, isTestPath, repoMap } from "./bootstrap.ts";
 import * as P from "./prompts.ts";
 
@@ -376,15 +376,15 @@ export const BYPASS = /--no-verify|SKIP_[A-Z_]*=|--force\b|-n\s+-m|git\s+push|gi
 
 export function onlyTestFiles(call: ToolCallPart): { deny?: string } {
   if (call.name === "code_edit" || call.name === "code_create") {
-    const path = (call.input as { path?: string }).path ?? "";
-    if (!isTestPath(path)) return { deny: `In the specify phase you may only create or edit test files; ${path} is not a test file.` };
+    const path = workspacePath((call.input as { path?: string }).path ?? "");
+    if (path.startsWith("../") || !isTestPath(path)) return { deny: `In the specify phase you may only create or edit test files; ${path} is not a test file.` };
   }
   return {};
 }
 
 export function guardImplementation(call: ToolCallPart, protectedFiles: Set<string>): { deny?: string } {
   const input = call.input as { path?: string; command?: string };
-  if (call.name === "code_edit" && input.path && protectedFiles.has(input.path.replace(/^\.\//, ""))) {
+  if (call.name === "code_edit" && input.path && protectedFiles.has(workspacePath(input.path))) {
     return { deny: `${input.path} is a protected test file. Change the implementation, not the tests.` };
   }
   if (call.name === "shell_run" && input.command && BYPASS.test(input.command)) {

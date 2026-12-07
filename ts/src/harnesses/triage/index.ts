@@ -6,7 +6,7 @@ import { FileJournalStore } from "../../durable/journal.ts";
 import type { Tool } from "../../runtime/tool.ts";
 import { LocalSandbox, type Sandbox } from "../../sandbox/sandbox.ts";
 import { codeTools, tail } from "../../tools/code.ts";
-import { CaseFile, PhaseFailed, runPhase, submitTool, withFeedback, type Models, type Profile } from "../common.ts";
+import { CaseFile, PhaseFailed, runPhase, submitTool, withFeedback, workspacePath, type Models, type Profile } from "../common.ts";
 import { anchors, fingerprint, similarity, type Anchors, type Fingerprint } from "./fingerprint.ts";
 import { FixtureObservability, groundingFailures, observabilityTools, queryLog, type ObservabilityProvider, type QueryRecord } from "./observability.ts";
 import * as P from "./prompts.ts";
@@ -421,7 +421,7 @@ function toolResultTexts(messages: Message[]): string[] {
 
 export function onlyCapsule(call: ToolCallPart, dir: string): { deny?: string } {
   if (call.name === "code_edit" || call.name === "code_create") {
-    const path = ((call.input as { path?: string }).path ?? "").replace(/^\.\//, "");
+    const path = workspacePath((call.input as { path?: string }).path ?? "");
     if (!path.startsWith(`${dir}/`)) return { deny: `Reproduction files may only be written under ${dir}/; do not modify the code under investigation.` };
   }
   return {};
