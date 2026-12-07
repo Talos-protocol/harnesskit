@@ -58,6 +58,35 @@ harnesskit init --yes --force --model anthropic:claude-sonnet-5-5
 
 Flags: `--dir`, `--registry`, `--language ts`, `--model`, `--reviewer`, `--worker`, `--force`.
 
+#### `init --agent`: use a harness from the agent you already have
+
+`init --agent <host>` connects the repository to an agent host instead (host mode, `docs/design/14-agent-agnostic.md` §5). The host keeps driving; HarnessKit supplies the phases, guards and gates through its MCP server and a pre-tool hook.
+
+```bash
+harnesskit init --agent claude-code,codex --harness coding   # or repeat --agent
+harnesskit init --agent auto --dry-run                       # every detected host, as unified diffs
+harnesskit init --agent cursor --remove                      # take out exactly what was added
+```
+
+Hosts: `claude-code`, `codex`, `cursor` (alias `grok-build`), `copilot`, `antigravity`, `devin` (alias `windsurf`); `auto` = detected (binary on PATH, home config dir, project dir or macOS app), `all` = every host.
+
+| Host | MCP server entry | Pre-tool hook | Skills |
+|---|---|---|---|
+| claude-code | `.mcp.json` → `mcpServers.harnesskit` (`--root ${CLAUDE_PROJECT_DIR:-.}`) | `.claude/settings.json` `PreToolUse`, matcher `Edit\|Write\|MultiEdit\|NotebookEdit\|Bash` | `.claude/skills/` |
+| codex | `.codex/config.toml` → `[mcp_servers.harnesskit]` | `.codex/hooks.json` `PreToolUse`, matcher `Bash\|apply_patch\|Edit\|Write` | `.agents/skills/` |
+| cursor | `.cursor/mcp.json` (`--root ${workspaceFolder}`) | `.cursor/hooks.json` `preToolUse` + `beforeShellExecution` | `.agents/skills/` |
+| copilot | `.github/mcp.json` (`"type": "local"`) | `.github/hooks/harnesskit.json` `preToolUse` | `.agents/skills/` |
+| antigravity | `.agents/mcp_config.json` | `.agents/hooks.json` → `harnesskit-guard` | `.agents/skills/` |
+| devin | `.devin/mcp_config.json` | `.devin/hooks.v1.json` `PreToolUse` | `.agents/skills/` |
+
+Every host also gets a managed block in `AGENTS.md` (between `<!-- harnesskit:begin v1 -->` and `<!-- harnesskit:end -->`) naming the harnesses and the rule that a run is done only when it `succeeded`. For Claude Code, `CLAUDE.md` gets an `@AGENTS.md` import in a managed block (created only when Claude Code is older than 2.1.277 or its version is unknown; an existing `@AGENTS.md` import is left as is). Skills are copied from the checkout's `skills/<harness>/` and `skills/shared/` into `harnesskit-<skill>/` folders, without `evals/`.
+
+The MCP entry runs `harnesskit serve --stdio`; the hook runs `harnesskit hook pre-tool --host <id>`. Both start through `npx --no-install harnesskit` when `package.json` lists harnesskit, else `npx -y harnesskit@<version>`; `--launcher "<cmd>"` overrides (from a checkout: `--launcher "node /path/to/cli/src/index.ts"`).
+
+Merging: TOML keeps every other table and comment byte for byte; JSON keeps every other key in order and the file's indentation (it is re-serialized, so hand-wrapped arrays are reflowed); a file that does not parse, or JSON with comments, is never rewritten: `init` stops and prints the entry to add by hand. Re-running is idempotent. `--remove` deletes only HarnessKit's keys, blocks and `harnesskit-*` skill folders, keeps `AGENTS.md` and `.agents/skills/` while another configured host still uses them, and deletes files and directories it leaves empty. `--json` reports `{hosts, harnesses, launcher, changes: [{path, action}], notes}`.
+
+Flags: `--agent`, `--harness`, `--remove`, `--dry-run`, `--launcher`.
+
 ### `add <item...>`
 
 Copies each item and its transitive `registryDependencies` into the install dir. Relative imports are rewritten to the copied locations (e.g. `recipes/coding/index.ts` → `harness/coding/recipe.ts`, with `../../core/jcs.ts` → `../core/jcs.ts`), so the tree compiles standalone. Files you have modified are kept unless you pass `--overwrite` or confirm the prompt. Files identical to the registry are skipped.
@@ -292,6 +321,44 @@ harnesskit env diff coding-1a2b3c coding-4d5e6f --exit-code
 
 Passthrough to the evals CLI in the checkout: `node ts/src/evals/cli.ts list|run <suite> [--model m] [--sanity oracle|null] [--trials N] [--json]|components|report|export`. It exits with that CLI's exit code. If the file is missing, it says so and exits 1.
 
+### `serve [--stdio | --http <port>]`
+
+The HarnessKit MCP server that agent hosts start (`init --agent` writes the entry). It serves six tools over the kernel's durable `HarnessSession`s in `<root>/.harness/runs/<run_id>/`:
+
+| Tool | Does |
+|---|---|
+| `hk_open(harness, input, run_id?)` | Starts a run (or resumes `run_id`) and returns the first phase: instructions, brief, tool schemas, submission schema. Writes `.harness/active.json` (run id, harness, phase) for the hook |
+| `hk_status(run_id, detail?)` | About 1K tokens: state, phase, brief, allowed tools, what completes the phase (fields and gates), last gate feedback, compact case file. What a host calls after compaction. `detail: "full"` adds instructions and schemas |
+| `hk_call_tool(run_id, tool, args, request_id)` | Runs one of the phase's tools; guards apply; journaled |
+| `hk_submit(run_id, payload, request_id)` | Validates, runs the phase's gates server-side, advances (returning the next phase) or returns the feedback as a tool error |
+| `hk_verify(run_id)` | Integrity checks now (e.g. protected tests unchanged) |
+| `hk_finish(run_id, request_id)` | Returns the outcome; an active run ends as abandoned |
+
+Retrying a `request_id` returns the recorded result without running anything again; reusing one for a different request is an error that says so. Errors are MCP tool errors (`isError: true`) whose text names the fix. The server keeps nothing that matters in memory: after a restart, any tool call reopens the run from its journal. Served harnesses: `coding` (triage, research and multi join as they move to the kernel).
+
+```bash
+harnesskit serve --stdio                        # what hosts run (the default)
+harnesskit serve --http 8765                    # Streamable HTTP at http://127.0.0.1:8765/mcp, stateless
+HARNESSKIT_MCP_TOKEN=… harnesskit serve --http 8765 --host 0.0.0.0
+```
+
+`--root <dir>` names the repository (default: the working directory; an unexpanded `${…}` falls back to it). HTTP binds to 127.0.0.1 and rejects foreign `Host` headers; any other bind address requires `HARNESSKIT_MCP_TOKEN`, and once set the token is required as `Authorization: Bearer …` on every request.
+
+### `hook pre-tool --host <id>`
+
+What a host's pre-tool hook runs. It reads the host's payload on stdin, normalizes it to the harness's tool calls (an Edit/Write/patch is `code_edit`, a shell call is `shell_run`), finds the active run from `.harness/active.json`, folds its journal read-only and asks the current phase's guards. Nothing is run or journaled. It also denies writes in read-only phases, commands that bypass hooks or rewrite history, and changes to HarnessKit or host config (`.harness/`, `.mcp.json`, `.claude/settings*.json`, `.codex/`, `.cursor/{mcp,hooks}.json`, `.agents/{mcp_config,hooks}.json`, `.github/hooks/`, `.devin/`, …).
+
+| Host | Deny answer |
+|---|---|
+| claude-code | exit 0, `{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": …}}` |
+| codex | exit 2, reason on stderr |
+| cursor | exit 0, `{"permission": "deny", "user_message": …, "agent_message": …}` |
+| copilot | exit 0, `{"permissionDecision": "deny", "permissionDecisionReason": …}` |
+| antigravity | exit 0, `{"decision": "deny", "reason": …}` |
+| devin | exit 2, `{"decision": "block", "reason": …}` and the reason on stderr |
+
+Allow, and "no active run", is no decision: exit 0 with no output. A Copilot-shaped (`toolName`/`toolArgs`) or Cursor-shaped (`preToolUse`) payload is answered in that host's format whatever `--host` says, since several hosts read Claude Code's hook file. If the hook itself fails (bad JSON, unreadable journal) it prints a warning and lets the call through: exit 1 (non-blocking for every host but Copilot), and exit 0 for Copilot, whose non-zero exits fail closed. The gates at `hk_submit` remain the guarantee.
+
 ### `conformance [ts|py|rs ...]`
 
 Runs `python3 conformance/run.py` inside a HarnessKit checkout. Outside one, it explains that this is a repo-development command.
@@ -445,6 +512,8 @@ Validation fails when any of the following is true, and nothing is written:
 | `GEMINI_API_KEY` | Required for live `gemini:*` runs (also accepted: `GOOGLE_API_KEY`). Never printed |
 | `OPENROUTER_API_KEY`, `DEEPSEEK_API_KEY`, `GROQ_API_KEY`, `TOGETHER_API_KEY`, `VLLM_API_KEY` | Keys for the built-in OpenAI-compatible profiles; custom profiles name their own with `apiKeyEnv`. Never printed |
 | `HARNESSKIT_REGISTRY` | Registry path or URL (see resolution order) |
+| `HARNESSKIT_MCP_TOKEN` | Bearer token for `serve --http`; required off loopback. Never printed |
+| `HARNESSKIT_APP_DIRS` | Where `init --agent auto` looks for app bundles (default `/Applications`, `~/Applications` on macOS; empty turns it off) |
 | `NO_COLOR`, `FORCE_COLOR` | Colour off / on |
 | `CI` | No spinners, no prompts |
 
