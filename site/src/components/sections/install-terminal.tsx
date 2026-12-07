@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { useInView, useReducedMotion } from "motion/react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useInView } from "motion/react";
 import { RotateCcw } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -34,6 +34,27 @@ const TRANSCRIPT = [
   "$ _",
 ].join("\n");
 
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+
+function subscribeReducedMotion(onChange: () => void) {
+  const mql = window.matchMedia(REDUCED_MOTION);
+  mql.addEventListener("change", onChange);
+  return () => mql.removeEventListener("change", onChange);
+}
+
+/**
+ * Reduced-motion preference that renders `false` on the server and during
+ * hydration, then updates. Reading it directly on the first client render
+ * made the transcript differ from the server HTML (React error #418).
+ */
+function usePrefersReducedMotion() {
+  return useSyncExternalStore(
+    subscribeReducedMotion,
+    () => window.matchMedia(REDUCED_MOTION).matches,
+    () => false,
+  );
+}
+
 const SPINNER = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
 
 function Spinner() {
@@ -65,7 +86,7 @@ function Caret({ blink }: { blink?: boolean }) {
 export function InstallTerminal() {
   const ref = useRef<HTMLDivElement>(null);
   const inView = useInView(ref, { once: true, margin: "0px 0px -20% 0px" });
-  const reduce = useReducedMotion();
+  const reduce = usePrefersReducedMotion();
 
   const [line, setLine] = useState(0);
   const [chars, setChars] = useState(0);
