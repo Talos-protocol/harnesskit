@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import type { ModelAdapter, StepRequest, StepResult } from "../src/core/types.ts";
 import { PhaseScriptAdapter, turn } from "../src/harnesses/common.ts";
-import { globMatch, runMultiAgent, validateDag, type Task } from "../src/harnesses/multi/index.ts";
+import { dagProblems, globMatch, globsOverlap, runMultiAgent, validateDag, type Task } from "../src/harnesses/multi/index.ts";
 
 function repo() {
   const dir = mkdtempSync(join(tmpdir(), "hk-multi-"));
@@ -74,8 +74,95 @@ class Router implements ModelAdapter {
 
 test("DAG validation and glob matching", () => {
   assert.equal(validateDag(TASKS), null);
-  assert.match(validateDag([{ ...TASKS[0]!, depends_on: ["t2"] }, { ...TASKS[1]! }]) ?? "", /cycle/);
+  assert.match(validateDag([{ ...TASKS[0]!, depends_on: ["t2"] }, { ...TASKS[1]! }]) ?? "", /dependency cycle: t1 -> t2 -> t1/);
   assert.ok(globMatch("src/**/*.js", "src/a/b.js") && !globMatch("src/*.js", "src/a/b.js"));
+  assert.ok(globMatch("src/[ab].js", "src/a.js") && !globMatch("src/[ab].js", "src/c.js"));
+  assert.ok(globMatch("src/[!a].js", "src/b.js") && !globMatch("src/[!a].js", "src/a.js") && !globMatch("src[!a]b.js", "src/b.js"));
+  assert.ok(globMatch("src/a+b(1).js", "src/a+b(1).js") && globMatch("src/[x.js", "src/[x.js"), "regex metacharacters and an unterminated class are literal");
+});
+
+const task = (id: string, over: Partial<Record<keyof Task, unknown>> = {}) =>
+  ({ id, title: id, objective: "do it", depends_on: [], acceptance_command: "node --test", area: [`src/${id}.js`], do_not_modify: [], mechanical: false, ...over }) as Task;
+
+test("validateDag: malformed plans get messages, never exceptions", () => {
+  assert.match(validateDag([]) ?? "", /no tasks/);
+  assert.match(validateDag(undefined) ?? "", /must be an array/);
+  assert.match(validateDag([null]) ?? "", /tasks\[0\] must be an object/);
+  assert.match(validateDag([task("")]) ?? "", /tasks\[0\] has an empty or missing id/);
+  assert.match(validateDag([task("  ")]) ?? "", /empty or missing id/);
+  assert.match(validateDag([task("a b")]) ?? "", /id must be/);
+  assert.match(validateDag([task("x';rm -rf /;'")]) ?? "", /id must be/, "ids reach shell commands and branch names");
+  assert.match(validateDag([task("t1", { area: "src/x.js" })]) ?? "", /task t1: area must be an array of path globs, got a string/);
+  assert.match(validateDag([task("t1", { area: [""] })]) ?? "", /area entry "" is blank/);
+  assert.match(validateDag([task("t1", { area: ["   "] })]) ?? "", /is blank/);
+  assert.match(validateDag([task("t1", { area: ["/etc/passwd"] })]) ?? "", /is absolute/);
+  assert.match(validateDag([task("t1", { area: ["src/../../x"] })]) ?? "", /leaves the repository/);
+  assert.match(validateDag([task("t1", { area: [] })]) ?? "", /has no area/);
+  assert.match(validateDag([task("t1", { area: [3] })]) ?? "", /non-string entries/);
+  assert.match(validateDag([task("t1", { acceptance_command: undefined })]) ?? "", /acceptance_command is missing/);
+  assert.match(validateDag([task("t1", { acceptance_command: " \n" })]) ?? "", /has no acceptance_command/);
+  assert.match(validateDag([task("t1", { depends_on: undefined })]) ?? "", /depends_on must be an array/);
+  assert.match(validateDag([task("t1", { do_not_modify: "x" })]) ?? "", /do_not_modify must be an array/);
+  assert.match(validateDag([task("t1", { mechanical: "yes" })]) ?? "", /mechanical must be true or false/);
+  assert.match(validateDag([task("t1", { objective: "" })]) ?? "", /has no objective/);
+  assert.match(validateDag([task("t1", { title: 1 })]) ?? "", /title must be a string/);
+});
+
+test("validateDag: reports every problem at once, as a list for the planner", () => {
+  const problems = dagProblems([task("t1", { area: "src" }), task("t1", { acceptance_command: "" }), task("", {})]);
+  assert.equal(problems.length, 4, problems.join("\n"));
+  const msg = validateDag([task("t1", { area: [] }), task("t2", { mechanical: 1 })])!;
+  assert.match(msg, /^the task DAG has 2 problems:\n- task t1 has no area.*\n- task t2: mechanical/s);
+});
+
+test("validateDag: references and cycles", () => {
+  assert.match(validateDag([task("T1"), task("t2", { depends_on: ["t1"] })]) ?? "", /unknown task t1 \(ids are case-sensitive; did you mean T1\?\)/);
+  assert.match(validateDag([task("t1"), task("t1", { area: ["src/b.js"] })]) ?? "", /duplicate task id t1/);
+  assert.match(validateDag([task("t1", { depends_on: ["t1"] })]) ?? "", /cycle: t1 -> t1/);
+  const tail = [task("s"), task("a", { depends_on: ["s", "c"] }), task("b", { depends_on: ["a"] }), task("c", { depends_on: ["b"] })];
+  assert.match(validateDag(tail) ?? "", /cycle: a -> c -> b -> a/);
+  assert.equal(validateDag([task("t1"), task("t2", { depends_on: ["t1", "t1"] })]), null, "a repeated dependency is harmless");
+});
+
+test("validateDag: independent tasks may not own overlapping files", () => {
+  assert.match(validateDag([task("a", { area: ["src/config.js"] }), task("b", { area: ["src/config.js", "src/b.js"] })]) ?? "", /ownership conflict: tasks a and b .*"src\/config\.js"/);
+  assert.match(validateDag([task("a", { area: ["src/**"] }), task("b", { area: ["src/api/*.js"] })]) ?? "", /ownership conflict.*"src\/\*\*" vs "src\/api\/\*\.js"/);
+  assert.match(validateDag([task("a", { area: ["./src/x.js"] }), task("b", { area: ["src/x.js"] })]) ?? "", /ownership conflict/);
+  assert.equal(validateDag([task("x", { area: ["src/x/**"] }), task("y", { area: ["src/y/**"] })]), null);
+  assert.equal(validateDag([task("t1", { area: ["src/ops.js"] }), task("t2", { depends_on: ["t1"], area: ["src/ops.js", "src/sq.js"] })]), null, "a dependency orders the writers");
+  // Transitive ordering counts: c depends on a through b.
+  assert.equal(validateDag([task("a", { area: ["src/a.js"] }), task("b", { depends_on: ["a"] }), task("c", { depends_on: ["b"], area: ["src/a.js"] })]), null);
+  // Siblings of a diamond are unordered.
+  assert.match(validateDag([task("base"), task("l", { depends_on: ["base"], area: ["src/*.js"] }), task("r", { depends_on: ["base"], area: ["src/r.js"] })]) ?? "", /tasks l and r/);
+});
+
+test("globsOverlap: exact for *, ?, ** and classes; conservative for negated classes", () => {
+  const yes: [string, string][] = [
+    ["src/a.js", "src/a.js"],
+    ["src/**", "src/api/*.js"],
+    ["**", "anything/at/all.txt"],
+    ["src/*.js", "src/a.js"],
+    ["src/a*.js", "src/*b.js"],
+    ["**/*.test.js", "test/unit/a.test.js"],
+    ["src/**/x.js", "src/x.js"],
+    ["src/**/*.js", "**/api/*.js"],
+    ["src/?.js", "src/[ab].js"],
+    ["src/[a-c].js", "src/[b-d].js"],
+    ["src/[!a].js", "src/[a].js"],
+  ];
+  const no: [string, string][] = [
+    ["src/a.js", "src/b.js"],
+    ["src/x/**", "src/y/**"],
+    ["src/*.js", "src/a/b.js"],
+    ["src/*.js", "src/*.ts"],
+    ["src/**/*.ts", "src/**/*.js"],
+    ["src/?.js", "src/ab.js"],
+    ["src/[ab].js", "src/c.js"],
+    ["src/[a-b].js", "src/[c-d].js"],
+    ["test/**", "src/**"],
+  ];
+  for (const [a, b] of yes) assert.ok(globsOverlap(a, b) && globsOverlap(b, a), `${a} should overlap ${b}`);
+  for (const [a, b] of no) assert.ok(!globsOverlap(a, b) && !globsOverlap(b, a), `${a} should not overlap ${b}`);
 });
 
 test("multi-agent: worktree per task, scope violation caught from git, retry, merge queue, acceptance", async () => {
@@ -102,3 +189,4 @@ test("multi-agent: crash the supervisor mid-run and resume", async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
