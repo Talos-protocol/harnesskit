@@ -38,7 +38,11 @@
     },
     {
       "area": "Container sandbox",
-      "state": "Implemented, not yet exercised in CI (needs a Docker daemon)"
+      "state": "Implemented, not yet exercised in CI (needs a Docker daemon); selected by `harnesskit.json` `\"environment\": \"docker\"` / `\"devcontainer\"` (your image; never built by HarnessKit)"
+    },
+    {
+      "area": "Environment detection",
+      "state": "TS: probe + fingerprint (`env_hash`) in every run's `env.json` and every repro capsule, drift by severity, `env show` / `env diff`, `repro run` verdicts with `--at-recorded` (ADR-015)"
     },
     {
       "area": "Live model runs",
@@ -46,11 +50,11 @@
     },
     {
       "area": "Product CLI (`cli/`)",
-      "state": "init, add, list/search/view, diff, run with live progress, runs ls/show/resume/replay, repro run, eval, conformance, doctor, `help --json`. Runs from a checkout; not on npm yet"
+      "state": "init, add, list/search/view, diff, run with live progress, runs ls/show/resume/replay, repro run, env show/diff, eval, conformance, doctor, `help --json`. Runs from a checkout; not on npm yet"
     },
     {
       "area": "Registry (`registry/`)",
-      "state": "14 TypeScript items with validated manifests (closure, cycles); served from a local checkout or any path/URL you pass"
+      "state": "15 TypeScript items with validated manifests (closure, cycles); served from a local checkout or any path/URL you pass"
     },
     {
       "area": "Evals (`evals/`)",
@@ -68,9 +72,13 @@
     "queue executor, leases, timers and approval signals",
     "checkpoints",
     "memory layer (M2–M5 write path, snapshots)",
-    "EnvSpec / env.lock builder and HTTP recording proxy",
+    "HTTP recording proxy",
     "live-model eval results, the LLM judge and the L4 model matrix",
     "npm publishing and a hosted registry",
     "live web search for research"
-  ]
+  ],
+  "dropped": {
+    "label": "ADR-015",
+    "text": "the EnvSpec / env.lock builder, image builder and package mirror. HarnessKit detects environments; it does not manage them."
+  }
 }
