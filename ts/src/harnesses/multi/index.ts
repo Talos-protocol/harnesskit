@@ -259,7 +259,16 @@ export function topoOrder(tasks: Task[]): Task[] {
   return out;
 }
 
+// `*` and `?` stay within one path segment; `**/` spans zero or more whole segments.
 export function globMatch(glob: string, path: string): boolean {
-  const re = glob.replace(/^\.\//, "").replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*\*/g, "§").replace(/\*/g, "[^/]*").replace(/§/g, ".*");
+  const re = glob
+    .replace(/^\.\//, "")
+    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+    .replace(/\*\*\//g, "§S")
+    .replace(/\*\*/g, "§A")
+    .replace(/\*/g, "[^/]*")
+    .replace(/\?/g, "[^/]")
+    .replace(/§S/g, "(?:.*/)?")
+    .replace(/§A/g, ".*");
   return new RegExp(`^${re}$`).test(path.replace(/^\.\//, ""));
 }
