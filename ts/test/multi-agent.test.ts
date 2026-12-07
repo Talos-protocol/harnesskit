@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import type { ModelAdapter, StepRequest, StepResult } from "../src/core/types.ts";
+import { hash } from "../src/core/jcs.ts";
+import type { Event, ModelAdapter, StepRequest, StepResult } from "../src/core/types.ts";
 import { PhaseScriptAdapter, turn } from "../src/harnesses/common.ts";
-import { dagProblems, globMatch, globsOverlap, runMultiAgent, validateDag, type Task } from "../src/harnesses/multi/index.ts";
+import { dagProblems, globMatch, globsOverlap, runMultiAgent, taskRoute, validateDag, type Task } from "../src/harnesses/multi/index.ts";
 
 function repo() {
   const dir = mkdtempSync(join(tmpdir(), "hk-multi-"));
@@ -165,6 +166,16 @@ test("globsOverlap: exact for *, ?, ** and classes; conservative for negated cla
   for (const [a, b] of no) assert.ok(!globsOverlap(a, b) && !globsOverlap(b, a), `${a} should not overlap ${b}`);
 });
 
+test("taskRoute: mechanical tasks use the worker model; others and unconfigured workers use main", () => {
+  const main = new PhaseScriptAdapter({});
+  const worker = new PhaseScriptAdapter({});
+  const cfg = { models: { main: "m:main", worker: "m:worker" }, adapter: main, workerAdapter: worker };
+  const r = taskRoute(cfg, { mechanical: true });
+  assert.deepEqual([r.tier, r.models.main, r.models.reviewer, r.adapter === worker, r.reviewerAdapter === main], ["worker", "m:worker", "m:main", true, true]);
+  assert.deepEqual([taskRoute(cfg, { mechanical: false }).tier, taskRoute(cfg, { mechanical: false }).models.main], ["main", "m:main"]);
+  assert.equal(taskRoute({ models: { main: "m:main" }, adapter: main }, { mechanical: true }).models.main, "m:main", "no worker tier configured");
+});
+
 test("multi-agent: worktree per task, scope violation caught from git, retry, merge queue, acceptance", async () => {
   const dir = repo();
   const out = await runMultiAgent({ repo: dir, goal: "Add multiply() and square() helpers.", models: { main: "scripted:test" }, adapter: new Router(), taskProfile: "fast", runId: "m1" });
@@ -190,3 +201,54 @@ test("multi-agent: crash the supervisor mid-run and resume", async () => {
   }
 });
 
+/** Records every request and echoes the requested model id back, as real adapters do. */
+class Recording implements ModelAdapter {
+  readonly provider = "scripted";
+  readonly seen: StepRequest[] = [];
+  private readonly inner: ModelAdapter;
+  constructor(inner: ModelAdapter) {
+    this.inner = inner;
+  }
+  async step(req: StepRequest): Promise<StepResult> {
+    this.seen.push(structuredClone(req));
+    return { ...(await this.inner.step(req)), model: req.model };
+  }
+}
+
+test("multi-agent: mechanical tasks request the worker model in the child run", async () => {
+  const dir = repo();
+  const tasks: Task[] = [{ ...TASKS[0]!, mechanical: true }, TASKS[1]!];
+  const parent = new PhaseScriptAdapter({ decompose: [turn.call("d", "submit_dag", { tasks, global_acceptance: "node --test", assumptions: [] })] });
+  const routed: ModelAdapter = {
+    provider: "scripted",
+    step: (req) => {
+      const m = /\[task:(\S+ attempt:\d+)\]/.exec(req.messages[0]?.parts.map((p) => (p.type === "text" ? p.text : "")).join("") ?? "");
+      // t2's first scripted attempt has scope creep; use its clean script here.
+      return (m ? children[m[1] === "t2 attempt:1" ? "t2 attempt:2" : m[1]!]! : parent).step(req);
+    },
+  };
+  const mainAdapter = new Recording(routed);
+  const workerAdapter = new Recording(routed);
+  const out = await runMultiAgent({ repo: dir, goal: "Add multiply() and square().", models: { main: "scripted:main", worker: "scripted:worker" }, adapter: mainAdapter, workerAdapter, taskProfile: "fast", runId: "m3" });
+  assert.equal(out.outcome, "success", out.reason);
+
+  // Per-task model choice is recorded in the case file and the parent journal.
+  assert.deepEqual(out.case.runs!.map((r) => [r.task, r.result.tier, r.result.model]), [["t1", "worker", "scripted:worker"], ["t2", "main", "scripted:main"]]);
+  const events = (path: string) => readFileSync(path, "utf8").trim().split("\n").map((l) => JSON.parse(l) as Event);
+  const parentEvents = events(join(out.runDir, "journal.jsonl"));
+  assert.deepEqual(parentEvents.filter((e) => e.type === "agent.delegated").map((e) => [e.data["task"], e.data["tier"], e.data["model"]]), [["t1", "worker", "scripted:worker"], ["t2", "main", "scripted:main"]]);
+
+  // model.request events carry the canonical request hash; resolve each one to
+  // the request the adapters actually received and check which model it named.
+  const child = (t: string) => events(join(dir, ".harness/worktrees/m3", `${t}-a1`, ".harness/runs", `m3.${t}.a1`, "journal.jsonl"));
+  const byHash = new Map([...mainAdapter.seen, ...workerAdapter.seen].map((r) => [hash(r), r.model]));
+  const requested = (t: string) => child(t).filter((e) => e.type === "model.request").map((e) => byHash.get(String(e.data["request_hash"])));
+  const t1 = requested("t1");
+  assert.ok(t1.length >= 3, "intake, localize and implement each made a request");
+  assert.deepEqual([...new Set(t1)], ["scripted:worker"]);
+  assert.deepEqual([...new Set(child("t1").filter((e) => e.type === "model.response").map((e) => e.data["model"]))], ["scripted:worker"]);
+  assert.deepEqual([...new Set(requested("t2"))], ["scripted:main"]);
+  assert.equal(workerAdapter.seen.length, t1.length, "the worker adapter served only the mechanical task");
+  assert.ok(workerAdapter.seen.every((r) => r.model === "scripted:worker"));
+  rmSync(dir, { recursive: true, force: true });
+});

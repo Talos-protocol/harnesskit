@@ -54,6 +54,9 @@ type TaskResult = {
   acceptance_exit: number;
   branch: string;
   attempt: number;
+  /** Which model tier wrote this attempt, and the exact model id it requested. */
+  tier: "main" | "worker";
+  model: string;
 };
 
 export type MultiCase = {
@@ -137,9 +140,11 @@ export async function runMultiAgent(cfg: MultiConfig): Promise<MultiOutcome> {
         continue;
       }
       let objective = task.objective;
+      const route = taskRoute(cfg, task);
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        ctx.emit("agent.delegated", { task: task.id, attempt, tier: route.tier, model: route.models.main });
         const result = await ctx.activity(`agent.task.${task.id}.${attempt}`, { task, objective, attempt }, async () => runTask(cfg, sb, runId, task, objective, attempt, integration, wtRoot), { effect: "sandbox" });
-        ctx.emit("agent.returned", { task: task.id, attempt, outcome: result.outcome, violations: result.violations, acceptance_exit: result.acceptance_exit });
+        ctx.emit("agent.returned", { task: task.id, attempt, tier: result.tier, model: result.model, outcome: result.outcome, violations: result.violations, acceptance_exit: result.acceptance_exit });
         runs.push({ task: task.id, attempt, result });
         kase.set("runs", [...runs]);
 
@@ -211,12 +216,13 @@ async function runTask(cfg: MultiConfig, sb: Sandbox, runId: string, task: Task,
     if (r.exit_code !== 0) throw new Error(`worktree add failed: ${r.stderr}`);
   }
   const worktree = sb.resolve(dir);
-  const adapter = task.mechanical && cfg.workerAdapter ? cfg.workerAdapter : (cfg.taskAdapter ?? cfg.adapter);
+  const route = taskRoute(cfg, task);
   const child = await runCodingAgent({
     repo: worktree,
     task: `[task:${task.id} attempt:${attempt}] ${objective}\n\nAcceptance: \`${task.acceptance_command}\` must pass.\nYou may only change: ${task.area.join(", ")}.\nDo not modify: ${task.do_not_modify.join(", ") || "(nothing listed)"}.`,
-    models: cfg.models,
-    adapter,
+    models: route.models,
+    adapter: route.adapter,
+    ...(route.reviewerAdapter ? { reviewerAdapter: route.reviewerAdapter } : {}),
     profile: cfg.taskProfile ?? "standard",
     runId: `${runId}.${task.id}.a${attempt}`,
     commit: true,
@@ -229,9 +235,27 @@ async function runTask(cfg: MultiConfig, sb: Sandbox, runId: string, task: Task,
     ...files.filter((f) => task.do_not_modify.some((g) => globMatch(g, f))).map((f) => `${f} is on the do-not-modify list`),
   ];
   const acceptance = child.outcome === "success" ? await wsb.exec(task.acceptance_command) : { exit_code: -1, stdout: "", stderr: "" };
-  return { outcome: child.outcome, ...(child.reason ? { reason: child.reason } : {}), files, violations, acceptance_exit: acceptance.exit_code, branch, attempt };
+  return { outcome: child.outcome, ...(child.reason ? { reason: child.reason } : {}), files, violations, acceptance_exit: acceptance.exit_code, branch, attempt, tier: route.tier, model: route.models.main };
 }
 
+/**
+ * Model routing for one task (design doc §2, delegation by coupling): a task
+ * marked `mechanical` runs on the worker tier when one is configured. The
+ * child's main (author) model becomes `models.worker`; its reviewer stays on
+ * the main tier (`models.reviewer ?? models.main`) through the main adapter,
+ * so worker output is still reviewed by the stronger model.
+ */
+export function taskRoute(cfg: Pick<MultiConfig, "models" | "adapter" | "taskAdapter" | "workerAdapter">, task: Pick<Task, "mechanical">): { tier: "main" | "worker"; models: Models; adapter: ModelAdapter; reviewerAdapter?: ModelAdapter } {
+  const mainAdapter = cfg.taskAdapter ?? cfg.adapter;
+  if (!task.mechanical || (cfg.models.worker === undefined && cfg.workerAdapter === undefined)) return { tier: "main", models: cfg.models, adapter: mainAdapter };
+  const worker = cfg.models.worker ?? cfg.models.main;
+  return {
+    tier: "worker",
+    models: { ...cfg.models, main: worker, reviewer: cfg.models.reviewer ?? cfg.models.main },
+    adapter: cfg.workerAdapter ?? mainAdapter,
+    reviewerAdapter: mainAdapter,
+  };
+}
 
 async function git(ctx: DurableContext, sb: Sandbox, name: string, command: string) {
   return ctx.activity(name, { command }, async () => {
