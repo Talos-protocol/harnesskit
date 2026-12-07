@@ -88,3 +88,33 @@ test("SWT collect: harness files never enter the graded patch", async () => {
   assert.doesNotMatch(payload.full_patch, /AGENTS\.md|\.agents\/|\.codex\/|\.harness\/|\.mcp\.json/);
   assert.deepEqual(payload.dropped_non_test_files, []);
 });
+
+/** A fake `claude` recording its argv (NUL-separated) and printing a stream-json result line. */
+function fakeClaude(): string {
+  const dir = tmp("hk-fake-claude-");
+  const bin = join(dir, "claude");
+  writeFileSync(bin, `#!/bin/sh
+if [ "$1" = "--version" ]; then echo "2.0.0 (Claude Code)"; exit 0; fi
+printf '%s\\0' "$@" > "$PWD/.argv"
+echo '{"type":"result","subtype":"success","result":"done","total_cost_usd":0.01,"usage":{"input_tokens":3,"output_tokens":2}}'
+`);
+  chmodSync(bin, 0o755);
+  return bin;
+}
+
+test("claude harnessed: the HarnessKit MCP server replaces the empty strict MCP config; project settings carry the hook; skills in .claude/skills", async () => {
+  const ws = repo();
+  const agent = new CliAgent({ id: "claude-code", cli: "claude", bin: fakeClaude() });
+  await agent.check("harnessed", "anthropic:claude-x");
+  const out = await agent.run({ task: { id: "t1", prompt: "Fix the bug.", meta: {} }, workspace: ws, condition: "harnessed", model: "anthropic:claude-x", seed: 1, runDir: tmp("hk-run-"), timeoutMs: 30_000, harness: { name: "coding", input: {} } });
+  const argv = readFileSync(join(ws, ".argv"), "utf8").split("\0").slice(0, -1);
+  const i = argv.indexOf("--mcp-config");
+  const cfg = JSON.parse(argv[i + 1]!) as { mcpServers: Record<string, { command: string; args: string[] }> };
+  assert.deepEqual(Object.keys(cfg.mcpServers), ["harnesskit"]);
+  assert.ok(cfg.mcpServers["harnesskit"]!.args.includes("serve") && cfg.mcpServers["harnesskit"]!.args.includes(ws));
+  assert.equal(argv.filter((a) => a === "--mcp-config").length, 1, "one strict MCP config, never the empty one too");
+  assert.ok(argv.includes("--strict-mcp-config"));
+  assert.match(argv[argv.indexOf("-p") + 1]!, /^Fix the bug\.[\s\S]*hk_open/);
+  assert.ok(existsSync(join(ws, ".claude/settings.json")) && existsSync(join(ws, ".claude/skills")));
+  assert.equal(out.final_text, "done");
+});

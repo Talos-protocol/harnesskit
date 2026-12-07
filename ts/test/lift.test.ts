@@ -200,8 +200,8 @@ test("selectTasks: salted sha256 order is stable and honours exclusions", () => 
 
 /* ---------------------------------- agents ---------------------------------- */
 
-test("CLI agents: codex has the harnessed path; claude and agy keep a clear stub until they are installed where benchmarks run", async () => {
-  for (const cli of ["claude", "agy"] as const) {
+test("CLI agents: codex and claude have the harnessed path; agy keeps a clear stub until it is installed where benchmarks run", async () => {
+  for (const cli of ["agy"] as const) {
     const a = new CliAgent({ id: cli, cli });
     await assert.rejects(a.check("harnessed", "openai:x"), (e: Error) => e instanceof NotBuiltError && /MCP server not built yet/.test(e.message));
     await assert.rejects(a.check("ablation:no-gates", "openai:x"), NotBuiltError);

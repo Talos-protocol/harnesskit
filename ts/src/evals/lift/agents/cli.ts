@@ -32,6 +32,8 @@ export type CliSpec = {
   bareArgs(o: { prompt: string; model: string; workspace: string; runDir: string }): string[];
   /** Arguments that add the HarnessKit MCP server; inserted before the prompt. */
   harnessArgs(o: { workspace: string; runDir: string }): string[];
+  /** Put `extra` into `args` (default: just before the prompt, the last argument). */
+  insertHarness?(args: string[], extra: string[], prompt: string): string[];
   /** Usage and final message from the captured stdout. */
   parse(stdout: string): { usage: Usage; final_text: string };
   /** Model id as the CLI expects it (provider prefix dropped). */
@@ -149,7 +151,19 @@ export const CLIS: Record<CliName, CliSpec> = {
     versionArgs: ["--version"],
     model: dropProvider,
     bareArgs: ({ prompt, model }) => ["-p", prompt, "--output-format", "stream-json", "--verbose", "--model", model, "--permission-mode", "bypassPermissions", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--setting-sources", "project"],
-    harnessArgs: mcpNotBuilt("claude"),
+    // Strict MCP config: the HarnessKit server replaces the empty one, so the user's own servers stay off in
+    // both conditions. Hooks come from the workspace's .claude/settings.json (--setting-sources project).
+    harnessArgs: ({ workspace }) => [
+      "--mcp-config",
+      JSON.stringify({ mcpServers: { harnesskit: { type: "stdio", command: process.execPath, args: [HARNESSKIT_CLI, "serve", "--stdio", "--root", workspace] } } }),
+    ],
+    insertHarness: (args, extra) => {
+      const out = [...args];
+      const i = out.indexOf("--mcp-config");
+      if (i < 0) return [...out, ...extra];
+      out[i + 1] = extra[extra.indexOf("--mcp-config") + 1]!;
+      return out;
+    },
     parse(stdout) {
       // claude -p --output-format stream-json: the last {"type":"result"} carries usage, total_cost_usd and result.
       const res = jsonLines(stdout).filter((e) => e["type"] === "result").at(-1);
@@ -210,8 +224,9 @@ export class CliAgent implements AgentRunner {
     if (harnessed) {
       const extra = this.spec.harnessArgs({ workspace: opts.workspace, runDir: opts.runDir });
       installHarness(opts.workspace, this.spec.name, opts.harness!);
-      // Options go before the prompt, which is the last argument.
-      args.splice(args.lastIndexOf(prompt), 0, ...extra);
+      if (this.spec.insertHarness) args.splice(0, args.length, ...this.spec.insertHarness(args, extra, prompt));
+      // Default: options go before the prompt, which is the last argument.
+      else args.splice(args.lastIndexOf(prompt), 0, ...extra);
     }
     const started = performance.now();
     const { code, stdout, stderr, timedOut } = await runProcess(this.spec.bin, args, opts.workspace, opts.timeoutMs);

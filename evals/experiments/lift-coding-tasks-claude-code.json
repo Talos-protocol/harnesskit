@@ -1,0 +1,124 @@
+{
+ "schema": "harnesskit-evals/experiment/0.1",
+ "id": "lift-coding-tasks-claude-code",
+ "title": "Harness lift on the internal coding-tasks suite (simple pilot): Claude Code, bare vs. HarnessKit",
+ "status": "registered; not run",
+ "registered_at": "2026-12-07",
+ "registered_by": "HarnessKit maintainers",
+ "benchmark": {
+  "id": "hk-coding-tasks",
+  "version": "coding-tasks@0.1.0",
+  "split": "dev+test",
+  "task_selection": {
+   "method": "all",
+   "exclude": []
+  }
+ },
+ "agents": [
+  {
+   "id": "claude-code",
+   "kind": "cli",
+   "cli": "claude",
+   "conditions": [
+    "bare",
+    "harnessed"
+   ]
+  }
+ ],
+ "models": [
+  "anthropic:claude-opus-5-5"
+ ],
+ "trials": 2,
+ "seeds": [
+  1,
+  2
+ ],
+ "hypotheses": [
+  {
+   "id": "H1-claude",
+   "statement": "With the same model, Claude Code with HarnessKit (MCP server, skills, pre-tool hook, coding harness) resolves more coding-tasks trials than Claude Code alone.",
+   "agent": "claude-code",
+   "compare": [
+    "bare",
+    "harnessed"
+   ],
+   "metric": "resolve_rate",
+   "direction": "greater",
+   "test": "mcnemar-exact",
+   "alpha": 0.05,
+   "confirmatory": true
+  },
+  {
+   "id": "H2-claude-cost",
+   "statement": "HarnessKit increases Claude Code's mean cost per task; the paired 95% bootstrap CI of the cost delta is reported whatever its sign.",
+   "agent": "claude-code",
+   "compare": [
+    "bare",
+    "harnessed"
+   ],
+   "metric": "cost_usd",
+   "direction": "greater",
+   "test": "paired-bootstrap",
+   "alpha": 0.05,
+   "confirmatory": false
+  },
+  {
+   "id": "H3-claude-wall",
+   "statement": "HarnessKit increases wall time per task.",
+   "agent": "claude-code",
+   "compare": [
+    "bare",
+    "harnessed"
+   ],
+   "metric": "wall_s",
+   "direction": "greater",
+   "test": "paired-bootstrap",
+   "alpha": 0.05,
+   "confirmatory": false
+  }
+ ],
+ "primary_metric": {
+  "name": "resolve_rate_delta",
+  "definition": "(trials resolved by harnessed - trials resolved by bare) / (8 tasks x 2 trials). Resolved = the suite's own grader: the final work tree is copied to a fresh directory, the hidden node:test suite is added under __hidden__/ and run; it passes only when the command exits 0, at least one hidden test ran and none failed. The agent never sees the hidden tests. A trial with an agent crash or timeout counts as not resolved."
+ },
+ "secondary_metrics": [
+  {
+   "name": "cost_usd_delta",
+   "definition": "Paired per-task mean of harnessed - bare total_cost_usd as reported by Claude Code's stream-json result (subscription runs report the API-equivalent cost)."
+  },
+  {
+   "name": "wall_s_delta",
+   "definition": "Paired per-task mean of harnessed - bare wall-clock seconds for the agent run (grading excluded)."
+  },
+  {
+   "name": "gate_blocks",
+   "definition": "Harnessed only: gate rejections per trial (from the harness journal in the workspace) and how many blocked trials still resolved."
+  }
+ ],
+ "sample_size": {
+  "tasks": 8,
+  "trials": 2,
+  "justification": "Simple pilot, run on a CPU Colab runtime with the owner's Claude subscription (no API keys). 16 paired trials can detect only a very large lift: McNemar needs at least 5 discordant pairs all favouring one side for p < 0.05. Its purpose is to exercise the host-mode path end to end and estimate overhead, not to settle the hypothesis."
+ },
+ "analysis": {
+  "paired_unit": "task-trial",
+  "tests": [
+   "McNemar's exact test on paired resolved/unresolved outcomes, one-sided (harnessed > bare)",
+   "Paired bootstrap over tasks (B=10000, seed 20261207, percentile 95% CI) of the resolve-rate, cost and wall-time deltas"
+  ],
+  "bootstrap": {
+   "B": 10000,
+   "seed": 20261207,
+   "level": 0.95
+  },
+  "multiple_comparisons": "One confirmatory hypothesis; none needed."
+ },
+ "budget": {
+  "max_cost_usd": 60,
+  "max_wall_hours": 6
+ },
+ "notes": [
+  "Internal suite, written by us: the coding harness and its skills were developed with these tasks in view (the dev split especially). This is a smoke-level lift check, never a public-benchmark claim.",
+  "Runs on Google Colab (CPU runtime) as a non-root user, with Claude Code authenticated by an OAuth token from `claude setup-token` (the owner's subscription). Bare = `claude -p` with a strict empty MCP config and project-only settings; harnessed = the same command with HarnessKit installed in the workspace as `harnesskit init --agent claude-code` does, plus one prompt line naming the harness to open."
+ ]
+}
