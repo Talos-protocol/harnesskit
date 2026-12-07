@@ -21,7 +21,8 @@
   ],
   "registryDependencies": [
     "jcs",
-    "sandbox"
+    "sandbox",
+    "durable"
   ],
   "docs": "docs/design/11-environments.md"
 }
