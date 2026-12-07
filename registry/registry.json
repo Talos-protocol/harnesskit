@@ -83,6 +83,13 @@
       "status": "stable"
     },
     {
+      "name": "kernel",
+      "type": "runtime",
+      "title": "Harness kernel",
+      "description": "defineHarness (phases, tools, guards, gates, budgets, case file, profiles) and HarnessSession: one durable run, driven by our model loop (embedded driver) or by an external agent with idempotent requests (service mode).",
+      "status": "experimental"
+    },
+    {
       "name": "coding-harness",
       "type": "harness",
       "title": "Coding Agent",

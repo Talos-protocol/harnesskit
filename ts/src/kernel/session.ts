@@ -1,0 +1,678 @@
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { hash } from "../core/jcs.ts";
+import type { Event, Message, ToolCallPart, ToolSpec } from "../core/types.ts";
+import { DurableContext, UnknownOutcome } from "../durable/context.ts";
+import { FileJournalStore } from "../durable/journal.ts";
+import { recordRunEnv } from "../env/probe.ts";
+import { CaseFile, PhaseFailed, submitTool, type Profile } from "../harnesses/common.ts";
+import { runToolCall } from "../runtime/loop.ts";
+import { createRedactor, identityRedactor, type Redactor } from "../runtime/redact.ts";
+import type { Tool } from "../runtime/tool.ts";
+import { LocalSandbox, type Sandbox } from "../sandbox/sandbox.ts";
+import {
+  DONE,
+  isCodePhase,
+  type AgentPhase,
+  type Budgets,
+  type DomainEvent,
+  type Driver,
+  type GuardDecision,
+  type Harness,
+  type Next,
+  type RunOutcome,
+  type SessionContext,
+  type ToolCallRecord,
+} from "./harness.ts";
+import { validatePayload } from "./schema.ts";
+
+/**
+ * HarnessSession (design doc 15 §3): one run of one harness over one
+ * workspace. The service-ready core: an external agent drives it with
+ * `callTool` / `submit` / `verify` / `finish`, each carrying a client
+ * `requestId`; the embedded driver drives it through the driver API
+ * (`tools`, `guard`, `submitTool`, `settle`) from inside the model loop.
+ *
+ * Durability (doc 15 §5). One journal, one mechanism: deterministic
+ * re-execution over the journal (DurableContext positional replay).
+ * - Embedded: the driver's model loop is the orchestration; model calls and
+ *   tool calls are activities, so re-running the driver replays them.
+ * - Service: the agent is outside and not replayable, so each request is
+ *   journaled first as a command (`signal.received`, signal
+ *   `session.request`). Opening a session re-dispatches the recorded commands
+ *   in order through the same code: the state, and every recorded response,
+ *   is the fold of the journal. A retried `requestId` returns the recorded
+ *   response without re-executing anything.
+ */
+
+export type SessionState = "active" | "succeeded" | "failed" | "abandoned" | "suspended";
+
+export type OpenOptions<I> = {
+  /** The workspace (repository root). */
+  repo: string;
+  /** Required for a new run. On resume it may be omitted: it is read from the run dir. */
+  input?: I;
+  runId?: string;
+  profile?: Profile;
+  /** Default: a LocalSandbox over `repo`. */
+  sandbox?: Sandbox;
+  /** Secret redaction. Default `createRedactor()` over the host environment; `false` disables. */
+  redaction?: Redactor | false;
+  /** Who drives the session. Default `"service"`. Recorded in `run.started`; a run keeps its driver. */
+  driver?: Driver;
+  /** Driver metadata for `run.started` (e.g. the embedded driver's models). */
+  manifest?: Record<string, unknown>;
+  /** Live objects the recipe needs that are not data (an issue tracker, a source provider, child adapters). Not persisted: pass them on every open. */
+  resources?: Record<string, unknown>;
+  /** Run directory. Default `<repo>/.harness/runs/<runId>`. */
+  runDir?: string;
+  /** Crash injection: die after this many new journal appends (tests and evals). */
+  crashAfterAppends?: number;
+};
+
+/** What an agent needs to work on the current phase. */
+export type PhaseView = {
+  /** The phase definition. */
+  id: string;
+  /** This entry's label in the journal and the `[phase:…]` tag (the id unless the transition named one). */
+  label: string;
+  attempt: number;
+  /** Driver role (model) for the phase. */
+  role: string;
+  /** System prompt. */
+  instructions: string;
+  /** The entry brief: the first message of this phase entry. */
+  brief: string;
+  /** The last gate feedback in this entry, if an attempt failed. */
+  feedback?: string;
+  tools: ToolSpec[];
+  submit: { name: string; description: string; input_schema: Record<string, unknown> };
+  budgets: Budgets;
+};
+
+export type SubmitResult =
+  /** Gates passed; `next` is the new current phase, or null when the run ended (see `status()`). */
+  | { status: "accepted"; phase: string; next: string | null; state: SessionState }
+  /** The payload failed the schema or the validator; the same attempt continues. */
+  | { status: "rejected"; phase: string; attempt: number; feedback: string }
+  /** A gate failed; a new attempt of the same phase has started. */
+  | { status: "feedback"; phase: string; attempt: number; feedback: string }
+  /** The run ended as failed (attempts exhausted, a transition or code phase failed). */
+  | { status: "failed"; phase: string; reason: string };
+
+export type ToolResult = { content: string; is_error: boolean };
+
+export type VerifyReport = { ok: boolean; checks: Array<{ id: string; ok: boolean; details?: Record<string, unknown> }> };
+
+export type SessionOutcome = { state: SessionState; reason?: string; data?: Record<string, unknown> };
+
+export type GateRecord = { phase: string; gate: string; pass: boolean };
+
+export type SessionStatus<C> = {
+  runId: string;
+  harness: string;
+  version: string;
+  driver: Driver;
+  profile: Profile;
+  state: SessionState;
+  phase: string | null;
+  label: string | null;
+  attempt: number | null;
+  reason?: string;
+  /** Every gate and integrity verdict so far, in order. */
+  gates: GateRecord[];
+  case: C;
+};
+
+/** A `requestId` was reused for a different request. */
+export class RequestConflict extends Error {
+  readonly requestId: string;
+  constructor(requestId: string) {
+    super(`requestId ${requestId} was already used for a different request`);
+    this.name = "RequestConflict";
+    this.requestId = requestId;
+  }
+}
+
+/** How a driver closes an attempt. The embedded driver passes the loop transcript so hooks can read `s.toolCalls`. */
+export type Attempt = { outcome: string; steps: number; payload?: unknown; messages?: Message[] };
+
+type RequestOp = "call_tool" | "submit" | "verify" | "finish";
+type Cur = { id: string; label: string; attempt: number; brief: string; calls: number; log: ToolCallRecord[]; feedback?: string };
+type SessionFile = { harness: string; version: string; driver: Driver; profile: Profile; input: unknown };
+
+const DOMAIN_EVENTS: ReadonlySet<string> = new Set<DomainEvent>(["approval.requested", "approval.resolved", "agent.delegated", "agent.returned", "memory.read", "memory.write", "budget.warning", "error"]);
+const SESSION_FILE = "session.json";
+const REQUEST_SIGNAL = "session.request";
+
+export class HarnessSession<I = any, C extends Record<string, unknown> = any, S = any> {
+  readonly harness: Harness<I, C, S>;
+  readonly runId: string;
+  readonly runDir: string;
+  readonly driver: Driver;
+  readonly profile: Profile;
+  readonly input: I;
+  readonly sandbox: Sandbox;
+  readonly redactor: Redactor;
+  private readonly ctx: DurableContext;
+  private readonly store: FileJournalStore;
+  private readonly kase: CaseFile<C>;
+  private readonly state: S;
+  private readonly sctx: SessionContext<I, C, S>;
+  private readonly extraManifest: Record<string, unknown>;
+  private readonly resources: Record<string, unknown>;
+  private cur: Cur | null = null;
+  private phaseId: string | null = null;
+  private label: string | null = null;
+  private end: SessionOutcome | null = null;
+  private readonly toolCache = new Map<string, Tool[]>();
+  private readonly requests = new Map<string, { fingerprint: string; result: unknown }>();
+  private readonly gateLog: GateRecord[] = [];
+  private queue: Promise<unknown> = Promise.resolve();
+
+  /**
+   * Create a session, or resume the run in its run dir. Records the
+   * environment (`env.json`), journals `run.started`, runs `setup` and enters
+   * the first phase; on resume all of that replays from the journal, and in
+   * service mode every recorded request is re-dispatched (an interrupted
+   * request is completed here, so its retry finds the result).
+   */
+  static async open<I, C extends Record<string, unknown>, S>(harness: Harness<I, C, S>, opts: OpenOptions<I>): Promise<HarnessSession<I, C, S>> {
+    const spec = harness.spec;
+    let runId = opts.runId;
+    if (!runId) {
+      if (opts.input === undefined) throw new Error("HarnessSession.open: a new run needs `input` (or pass the `runId` of an existing run)");
+      runId = spec.runId?.(opts.input, opts.repo) ?? `${spec.name}-${hash({ input: opts.input, repo: opts.repo }).slice(0, 12)}`;
+    }
+    const runDir = opts.runDir ?? join(opts.repo, ".harness", "runs", runId);
+    const saved = readSessionFile(join(runDir, SESSION_FILE));
+    if (saved && saved.harness !== spec.name) throw new Error(`run ${runId} belongs to harness ${saved.harness}, not ${spec.name}`);
+    if (saved && opts.driver && opts.driver !== saved.driver) throw new Error(`run ${runId} is driven by the ${saved.driver} driver; it cannot be reopened for ${opts.driver}`);
+    if (saved && opts.profile && opts.profile !== saved.profile) throw new Error(`run ${runId} runs the ${saved.profile} profile; it cannot be reopened as ${opts.profile}`);
+    const input = (opts.input ?? saved?.input) as I | undefined;
+    if (input === undefined) throw new Error(`HarnessSession.open: run ${runId} does not exist; pass \`input\` to start it`);
+    const driver = opts.driver ?? saved?.driver ?? "service";
+    const profile = opts.profile ?? saved?.profile ?? spec.defaultProfile ?? "standard";
+    const store = new FileJournalStore(join(runDir, "journal.jsonl"));
+    const recorded = store.load();
+    if (!saved) {
+      mkdirSync(runDir, { recursive: true });
+      const file: SessionFile = { harness: spec.name, version: spec.version, driver, profile, input };
+      writeFileSync(join(runDir, SESSION_FILE), `${JSON.stringify(file, null, 2)}\n`);
+    }
+    const session = new HarnessSession<I, C, S>(harness, { ...opts, input, runId, runDir, driver, profile }, store);
+    await session.boot();
+    if (driver === "service") {
+      for (const e of recorded) if (isRequest(e)) await session.dispatch(e.data);
+    }
+    return session;
+  }
+
+  private constructor(harness: Harness<I, C, S>, opts: OpenOptions<I> & { input: I; runId: string; runDir: string; driver: Driver; profile: Profile }, store: FileJournalStore) {
+    this.harness = harness;
+    this.runId = opts.runId;
+    this.runDir = opts.runDir;
+    this.driver = opts.driver;
+    this.profile = opts.profile;
+    this.input = opts.input;
+    this.store = store;
+    this.ctx = new DurableContext(store, { runId: opts.runId, ...(opts.crashAfterAppends !== undefined ? { crashAfterAppends: opts.crashAfterAppends } : {}) });
+    this.sandbox = opts.sandbox ?? new LocalSandbox(opts.repo);
+    this.redactor = opts.redaction === false ? identityRedactor : (opts.redaction ?? createRedactor());
+    this.extraManifest = opts.manifest ?? {};
+    this.resources = opts.resources ?? {};
+    this.kase = new CaseFile<C>(this.ctx, join(this.runDir, "case.json"), harness.spec.case(opts.input, opts.profile));
+    this.state = harness.spec.state(opts.input);
+    this.sctx = this.makeContext();
+  }
+
+  /* ------------------------------- read API -------------------------------- */
+
+  /** The current agent phase, or null when the run is not active. */
+  currentPhase(): PhaseView | null {
+    const cur = this.cur;
+    if (!cur || this.end) return null;
+    const p = this.agentPhase(cur.id);
+    const schema = submitTool(p.submit.name, p.submit.description, p.submit.schema).spec.input_schema;
+    return {
+      id: cur.id,
+      label: cur.label,
+      attempt: cur.attempt,
+      role: p.role ?? "main",
+      instructions: typeof p.instructions === "string" ? p.instructions : p.instructions(this.sctx),
+      brief: cur.brief,
+      ...(cur.feedback !== undefined ? { feedback: cur.feedback } : {}),
+      tools: this.toolsFor(cur.id),
+      submit: { name: p.submit.name, description: p.submit.description, input_schema: schema },
+      budgets: this.budgets(cur.id),
+    };
+  }
+
+  /** Tool specs of a phase (default: the current one), without the submit tool. */
+  toolsFor(phase?: string): ToolSpec[] {
+    const id = phase ?? this.cur?.id;
+    if (!id) return [];
+    return this.tools(id).map((t) => t.spec);
+  }
+
+  status(): SessionStatus<C> {
+    const spec = this.harness.spec;
+    return {
+      runId: this.runId,
+      harness: spec.name,
+      version: spec.version,
+      driver: this.driver,
+      profile: this.profile,
+      state: this.end?.state ?? "active",
+      phase: this.end ? null : (this.cur?.id ?? null),
+      label: this.end ? null : (this.cur?.label ?? null),
+      attempt: this.end ? null : (this.cur?.attempt ?? null),
+      ...(this.end?.reason !== undefined ? { reason: this.end.reason } : {}),
+      gates: this.gateLog.map((g) => ({ ...g })),
+      case: structuredClone(this.kase.data),
+    };
+  }
+
+  /** True while the run has a phase to work on. */
+  get active(): boolean {
+    return this.end === null;
+  }
+
+  /** The run's journal as recorded so far. */
+  events(): Event[] {
+    return this.store.load();
+  }
+
+  /** The outcome so far (`active` until the run ends). */
+  outcome(): SessionOutcome {
+    return this.end ? structuredClone(this.end) : { state: "active" };
+  }
+
+  /* ------------------------------ service API ------------------------------ */
+
+  /**
+   * Run one of the current phase's tools for an external agent: guards, then
+   * the tool as a journaled activity with its effect class, then redaction
+   * and truncation, exactly as the embedded loop runs tools.
+   */
+  callTool(name: string, input: unknown, opts: { requestId: string }): Promise<ToolResult> {
+    return this.request(opts.requestId, "call_tool", { name, input });
+  }
+
+  /** Hand in the current phase's output: schema validation, then the gates, then advance or feedback. */
+  submit(payload: unknown, opts: { requestId: string }): Promise<SubmitResult> {
+    return this.request(opts.requestId, "submit", { payload });
+  }
+
+  /**
+   * Run the harness's integrity backstops now (e.g. protected files unchanged
+   * since their snapshot). In service mode the agent edits files with its own
+   * tools, so these checks, and the gates, are the guarantee.
+   */
+  verify(opts: { requestId?: string } = {}): Promise<VerifyReport> {
+    return this.request(opts.requestId ?? `verify-${randomUUID()}`, "verify", {});
+  }
+
+  /** End the session. A run that is still active ends as `abandoned`. Returns the outcome. */
+  finish(opts: { requestId?: string; reason?: string } = {}): Promise<SessionOutcome> {
+    if (this.driver === "embedded") {
+      return this.exclusive(async () => {
+        if (!this.end) await this.guarded(() => this.finishRun("abandoned", opts.reason ?? `finished during ${this.phaseId ?? "setup"}`));
+        return this.outcome();
+      });
+    }
+    return this.request(opts.requestId ?? `finish-${randomUUID()}`, "finish", opts.reason !== undefined ? { reason: opts.reason } : {});
+  }
+
+  /* ------------------------------- driver API ------------------------------ */
+
+  /** The run's durable context. Drivers run their loop on it; recipes never touch it. */
+  get context(): DurableContext {
+    return this.ctx;
+  }
+
+  /** Runtime tools of a phase (default: the current one), built once per session from the phase's factory. */
+  tools(phase?: string): Tool[] {
+    const id = phase ?? this.cur?.id;
+    if (!id) return [];
+    let tools = this.toolCache.get(id);
+    if (!tools) {
+      tools = this.agentPhase(id).tools?.(this.sctx) ?? [];
+      this.toolCache.set(id, tools);
+    }
+    return tools;
+  }
+
+  /** The terminal submit tool of the current phase, as the embedded loop offers it to the model. */
+  submitTool(phase?: string): Tool {
+    const id = phase ?? this.cur?.id;
+    if (!id) throw new Error("no active phase");
+    const s = this.agentPhase(id).submit;
+    const base = submitTool(s.name, s.description, s.schema, s.validate);
+    if (this.driver === "embedded") return base;
+    // Service mode: the payload comes from an arbitrary client, so the whole schema is checked here.
+    return {
+      ...base,
+      async run(input, c) {
+        const problem = validatePayload(base.spec.input_schema, input);
+        if (problem) return { content: `Not accepted: ${problem}`, is_error: true };
+        return base.run(input, c);
+      },
+    };
+  }
+
+  /** Pre-tool policy for a call in the current phase: global guards, then the phase's. First denial wins. */
+  async guard(call: ToolCallPart): Promise<GuardDecision> {
+    const phase = this.cur ? this.agentPhase(this.cur.id) : undefined;
+    for (const g of [...(this.harness.spec.guards ?? []), ...(phase?.guards ?? [])]) {
+      const d = await g(call, this.sctx);
+      if (d.deny !== undefined) return d;
+    }
+    return {};
+  }
+
+  /**
+   * Close the current attempt (driver API): journal `phase.finished`, then
+   * run the gates on the payload. A failed gate opens a new attempt (or fails
+   * the run when attempts are exhausted); passing gates accept the payload and
+   * move to the next phase, running any code phases on the way.
+   */
+  settle(attempt: Attempt): Promise<SubmitResult> {
+    const phase = this.cur?.label ?? "?";
+    return this.guarded(() => this.settleAttempt(attempt), (reason) => ({ status: "failed", phase, reason }));
+  }
+
+  /* -------------------------------- internals ------------------------------ */
+
+  private makeContext(): SessionContext<I, C, S> {
+    const self = this;
+    const spec = this.harness.spec;
+    return {
+      harness: spec.name,
+      runId: this.runId,
+      runDir: this.runDir,
+      input: this.input,
+      profile: this.profile,
+      driver: this.driver,
+      sandbox: this.sandbox,
+      redact: this.redactor,
+      resource: <T>(name: string): T => {
+        if (!(name in this.resources)) throw new Error(`${spec.name}: resource "${name}" was not passed to HarnessSession.open`);
+        return this.resources[name] as T;
+      },
+      get resumed() {
+        return self.ctx.resumed;
+      },
+      case: this.kase,
+      state: this.state,
+      get phase() {
+        return self.phaseId;
+      },
+      get label() {
+        return self.label;
+      },
+      get attempt() {
+        return self.cur?.attempt ?? 1;
+      },
+      get toolCalls() {
+        return self.cur?.log ?? [];
+      },
+      step: (name, input, fn, opts) => this.ctx.activity(name, input, fn, opts),
+      verdict: (gate, pass, evidence, phase) => this.recordVerdict(phase ?? this.label ?? "run", gate, pass, evidence),
+      event: (type, data) => {
+        if (!DOMAIN_EVENTS.has(type)) throw new Error(`${spec.name}: ${type} is a kernel lifecycle event; recipes may write ${[...DOMAIN_EVENTS].join(", ")}`);
+        this.ctx.emit(type, data);
+      },
+    };
+  }
+
+  private async boot(): Promise<void> {
+    const spec = this.harness.spec;
+    const envHash = await recordRunEnv(this.runDir, this.sandbox);
+    this.ctx.emit("run.started", {
+      harness: spec.name,
+      version: spec.version,
+      profile: this.profile,
+      ...(spec.manifest?.(this.sctx) ?? {}),
+      ...this.extraManifest,
+      driver: this.driver,
+      sandbox: this.sandbox.driver,
+      env_hash: envHash,
+    });
+    await this.guarded(async () => {
+      await spec.setup?.(this.sctx);
+      await this.enter(typeof spec.start === "function" ? spec.start(this.sctx) : spec.start);
+    });
+  }
+
+  /** Follow transitions: run code phases until an agent phase is entered or the run ends. */
+  private async enter(next: Next): Promise<void> {
+    let n = next;
+    for (;;) {
+      if (n === DONE) return this.finishRun("success");
+      const { to, brief, label } = typeof n === "string" ? { to: n, brief: undefined, label: undefined } : n;
+      const phase = this.harness.spec.phases[to];
+      if (!phase) throw new Error(`${this.harness.spec.name}: transition to unknown phase ${to}`);
+      this.phaseId = to;
+      this.label = label ?? to;
+      if (isCodePhase(phase)) {
+        this.cur = null;
+        n = await phase.run(this.sctx);
+        continue;
+      }
+      const b = brief ?? phase.brief?.(this.sctx);
+      if (b === undefined) throw new Error(`${this.harness.spec.name}: phase ${to} has no brief and the transition gave none`);
+      this.cur = { id: to, label: this.label, attempt: 1, brief: b, calls: 0, log: [] };
+      this.ctx.emit("phase.started", { phase: this.label });
+      return;
+    }
+  }
+
+  private async settleAttempt(attempt: Attempt): Promise<SubmitResult> {
+    const cur = this.cur;
+    if (!cur || this.end) throw new Error("settle: no active phase");
+    const phase = this.agentPhase(cur.id);
+    if (attempt.messages) cur.log = toolCallsOf(attempt.messages);
+    this.ctx.emit("phase.finished", { phase: cur.label, outcome: attempt.outcome, steps: attempt.steps });
+    if (attempt.payload === undefined) throw new PhaseFailed(cur.label, `ended with ${attempt.outcome} without calling ${phase.submit.name}`);
+    const payload = attempt.payload;
+    for (const gate of phase.gates ?? []) {
+      const r = await gate.check(this.sctx, payload);
+      this.recordVerdict(cur.label, gate.id, r.pass, r.evidence);
+      if (!r.pass) {
+        const max = this.budgets(cur.id).maxAttempts ?? 1;
+        if (cur.attempt >= max) throw new PhaseFailed(cur.label, phase.exhausted?.(this.sctx) ?? `gate ${gate.id} still failing after ${max} attempt(s)`);
+        cur.attempt++;
+        cur.calls = 0;
+        cur.feedback = r.feedback;
+        this.ctx.emit("phase.started", { phase: cur.label });
+        return { status: "feedback", phase: cur.label, attempt: cur.attempt, feedback: r.feedback };
+      }
+    }
+    await phase.accept?.(this.sctx, payload);
+    await this.enter(await phase.next(this.sctx, payload));
+    // A failing transition or code phase throws PhaseFailed (handled by settle); reaching here, the run is active or succeeded.
+    const end = this.end as SessionOutcome | null;
+    if (end) return { status: "accepted", phase: cur.label, next: null, state: end.state };
+    return { status: "accepted", phase: cur.label, next: this.cur?.label ?? null, state: "active" };
+  }
+
+  private async finishRun(outcome: RunOutcome, reason?: string): Promise<void> {
+    const extra = (await this.harness.spec.teardown?.(this.sctx, { outcome, ...(reason !== undefined ? { reason } : {}) })) ?? {};
+    this.ctx.emit("run.finished", { outcome, ...(reason !== undefined ? { reason } : {}), ...extra });
+    this.cur = null;
+    this.phaseId = null;
+    this.label = null;
+    this.end = { state: outcome === "success" ? "succeeded" : outcome, ...(reason !== undefined ? { reason } : {}), data: extra };
+  }
+
+  /** Run `fn`; a PhaseFailed ends the run as failed, an UnknownOutcome suspends it (and is rethrown). */
+  private async guarded<T>(fn: () => Promise<T>, onFail?: (reason: string) => T): Promise<T> {
+    try {
+      return await fn();
+    } catch (err) {
+      if (err instanceof PhaseFailed) {
+        await this.finishRun("failed", err.message);
+        if (onFail) return onFail(err.message);
+        return undefined as T;
+      }
+      if (err instanceof UnknownOutcome) this.end = { state: "suspended", reason: err.message };
+      throw err;
+    }
+  }
+
+  private recordVerdict(phase: string, gate: string, pass: boolean, evidence?: Record<string, unknown>): void {
+    this.ctx.emit("verify.result", { phase, gate, pass, ...(evidence ?? {}) });
+    this.gateLog.push({ phase, gate, pass });
+  }
+
+  private agentPhase(id: string): AgentPhase<I, C, S> {
+    const p = this.harness.spec.phases[id];
+    if (!p || isCodePhase(p)) throw new Error(`${this.harness.spec.name}: ${id} is not an agent phase`);
+    return p;
+  }
+
+  private budgets(id: string): Budgets {
+    const b = this.agentPhase(id).budgets;
+    return typeof b === "function" ? b(this.profile, this.sctx) : b;
+  }
+
+  private exclusive<T>(fn: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(fn, fn);
+    this.queue = run.catch(() => undefined);
+    return run;
+  }
+
+  /**
+   * The idempotent request path (service mode). A known requestId returns the
+   * recorded response; a new one is journaled as a command, executed, and its
+   * response remembered. Replay re-enters here with the recorded commands.
+   */
+  private request<T>(requestId: string, op: RequestOp, args: Record<string, unknown>): Promise<T> {
+    if (this.driver !== "service") return Promise.reject(new Error(`${op}: this session is driven by the ${this.driver} driver; requests come from its loop`));
+    if (typeof requestId !== "string" || requestId === "") return Promise.reject(new Error(`${op}: requestId is required`));
+    return this.exclusive(async () => {
+      const fingerprint = hash({ op, args });
+      const prior = this.requests.get(requestId);
+      if (prior) {
+        if (prior.fingerprint !== fingerprint) throw new RequestConflict(requestId);
+        return structuredClone(prior.result) as T;
+      }
+      const inactive = this.inactiveResponse(op);
+      if (inactive !== undefined) return inactive as T;
+      this.ctx.emit("signal.received", { signal: REQUEST_SIGNAL, request_id: requestId, op, args });
+      const result = await this.execute(requestId, op, args);
+      this.requests.set(requestId, { fingerprint, result });
+      return structuredClone(result) as T;
+    });
+  }
+
+  /** Re-dispatch a recorded command (resume). */
+  private dispatch(data: Record<string, unknown>): Promise<unknown> {
+    return this.request(String(data["request_id"]), data["op"] as RequestOp, (data["args"] ?? {}) as Record<string, unknown>);
+  }
+
+  /** Responses for requests that need no journaling because the run is over. */
+  private inactiveResponse(op: RequestOp): unknown {
+    if (!this.end) return undefined;
+    const why = `the run is ${this.end.state}${this.end.reason ? ` (${this.end.reason})` : ""}`;
+    switch (op) {
+      case "call_tool":
+        return { content: `No active phase: ${why}.`, is_error: true } satisfies ToolResult;
+      case "submit":
+        return { status: "failed", phase: "", reason: `No active phase: ${why}.` } satisfies SubmitResult;
+      case "finish":
+        return this.outcome();
+      case "verify":
+        return undefined; // integrity checks stay available after the run ends
+    }
+  }
+
+  private async execute(requestId: string, op: RequestOp, args: Record<string, unknown>): Promise<unknown> {
+    switch (op) {
+      case "call_tool":
+        return this.executeCallTool(requestId, String(args["name"]), args["input"]);
+      case "submit":
+        return this.executeSubmit(requestId, args["payload"]);
+      case "verify":
+        return this.executeVerify();
+      case "finish":
+        if (!this.end) await this.guarded(() => this.finishRun("abandoned", typeof args["reason"] === "string" ? args["reason"] : `finished during ${this.phaseId ?? "setup"}`));
+        return this.outcome();
+    }
+  }
+
+  private async executeCallTool(requestId: string, name: string, input: unknown): Promise<ToolResult> {
+    const cur = this.cur!;
+    cur.calls++;
+    const call: ToolCallPart = { type: "tool_call", id: requestId, name, input };
+    const tools = new Map(this.tools(cur.id).map((t) => [t.spec.name, t]));
+    let out: ToolResult;
+    if (!tools.has(name)) {
+      // Not this phase's tool: journal the denial like any other tool result.
+      const submitName = this.agentPhase(cur.id).submit.name;
+      const content =
+        name === submitName
+          ? `Denied: ${name} is the phase's submission; use submit().`
+          : `Denied: ${name} is not available in the ${cur.label} phase. Available: ${[...tools.keys()].sort().join(", ") || "none"}.`;
+      this.ctx.emit("tool.call", { phase: cur.label, call_id: requestId, name, input });
+      this.ctx.emit("tool.result", { phase: cur.label, call_id: requestId, is_error: true, content });
+      out = { content, is_error: true };
+    } else {
+      out = await runToolCall(this.ctx, tools, call, { phase: cur.label, hooks: { beforeTool: (c) => this.guard(c) }, redact: this.redactor });
+    }
+    cur.log.push({ name, input, ...out });
+    return out;
+  }
+
+  private async executeSubmit(requestId: string, payload: unknown): Promise<SubmitResult> {
+    const cur = this.cur!;
+    cur.calls++;
+    const tool = this.submitTool(cur.id);
+    const call: ToolCallPart = { type: "tool_call", id: requestId, name: tool.spec.name, input: payload };
+    const out = await runToolCall(this.ctx, new Map([[tool.spec.name, tool]]), call, { phase: cur.label, redact: this.redactor });
+    cur.log.push({ name: tool.spec.name, input: payload, ...out });
+    if (out.is_error) return { status: "rejected", phase: cur.label, attempt: cur.attempt, feedback: out.content };
+    return this.settle({ outcome: "submitted", steps: cur.calls, payload });
+  }
+
+  private async executeVerify(): Promise<VerifyReport> {
+    const checks: VerifyReport["checks"] = [];
+    for (const c of this.harness.spec.integrity ?? []) {
+      const r = await c.check(this.sctx);
+      this.recordVerdict(this.label ?? "run", `integrity.${c.id}`, r.ok, r.details);
+      checks.push({ id: c.id, ok: r.ok, ...(r.details ? { details: r.details } : {}) });
+    }
+    return { ok: checks.every((c) => c.ok), checks };
+  }
+}
+
+/** Tool calls and their results in a loop transcript, in order. */
+function toolCallsOf(messages: Message[]): ToolCallRecord[] {
+  const calls = new Map<string, ToolCallPart>();
+  const out: ToolCallRecord[] = [];
+  for (const m of messages) {
+    for (const p of m.parts) {
+      if (p.type === "tool_call") calls.set(p.id, p);
+      else if (p.type === "tool_result") {
+        const c = calls.get(p.call_id);
+        if (c) out.push({ name: c.name, input: c.input, content: p.content.map((t) => t.text).join(""), is_error: p.is_error });
+      }
+    }
+  }
+  return out;
+}
+
+function isRequest(e: Event): boolean {
+  return e.type === "signal.received" && e.data["signal"] === REQUEST_SIGNAL;
+}
+
+function readSessionFile(path: string): SessionFile | undefined {
+  if (!existsSync(path)) return undefined;
+  try {
+    return JSON.parse(readFileSync(path, "utf8")) as SessionFile;
+  } catch {
+    return undefined;
+  }
+}
