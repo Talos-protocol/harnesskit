@@ -5,7 +5,9 @@ import { Crash, UnknownOutcome } from "../../durable/context.ts";
 import { defineHarness, DONE, HarnessSession, PhaseFailed, runEmbedded, type Gate, type Models, type Next, type Profile, type SessionContext } from "../../kernel/index.ts";
 import type { NodeState, Plan, PlanNode, PlanState, StepCatalog } from "../../orchestrate/index.ts";
 import { gates, tap, verifyEvidence, type Evidence } from "../../verify/index.ts";
-import { sourceTools, type Document, type SourceProvider, type SourceType } from "./sources.ts";
+import type { MemoryMode } from "../../memory/index.ts";
+import { RECIPE_MEMORY_MODE } from "../platform.ts";
+import { acceptsHostResults, researchTools, restoreHostSources, type Document, type SourceProvider, type SourceType } from "./sources.ts";
 
 /** The quote and citation checks moved to verify (gates `research.quotes`, `research.citations`); re-exported for existing imports. */
 export { citationProblems, contentTerms, normalizeForMatch, relevanceProblem, RELEVANCE_MIN_SHARED_TERMS, verifyEvidence, type Evidence } from "../../verify/index.ts";
@@ -35,7 +37,7 @@ export { citationProblems, contentTerms, normalizeForMatch, relevanceProblem, RE
  * -> write) for `renderPlan`.
  */
 
-export const HARNESS_VERSION = "0.4.0";
+export const HARNESS_VERSION = "0.5.0";
 
 const TIERS = {
   lookup: { researchers: 1, waves: 1, calls: 8 },
@@ -56,6 +58,8 @@ export type ResearchConfig = {
   runId?: string;
   today?: string;
   crashAfterAppends?: number;
+  /** Default `RECIPE_MEMORY_MODE` (frozen: reads committed memory, writes none). */
+  memoryMode?: MemoryMode;
 };
 
 /** The recipe's input: pure data, stored with the run. Resource: `sources` (SourceProvider). */
@@ -121,6 +125,23 @@ export function defaultRunId(cfg: Pick<ResearchConfig, "question">): string {
 
 const limits = (s: S) => TIERS[s.state.tier];
 const sources = (s: S) => s.resource<SourceProvider>("sources");
+/** Does this run's provider take host-supplied results (`sources_add`)? False when the session has no provider (a read-only inspection). */
+const takesHostResults = (s: S) => {
+  try {
+    return acceptsHostResults(sources(s));
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Open a research session's provider for its run: put back the host-supplied
+ * sources the journal records (`sources_add` results replay without running).
+ * Call once after `HarnessSession.open` with the run's `sources` resource.
+ */
+export function restoreRunSources(session: Pick<HarnessSession, "events">, provider: SourceProvider): void {
+  restoreHostSources(session.events(), provider);
+}
 
 /* -------------------------------- routing --------------------------------- */
 
@@ -193,6 +214,13 @@ export const researchHarness = defineHarness<ResearchInput, ResearchCase, Resear
   state: () => ({ today: "", tier: "lookup", plan: [], wave: 0, sq: 0, fetched: new Map(), waves: [], gaps: [], claims: [], problems: [], cited: [] }),
   manifest: (s) => ({ question_hash: hash(s.input.question) }),
 
+  // Platform (doc 16 §4): skills/research/* drive the phases. Web pages are attacker-controllable text, so notes
+  // this run proposes are untrusted. Researchers quote verbatim from pages read many turns earlier, so old tool
+  // results stay in the context longer; web_fetch pages (4000-char windows) stay under the offload threshold.
+  skills: { harness: "research" },
+  memory: { untrustedInput: true },
+  context: { budgetTokens: 100_000, clearAfterTurns: 12, offloadChars: 6_000 },
+
   // The date every prompt states: given, or the journaled clock.
   async setup(s) {
     s.state.today = s.input.today ?? (await s.step("clock.now", null, async () => new Date().toISOString(), { effect: "pure" })).slice(0, 10);
@@ -243,9 +271,12 @@ export const researchHarness = defineHarness<ResearchInput, ResearchCase, Resear
     // P2 Researchers: one entry per sub-question; code verifies every quote before a claim enters the graph.
     research: {
       role: "worker",
-      instructions: `${SHARED}\nPhase: research. You are one researcher. Answer only your sub-question, within its boundaries. Search broad, then narrow; read sources with web_fetch. For every finding give 1-3 VERBATIM quotes (copied exactly, 10-300 characters) from sources you fetched, with their URLs. Findings without exact quotes are discarded.`,
+      instructions: (s) =>
+        `${SHARED}\nPhase: research. You are one researcher. Answer only your sub-question, within its boundaries. Search broad, then narrow; read sources with web_fetch. For every finding give 1-3 VERBATIM quotes (copied exactly, 10-300 characters) from sources you fetched, with their URLs. Findings without exact quotes are discarded.` +
+        (takesHostResults(s) ? ` If you have your own web search tool, hand each useful result to sources_add (url, title, snippet): the server fetches it and web_search then returns it. When web_search finds nothing, that is the only way to get sources.` : ""),
       // Built once per session: the fetch cache is read from state, which holds the current entry's map.
-      tools: (s) => sourceTools(sources(s), { get: (url) => s.state.fetched.get(url), set: (url, d) => s.state.fetched.set(url, d) }),
+      // sources_add joins web_search and web_fetch when the provider takes host-supplied results.
+      tools: (s) => researchTools(sources(s), { get: (url) => s.state.fetched.get(url), set: (url, d) => s.state.fetched.set(url, d) }),
       submit: {
         name: "submit_findings",
         description: "Submit findings with verbatim quotes.",
@@ -410,8 +441,10 @@ export async function runResearchAgent(cfg: ResearchConfig): Promise<ResearchOut
       driver: "embedded",
       manifest: { models: cfg.models },
       resources: { sources: cfg.sources },
+      memoryMode: cfg.memoryMode ?? RECIPE_MEMORY_MODE,
       ...(cfg.crashAfterAppends !== undefined ? { crashAfterAppends: cfg.crashAfterAppends } : {}),
     });
+    restoreRunSources(session, cfg.sources);
     const end = await runEmbedded(session, {
       roles: {
         main: { model: cfg.models.main, adapter: cfg.adapter },

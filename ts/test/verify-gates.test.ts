@@ -115,6 +115,52 @@ test("gates.protectedUnchanged: the work tree against a snapshot, by glob; optio
   rmSync(dir, { recursive: true, force: true });
 });
 
+test("gates.pathsExist: every cited path (path, path:line, path#symbol) exists in the work tree", async () => {
+  const dir = repo();
+  const sb = new LocalSandbox(dir);
+  const g = gates.pathsExist<{ paths: string[] }>({ paths: (_s, p) => p.paths });
+  assert.equal(g.id, "paths.exist");
+  const ok = fake(sb);
+  assert.deepEqual(await g.check(ok.s, { paths: ["src/a.js:1-3", "test/a.test.js#a", "src", "./src/a.js"] }), { pass: true, evidence: { checked: 4, missing: [] } });
+  assert.deepEqual(ok.steps, [{ name: "gate.paths_exist", input: { paths: ["src/a.js", "test/a.test.js", "src", "src/a.js"] }, effect: "pure" }]);
+  const bad = await g.check(fake(sb).s, { paths: ["src/a.js", "src/nope.js:4", "../etc/passwd", "/etc/passwd", ""] });
+  assert.equal(bad.pass, false);
+  assert.deepEqual(bad.evidence, { checked: 4, missing: ["src/nope.js", "../etc/passwd", "/etc/passwd"] });
+  assert.match(bad.pass ? "" : bad.feedback, /do not exist in the work tree \(or are outside it\): src\/nope\.js/);
+  const custom = await gates.pathsExist({ id: "x.paths", paths: () => ["gone.js"], advice: "Move planned files to requirements." }).check(fake(sb).s, {});
+  assert.match(custom.pass ? "" : custom.feedback, /Move planned files to requirements\./);
+  // allowNew: a missing path inside the work tree is one the change will create (reported as planned, not failed); outside still fails.
+  const lenient = gates.pathsExist<{ paths: string[]; fresh: boolean }>({ paths: (_s, p) => p.paths, allowNew: (_s, p) => p.fresh });
+  assert.deepEqual(await lenient.check(fake(sb).s, { paths: ["src/a.js", "src/new.js", "lib/new.js"], fresh: true }), { pass: true, evidence: { checked: 3, missing: [], planned: ["src/new.js", "lib/new.js"] } });
+  const outside = await lenient.check(fake(sb).s, { paths: ["src/new.js", "../x.js", "/etc/passwd"], fresh: true });
+  assert.deepEqual(outside.evidence, { checked: 3, missing: ["../x.js", "/etc/passwd"], planned: ["src/new.js"] });
+  assert.equal((await lenient.check(fake(sb).s, { paths: ["src/new.js"], fresh: false })).pass, false, "allowNew is per payload");
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("gates.treeUnchanged: nothing in the work tree differs from the reference snapshot (run state ignored)", async () => {
+  const dir = repo();
+  const sb = new LocalSandbox(dir);
+  execSync("echo '.harness/' >> .git/info/exclude", { cwd: dir });
+  writeFileSync(join(dir, "src/b.js"), "untracked before\n");
+  const base = (await snapshotWorkspace(sb, "t/ro"))!;
+  const g = gates.treeUnchanged({ base: () => base });
+  assert.equal(g.id, "tree.unchanged");
+  mkdirSync(join(dir, ".harnesskit/memory/proposals"), { recursive: true });
+  writeFileSync(join(dir, ".harnesskit/memory/proposals/p.json"), "{}");
+  mkdirSync(join(dir, ".harness"), { recursive: true });
+  writeFileSync(join(dir, ".harness/x"), "run state");
+  assert.deepEqual(await g.check(fake(sb).s, {}), { pass: true, evidence: { changed: [] } });
+  writeFileSync(join(dir, "src/a.js"), "edited\n");
+  writeFileSync(join(dir, "src/c.js"), "new\n");
+  const r = await g.check(fake(sb).s, {});
+  assert.equal(r.pass, false);
+  assert.deepEqual(r.evidence, { changed: [{ path: "src/a.js", status: "modified" }, { path: "src/c.js", status: "added" }] });
+  assert.match(r.pass ? "" : r.feedback, /src\/a\.js: modified[\s\S]*git checkout/);
+  assert.deepEqual(await gates.treeUnchanged({ base: () => null }).check(fake(sb).s, {}), { pass: true, evidence: { checked: false } });
+  rmSync(dir, { recursive: true, force: true });
+});
+
 const LOG = new Map<string, QueryRecord>([["q:1", { query_id: "q:1", query: { tool: "obs_metrics_query", metric: "export.error_rate" }, result: { current_mean: 0.098, baseline_mean: 0.0125 } }]]);
 
 test("gates.groundedNumbers: every number traces to a recorded query", async () => {

@@ -6,6 +6,8 @@
  *   gates.reproRed({ command, signature })   repro.red
  *   gates.diffScoped(globs, { deny })        diff.scoped
  *   gates.protectedUnchanged(globs, { base })protected.unchanged
+ *   gates.pathsExist({ paths })              paths.exist
+ *   gates.treeUnchanged({ base })            tree.unchanged
  *   gates.groundedNumbers({ metrics, log })  grounding.numbers
  *   gates.quoteCheck({ sources, findings })  research.quotes
  *   gates.citationsResolve({ report, claims })research.citations
@@ -18,7 +20,7 @@
  * `tap(gate, fn)` observes a gate's result; `checkSoft(s, gate, payload)`
  * runs a gate whose failure is a finding rather than a retry.
  */
-export { checkSoft, GATE_IDS, gates, tap, type CitationsResolveOptions, type DiffScopedOptions, type GroundedNumbersOptions, type NumbersCitedOptions, type ProtectedUnchangedOptions, type QuoteCheckOptions, type ReproRedOptions, type TestsPassOptions } from "./gates.ts";
+export { checkSoft, citedPath, GATE_IDS, gates, tap, type CitationsResolveOptions, type PathsExistOptions, type TreeUnchangedOptions, type DiffScopedOptions, type GroundedNumbersOptions, type NumbersCitedOptions, type ProtectedUnchangedOptions, type QuoteCheckOptions, type ReproRedOptions, type TestsPassOptions } from "./gates.ts";
 export { citationProblems, numberProblems } from "./citations.ts";
 export { faithfulTo, groundingFailures, numericPointers, resolvePointer, type MetricClaim, type QueryRecord } from "./grounding.ts";
 export { PENDING_GATES } from "./pending.ts";

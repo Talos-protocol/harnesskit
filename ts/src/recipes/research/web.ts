@@ -5,9 +5,8 @@ import * as https from "node:https";
 import { isIP, type LookupFunction } from "node:net";
 import { Readable } from "node:stream";
 import * as zlib from "node:zlib";
-import { toolSpec, type Tool } from "../../runtime/tool.ts";
 import { CapabilityRegistry } from "../../tools/capabilities.ts";
-import type { Document, SearchHit, SourceProvider, SourceType } from "./sources.ts";
+import type { Document, HostResult, HostSuppliedSources, SearchHit, SourceType } from "./sources.ts";
 
 /**
  * The live web as the research `sources` resource (L9 integration).
@@ -462,7 +461,7 @@ export const SEARCH_PROVIDERS = [
 
 /* -------------------------------- provider -------------------------------- */
 
-export class WebSourceProvider implements SourceProvider {
+export class WebSourceProvider implements HostSuppliedSources {
   readonly host: HostSearch;
   private readonly env: Record<string, string | undefined>;
   private readonly doFetch: WebFetch;
@@ -509,6 +508,24 @@ export class WebSourceProvider implements SourceProvider {
   async fetch(url: string): Promise<Document | null> {
     const r = await this.fetchResult(url);
     return r.ok ? r.doc : null;
+  }
+
+  /* HostSuppliedSources: results the host found with its own search tool, fetched here before they count. */
+
+  async addHostResult(hit: { url: string; title?: string; snippet?: string }): Promise<HostResult> {
+    const r = await this.fetchResult(hit.url);
+    if (!r.ok) return r;
+    const title = hit.title?.trim() || r.doc.title;
+    this.host.add({ url: hit.url, title, snippet: hit.snippet?.trim() || r.doc.text.slice(0, 200) });
+    return { ok: true, title, chars: r.doc.text.length, type: r.doc.type };
+  }
+
+  restoreHostResult(hit: SearchHit): void {
+    this.host.add(hit);
+  }
+
+  hostOnly(): boolean {
+    return this.searchStatus().mode === "host";
   }
 
   /** Fetch with the reason on failure. Successful documents are cached for this provider's lifetime (one run open). */
@@ -587,34 +604,5 @@ export class WebSourceProvider implements SourceProvider {
 
 /* ------------------------------ sources_add ------------------------------- */
 
-export type SourcesAddInput = { url: string; title?: string; snippet?: string };
-
-/**
- * `sources_add`: the host agent hands in a search result it found with its
- * own tools. The server fetches the URL itself (SSRF rules apply); only a
- * fetched source joins the pool that `web_search` returns from.
- */
-export function sourcesAddTool(p: WebSourceProvider): Tool<SourcesAddInput> {
-  return {
-    spec: toolSpec({
-      name: "sources_add",
-      description:
-        "Add a search result you found with your own web search tool. The server fetches the URL itself and only then accepts it; read it with web_fetch and quote it verbatim. Call once per result.",
-      input_schema: {
-        type: "object",
-        properties: { url: { type: "string", description: "http(s) URL of the result." }, title: { type: "string" }, snippet: { type: "string", description: "The search engine's snippet, if any." } },
-        required: ["url"],
-        additionalProperties: false,
-      },
-      annotations: { read_only: true, open_world: true },
-      effect: "pure",
-    }),
-    async run({ url, title, snippet }) {
-      const r = await p.fetchResult(url);
-      if (!r.ok) return { content: `Not added: ${r.reason}.`, is_error: true };
-      const hitTitle = title?.trim() || r.doc.title;
-      p.host.add({ url, title: hitTitle, snippet: snippet?.trim() || r.doc.text.slice(0, 200) });
-      return { content: `Added: ${hitTitle}\n${url}\n${r.doc.text.length} characters fetched by the server (${r.doc.type} source). Read it with web_fetch; quote it verbatim.` };
-    },
-  };
-}
+/** The tool lives with the research recipe (`sources.ts`); re-exported for existing imports. */
+export { sourcesAddTool, type SourcesAddInput } from "./sources.ts";

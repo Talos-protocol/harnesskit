@@ -34,9 +34,12 @@ import {
   type ProtectText,
   type SessionContext,
 } from "../../kernel/index.ts";
+import type { MemoryMode } from "../../memory/index.ts";
 import type { Redactor } from "../../runtime/redact.ts";
 import type { Sandbox } from "../../sandbox/sandbox.ts";
 import { codeTools, tail, type ReadTracker } from "../../tools/code.ts";
+import { citedPath, gates } from "../../verify/index.ts";
+import { RECIPE_MEMORY_MODE } from "../platform.ts";
 import * as P from "./prompts.ts";
 
 /**
@@ -58,7 +61,7 @@ import * as P from "./prompts.ts";
  * under an external agent through HarnessSession (service mode).
  */
 
-export const HARNESS_VERSION = "0.2.0";
+export const HARNESS_VERSION = "0.3.0";
 
 /** The recipe's input: pure data, stored with the run. */
 export type CodingInput = {
@@ -96,6 +99,8 @@ export type CodingConfig = {
   gitHooks?: "run" | "skip";
   /** Secret redaction for tool output and gate output. Default: `createRedactor()` over the host environment; `false` disables. */
   redact?: Redactor | false;
+  /** Default `RECIPE_MEMORY_MODE` (frozen: reads committed memory, writes none). */
+  memoryMode?: MemoryMode;
 };
 
 type Intake = {
@@ -148,6 +153,10 @@ export type CodingState = {
   specExit?: number;
   protectedFiles: Set<string>;
   protectBase: string | null;
+  /** The work tree as localize found it (`refs/harnesskit/<run>/localize`; null without git): what readonly.diff-empty compares with. */
+  localizeBase: string | null;
+  /** Files the change touches, as the current review round's diff shows them. */
+  diffFiles: string[];
   implBase: string;
   implSummary: string;
   /** Implementation attempts across every entry into the implement phase. */
@@ -315,6 +324,20 @@ const reviewSubmit = {
   },
 };
 
+/** Why a blocking issue does not count, or null when it does: it needs evidence, and a location (`file:line`) in a file the diff touches. */
+export function blockingProblem(issue: Pick<Issue, "location" | "evidence">, diffFiles: readonly string[]): string | null {
+  if (!issue.evidence.trim()) return "no evidence";
+  const path = citedPath(issue.location);
+  const inDiff = path !== "" && diffFiles.some((f) => f === path || f.endsWith(`/${path}`));
+  return inDiff ? null : "not in the diff";
+}
+
+/** Enter localize: pin the work tree as localize found it, for readonly.diff-empty. */
+async function toLocalize(s: S): Promise<Next> {
+  s.state.localizeBase = await s.step("localize.snapshot", null, async () => snapshotWorkspace(s.sandbox, `${s.runId}/localize`), { effect: "sandbox" });
+  return "localize";
+}
+
 /** One single-lens reviewer with a fresh context (E6). The last lens of a round decides what happens next. */
 function lensPhase(lens: Lens): AgentPhase<CodingInput, CodingCase, CodingState, Review> {
   return {
@@ -326,8 +349,13 @@ function lensPhase(lens: Lens): AgentPhase<CodingInput, CodingCase, CodingState,
     budgets: { maxSteps: 12 },
     accept(s, r) {
       s.state.reviews.push({ round: s.state.round, lens, verdict: r.verdict, issues: r.issues });
-      // Lead judgment (v0 rule): a blocking issue needs concrete evidence to count.
-      s.state.blocking.push(...r.issues.filter((i) => i.severity === "blocking" && i.evidence.trim().length > 0));
+      // review.evidence (soft, coding-review): a blocking issue counts only with concrete evidence at a location
+      // inside the diff; the rest are discarded, never a retry, and the verdict names them.
+      const judged = r.issues.filter((i) => i.severity === "blocking").map((i) => ({ issue: i, problem: blockingProblem(i, s.state.diffFiles) }));
+      const counted = judged.filter((j) => j.problem === null).map((j) => j.issue);
+      const discarded = judged.filter((j) => j.problem !== null).map((j) => `${j.issue.location}: ${j.problem}`);
+      s.state.blocking.push(...counted);
+      s.verdict("review.evidence", discarded.length === 0, { counted: counted.length, discarded });
     },
     next(s): Next {
       const st = s.state;
@@ -395,6 +423,8 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
     context: "",
     protectedFiles: new Set(),
     protectBase: null,
+    localizeBase: null,
+    diffFiles: [],
     implBase: "",
     implSummary: "",
     attempts: 0,
@@ -409,6 +439,12 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
     commits: [],
   }),
   manifest: (s) => ({ mode: s.input.mode ?? "autonomous", task_hash: hash(s.input.task), git_hooks: s.input.gitHooks ?? "run" }),
+
+  // Platform (doc 16 §4): skills/coding/* drive the phases; project notes and the playbook enter the context.
+  // Implement entries run long, so the full default budget; test logs above shell_run's cap go to the blob store.
+  skills: { harness: "coding" },
+  memory: {},
+  context: { budgetTokens: 150_000, clearAfterTurns: 8, offloadChars: 12_000 },
 
   // P1 Bootstrap (code): commands, baseline, repository map, the tests that exist before the run (kernel library).
   setup: phases.bootstrap<CodingInput, CodingCase, CodingState>({
@@ -445,7 +481,18 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
           required: ["task_type", "summary", "requirements", "mentioned_files", "difficulty", "intent", "assumptions"],
         },
       },
-      budgets: { maxSteps: 8 },
+      // coding-intake: every mentioned file exists. A bug lives in code that exists, so a bugfix is strict;
+      // other work may name the files it creates (recorded as `planned`). Paths outside the work tree always fail.
+      gates: [
+        gates.pathsExist<Intake>({
+          id: "intake.mentioned-files-exist",
+          paths: (_s, i) => i.mentioned_files,
+          allowNew: (_s, i) => i.task_type !== "bugfix",
+          advice: "A file the task wants created belongs in requirements, not mentioned_files; for a renamed or misspelt one, search for the symbol it should hold.",
+        }),
+      ],
+      budgets: { maxSteps: 8, maxAttempts: 2 },
+      exhausted: () => "the intake still mentioned files that do not exist",
       accept(s, intake: Intake) {
         const st = s.state;
         st.intake = intake;
@@ -458,7 +505,7 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
         ].join("\n\n");
       },
       // P3 Specify comes first for bugs (E13: feedback loop before hypotheses).
-      next: (s, intake: Intake) => (intake.task_type === "bugfix" ? "specify" : "localize"),
+      next: (s, intake: Intake) => (intake.task_type === "bugfix" ? "specify" : toLocalize(s)),
     },
 
     // P3 Specify: an executable check before anything is fixed or built.
@@ -480,7 +527,7 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
         s.state.spec = spec;
         s.case.set("spec", spec);
       },
-      next: (s) => (s.state.intake!.task_type === "bugfix" ? "localize" : "protect"),
+      next: (s) => (s.state.intake!.task_type === "bugfix" ? toLocalize(s) : "protect"),
     },
 
     // P2 Localize (read-only)
@@ -510,7 +557,19 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
           required: ["hypotheses", "related_tests"],
         },
       },
-      budgets: { maxSteps: 20 },
+      // coding-localize: every cited path exists (as at intake, other work may cite the files it creates,
+      // and its tests: localize runs before specify there), and the tree is exactly as localize found it.
+      gates: [
+        gates.pathsExist<Localization>({
+          id: "localize.paths-exist",
+          paths: (_s, l) => [...l.hypotheses.flatMap((h) => h.locations.map((x) => x.path)), ...l.related_tests],
+          allowNew: (s) => (s.state as CodingState).intake?.task_type !== "bugfix",
+          advice: "List the directory with code_list and cite the real file, or drop the location.",
+        }),
+        gates.treeUnchanged({ id: "readonly.diff-empty", base: (s) => (s.state as CodingState).localizeBase }),
+      ],
+      budgets: { maxSteps: 20, maxAttempts: 3 },
+      exhausted: () => "the localization still cited missing paths or left the work tree changed after 3 attempts",
       accept(s, loc: Localization) {
         s.state.loc = loc;
       },
@@ -559,15 +618,17 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
         const st = s.state;
         st.round++;
         if (st.round > reviewRounds(s)) return "finalize";
-        const diff = await s.step(
+        const { diff, files } = await s.step(
           "review.diff",
           { round: st.round },
           async () => {
             const r = await s.sandbox.exec("git add -A -N . && git diff --stat && git diff");
-            return s.redact(tail(r.stdout, 40_000));
+            const names = await s.sandbox.exec("git diff --name-only -z");
+            return { diff: s.redact(tail(r.stdout, 40_000)), files: names.stdout.split("\0").filter(Boolean) };
           },
           { effect: "sandbox" },
         );
+        st.diffFiles = files;
         const changed = (diff.match(/^[+-](?![+-])/gm) ?? []).length;
         st.lenses = ["skeptic", ...(changed >= 50 ? (["architect"] as const) : []), ...(changed >= 200 ? (["minimalist"] as const) : [])];
         st.lensIndex = 0;
@@ -600,11 +661,15 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
           async () => {
             const r = test ? await s.sandbox.exec(test) : { exit_code: 0, stdout: "", stderr: "" };
             const probes = await s.sandbox.exec("git diff | grep -n '\\[DEBUG-' || true");
-            return { exit_code: r.exit_code, probes: probes.stdout.trim() };
+            return { exit_code: r.exit_code, probes: s.redact(probes.stdout.trim()) };
           },
           { effect: "sandbox" },
         );
-        if (st.baseline.exit_code === 0 && final.exit_code !== 0) throw new PhaseFailed("finalize", "full test suite fails");
+        // shared/verification-before-done: what passed at baseline passes now, and no tagged probe is left.
+        const testsOk = !(st.baseline.exit_code === 0 && final.exit_code !== 0);
+        s.verdict("finalize.tests", testsOk, { command: test, exit_code: final.exit_code, baseline_exit_code: st.baseline.exit_code });
+        s.verdict("finalize.probes", !final.probes, final.probes ? { probes: final.probes } : {});
+        if (!testsOk) throw new PhaseFailed("finalize", "full test suite fails");
         if (final.probes) throw new PhaseFailed("finalize", `debug probes left in the diff:\n${final.probes}`);
         return s.input.commit === false ? DONE : "commit";
       },
@@ -700,6 +765,7 @@ export async function runCodingAgent(cfg: CodingConfig): Promise<CodingOutcome> 
       profile,
       driver: "embedded",
       manifest: { models: cfg.models },
+      memoryMode: cfg.memoryMode ?? RECIPE_MEMORY_MODE,
       ...(cfg.sandbox ? { sandbox: cfg.sandbox } : {}),
       ...(cfg.redact !== undefined ? { redaction: cfg.redact } : {}),
       ...(cfg.crashAfterAppends !== undefined ? { crashAfterAppends: cfg.crashAfterAppends } : {}),

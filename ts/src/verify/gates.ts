@@ -1,3 +1,4 @@
+import { isAbsolute } from "node:path";
 import { changedPaths, globMatch, hasGlob, restoreProtected, workspacePath, type Gate, type GateResult, type ProtectedChange, type SessionContext } from "../kernel/index.ts";
 import { tail } from "../tools/code.ts";
 import { citationProblems, numberProblems } from "./citations.ts";
@@ -31,6 +32,8 @@ export const GATE_IDS = {
   quoteCheck: "research.quotes",
   citationsResolve: "research.citations",
   numbersCited: "grounding.numbers",
+  pathsExist: "paths.exist",
+  treeUnchanged: "tree.unchanged",
 } as const;
 
 const pass = (evidence: Record<string, unknown>): GateResult => ({ pass: true, evidence });
@@ -200,6 +203,92 @@ function protectedUnchanged<P = any>(files: Iterable<string> | ((s: Ctx) => Iter
   };
 }
 
+export type PathsExistOptions<P> = {
+  /** The cited paths: `path`, `path:line[-line]` or `path#symbol`, relative to the workspace root. */
+  paths: From<P, readonly string[]>;
+  /** A recovery sentence appended to the feedback. */
+  advice?: string;
+  /**
+   * Accept a missing path inside the work tree as one the change will create
+   * (reported as `planned`, not failed); a path outside it still fails.
+   * Default false: every path must exist.
+   */
+  allowNew?: boolean | From<P, boolean>;
+  /** Default `paths.exist`. */
+  id?: string;
+  /** Step name in the journal. Default `gate.paths_exist`. */
+  step?: string;
+};
+
+/** The file part of a cited location: `src/a.ts:12-20` and `src/a.ts#fn` name `src/a.ts`; a leading `./` is dropped. */
+export function citedPath(location: string): string {
+  return location.trim().split("#")[0]!.replace(/:\d+(?:[-:]\d+)*$/, "").replace(/^(?:\.\/)+/, "");
+}
+
+/** `paths.exist`: every cited path exists in the work tree (a path outside it never does). Empty citations are skipped. */
+function pathsExist<P = any>(opts: PathsExistOptions<P>): Gate<any, any, any, P> {
+  return {
+    id: opts.id ?? GATE_IDS.pathsExist,
+    async check(s, p) {
+      const paths = opts.paths(s, p).map(citedPath).filter(Boolean);
+      const allowNew = resolve(opts.allowNew ?? false, s, p);
+      const r = await s.step(
+        opts.step ?? "gate.paths_exist",
+        { paths, ...(allowNew ? { allow_new: true } : {}) },
+        async () => {
+          const outside = (f: string) => isAbsolute(f) || f.split(/[\\/]/).includes("..");
+          const absent = paths.filter((f) => outside(f) || !s.sandbox.exists(f));
+          const planned = allowNew ? absent.filter((f) => !outside(f)) : [];
+          return { missing: absent.filter((f) => !planned.includes(f)), planned };
+        },
+        { effect: "pure" },
+      );
+      const missing = [...new Set(r.missing)];
+      const evidence = { checked: paths.length, missing, ...(r.planned.length ? { planned: [...new Set(r.planned)] } : {}) };
+      if (missing.length === 0) return pass(evidence);
+      return fail(
+        `These cited paths do not exist in the work tree (or are outside it): ${evidence.missing.join(", ")}. Cite real files, found with code_list or code_search.${opts.advice ? ` ${opts.advice}` : ""} Submit again.`,
+        evidence,
+      );
+    },
+  };
+}
+
+export type TreeUnchangedOptions<P> = {
+  /** The reference commit from `snapshotWorkspace` at the start of the read-only work. Null: not a git work tree, the gate passes. */
+  base: From<P, string | null | undefined>;
+  /** Paths never counted. Default `.harness/**` (run state) and `.harnesskit/memory/**` (memory the run may propose). */
+  ignore?: readonly string[];
+  /** Default `tree.unchanged`. */
+  id?: string;
+  /** Step name in the journal. Default `gate.tree_unchanged`. */
+  step?: string;
+};
+
+/** `tree.unchanged`: nothing in the work tree (tracked or untracked, honoring .gitignore) differs from the reference snapshot. */
+function treeUnchanged<P = any>(opts: TreeUnchangedOptions<P>): Gate<any, any, any, P> {
+  const ignore = opts.ignore ?? [".harness/**", ".harnesskit/memory/**"];
+  return {
+    id: opts.id ?? GATE_IDS.treeUnchanged,
+    async check(s, p) {
+      const base = opts.base(s, p);
+      if (!base) return pass({ checked: false });
+      const changed = await s.step<ProtectedChange[]>(
+        opts.step ?? "gate.tree_unchanged",
+        { base, attempt: s.attempt },
+        async () => (await changedPaths(s.sandbox, base)).filter((c) => !ignore.some((g) => globMatch(g, c.path))),
+        { effect: "pure" },
+      );
+      if (changed.length === 0) return pass({ changed });
+      const list = changed.map((c) => `${c.path}: ${c.status}`).join(", ");
+      return fail(
+        `This phase is read-only, but the work tree changed since it started (${list}). Put it back: \`git checkout -- <file>\` for changed files, delete added ones, and run experiments in a temporary directory outside the repository. Submit again.`,
+        { changed },
+      );
+    },
+  };
+}
+
 /* ------------------------------- grounding -------------------------------- */
 
 export type GroundedNumbersOptions<P> = {
@@ -313,7 +402,7 @@ function numbersCited<P = any>(opts: NumbersCitedOptions<P>): Gate<any, any, any
 }
 
 /** The shared gates. */
-export const gates = { testsPass, reproRed, diffScoped, protectedUnchanged, groundedNumbers, quoteCheck, citationsResolve, numbersCited };
+export const gates = { testsPass, reproRed, diffScoped, protectedUnchanged, pathsExist, treeUnchanged, groundedNumbers, quoteCheck, citationsResolve, numbersCited };
 
 /* --------------------------------- helpers --------------------------------- */
 

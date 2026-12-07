@@ -10,7 +10,7 @@
 export { ACTIVE_FILE, clearActive, findActiveRoot, readActive, writeActive, type ActiveRun } from "./active.ts";
 export { CONFIG_FILE, DEFAULT_MODELS, loadServeConfig, type ServeConfig } from "./config.ts";
 export { harnesses, registerHarness, type HarnessEntry, type HarnessLookup, type PreparedRun, type ResourceContext } from "./harnesses.ts";
-export { LOCAL_ISSUES, multiEntry, researchEntry, servedResearchHarness, triageEntry, type ServeDeps } from "./resources.ts";
+export { LOCAL_ISSUES, multiEntry, researchEntry, triageEntry, type ServeDeps } from "./resources.ts";
 export { HOOK_HOSTS, evaluatePreTool, normalizeHostCall, preToolHook, renderDecision, type HookCall, type HookDecision, type HookHost, type HookResponse, type PreToolOptions } from "./hook.ts";
 export { createMcpServer, SERVER_NAME, TOOL_NAMES } from "./server.ts";
 export { SessionManager, ToolError, type SessionManagerOptions } from "./sessions.ts";
