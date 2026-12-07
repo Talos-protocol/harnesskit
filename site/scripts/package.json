@@ -1,0 +1,5 @@
+{
+  "$comment": "Marks the site scripts as ESM for Node type stripping and tsc.",
+  "type": "module",
+  "private": true
+}

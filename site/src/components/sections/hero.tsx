@@ -21,7 +21,7 @@ export function Hero() {
         <Reveal>
           <p className="font-mono text-[11px] tracking-[0.18em] text-muted-foreground uppercase">
             <span aria-hidden className="text-subtle-foreground">[ </span>
-            Open source agent infrastructure
+            Source-owned agent infrastructure
             <span aria-hidden className="text-subtle-foreground"> ]</span>
           </p>
         </Reveal>
@@ -37,23 +37,30 @@ export function Hero() {
 
         <Reveal delay={0.12}>
           <p className="mx-auto mt-6 max-w-[34rem] text-[17px] leading-relaxed text-pretty text-muted-foreground">
-            Explore, benchmark and install production-ready agent harnesses. Composable by design,
-            model agnostic and entirely yours.
+            Copy durable agent harnesses into your repository, run them, and measure them. A
+            provider-neutral protocol with an Anthropic adapter today, and every line yours to change.
           </p>
         </Reveal>
 
         <Reveal delay={0.18} className="mt-9 flex w-full flex-col items-center gap-3 sm:w-auto sm:flex-row">
-          <a href="#registry" className={cn(buttonVariants({ size: "lg" }), "group w-full sm:w-auto")}>
+          <a href="/registry" className={cn(buttonVariants({ size: "lg" }), "group w-full sm:w-auto")}>
             Explore registry
             <ArrowRight aria-hidden className="transition-transform duration-200 group-hover:translate-x-0.5" />
           </a>
-          <a href="#docs" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "w-full sm:w-auto")}>
+          <a href="/docs" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "w-full sm:w-auto")}>
             Read documentation
           </a>
         </Reveal>
 
-        <Reveal delay={0.24} className="mt-5 w-full max-w-[19rem]">
-          <CopyCommand command="npx harnesskit init" />
+        <Reveal delay={0.24} className="mt-5 flex w-full max-w-[21rem] flex-col items-center gap-2.5">
+          <CopyCommand command="harnesskit add coding-harness" className="w-full" />
+          <p className="font-mono text-[11px] leading-relaxed text-subtle-foreground">
+            Early development · not on npm yet
+            <br />
+            <a href="/docs/installation" className="text-muted-foreground underline decoration-border-strong underline-offset-2 hover:text-foreground">
+              Install from a git checkout
+            </a>
+          </p>
         </Reveal>
       </div>
 

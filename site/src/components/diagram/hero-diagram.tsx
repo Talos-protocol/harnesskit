@@ -8,12 +8,12 @@ type Box = { x: number; y: number; w: number; h: number };
 type ModuleId = "route" | "context" | "loop" | "memory" | "tool" | "verify";
 
 const MODULES: Record<ModuleId, { idx: string; label: string; file: string; led: number }> = {
-  route: { idx: "01", label: "Model routing", file: "router.ts", led: 0.4 },
-  context: { idx: "02", label: "Context engineering", file: "context/", led: 0.4 },
-  loop: { idx: "03", label: "Agent execution loop", file: "loop.ts", led: 1.6 },
-  memory: { idx: "04", label: "Memory", file: "memory/", led: 2.6 },
-  tool: { idx: "05", label: "Tool execution", file: "tools/", led: 3.1 },
-  verify: { idx: "06", label: "Verification", file: "verify.ts", led: 4.1 },
+  route: { idx: "01", label: "Model adapter", file: "adapters/", led: 0.4 },
+  context: { idx: "02", label: "Phase + case file", file: "common.ts", led: 0.4 },
+  loop: { idx: "03", label: "Agent loop", file: "loop.ts", led: 1.6 },
+  memory: { idx: "04", label: "Durable journal", file: "durable/", led: 2.6 },
+  tool: { idx: "05", label: "Tools + hooks", file: "tools/", led: 3.1 },
+  verify: { idx: "06", label: "Ground-truth gates", file: "gates", led: 4.1 },
 };
 
 type Layout = {
@@ -41,12 +41,12 @@ const WIDE: Layout = {
   edges: [
     { d: "M520 14V132", pulse: 0, label: [530, 26, "task.input"] },
     { d: "M240 96H325V176H410", pulse: 0.7, label: [250, 88, "model.call"] },
-    { d: "M240 304H325V224H410", pulse: 0.7, label: [250, 296, "window"] },
-    { d: "M520 268V320", pulse: 1.6, label: [530, 298, "read / write"] },
+    { d: "M240 304H325V224H410", pulse: 0.7, label: [250, 296, "context"] },
+    { d: "M520 268V320", pulse: 1.6, label: [530, 298, "append / replay"] },
     { d: "M630 176H715V96H800", pulse: 2.1, label: [724, 88, "tool_call"] },
     { d: "M900 128V272", pulse: 3.0, label: [910, 204, "observation"] },
-    { d: "M630 224H715V304H800", pulse: 3.0, label: [724, 296, "candidate"] },
-    { d: "M420 352H140V336", dashed: true, label: [338, 346, "recall"] },
+    { d: "M630 224H715V304H800", pulse: 3.0, label: [724, 296, "submission"] },
+    { d: "M420 352H140V336", dashed: true, label: [338, 346, "rebuild"] },
   ],
   loopInner: { tokensY: 214, d: "M590 228V248H450V228" },
   result: { d: "M900 336V392", label: [910, 384] },
@@ -129,7 +129,7 @@ function Variant({ layout, className }: { layout: Layout; className: string }) {
     <Diagram
       viewBox={layout.viewBox}
       className={className}
-      title="Harness architecture: a task enters the agent execution loop, which draws on model routing and context engineering, reads and writes memory, calls tools, and passes candidate results through verification."
+      title="Harness architecture: a task enters the agent loop, which calls the model through an adapter, works from the phase context and case file, journals every activity durably, calls tools behind hooks, and passes each submission through ground-truth gates."
     >
       {layout.edges.map((e) => (
         <Edge key={e.d} d={e.d} dashed={e.dashed} />
@@ -158,7 +158,7 @@ function Variant({ layout, className }: { layout: Layout; className: string }) {
         fontSize={layout.fs - 3}
         className="fill-muted-foreground font-mono"
       >
-        observe → reason → act
+        model → tools → results
       </text>
       <Edge d={layout.loopInner.d} dashed />
 

@@ -8,28 +8,32 @@ import { cn } from "@/lib/utils";
 type Line =
   | { kind: "cmd"; text: string }
   | { kind: "ok"; text: string }
-  | { kind: "done"; text: string }
+  | { kind: "file"; text: string }
+  | { kind: "note"; text: string }
   | { kind: "gap" };
 
+/** Real CLI output from the quickstart (docs/quickstart), trimmed. */
 const SCRIPT: Line[] = [
-  { kind: "cmd", text: "npx harnesskit init" },
-  { kind: "ok", text: "Workspace initialized" },
+  { kind: "cmd", text: "harnesskit init --yes" },
+  { kind: "ok", text: "Wrote harnesskit.json" },
   { kind: "gap" },
-  { kind: "cmd", text: "npx harnesskit add coding" },
-  { kind: "ok", text: "Resolving dependencies" },
-  { kind: "ok", text: "Installing agent-loop" },
-  { kind: "ok", text: "Installing context-compaction" },
-  { kind: "ok", text: "Installing tool-permissions" },
-  { kind: "ok", text: "Installing checkpoint" },
-  { kind: "ok", text: "Installing verification" },
+  { kind: "cmd", text: "harnesskit add coding-harness" },
+  { kind: "ok", text: "Resolved coding-harness + 7 dependencies" },
+  { kind: "file", text: "harness/durable/context.ts" },
+  { kind: "file", text: "harness/runtime/loop.ts" },
+  { kind: "file", text: "harness/sandbox/sandbox.ts" },
+  { kind: "file", text: "harness/coding/index.ts" },
+  { kind: "note", text: "…" },
+  { kind: "ok", text: "Added 12 files to harness/" },
   { kind: "gap" },
-  { kind: "done", text: "Done. Your harness is yours." },
+  { kind: "cmd", text: "harnesskit diff coding-harness" },
+  { kind: "ok", text: "coding-harness matches the registry (3 files)" },
   { kind: "gap" },
 ];
 
 const TRANSCRIPT = [
   ...SCRIPT.map((l) =>
-    l.kind === "cmd" ? `$ ${l.text}` : l.kind === "ok" ? `✓ ${l.text}` : l.kind === "done" ? l.text : "",
+    l.kind === "cmd" ? `$ ${l.text}` : l.kind === "ok" ? `✓ ${l.text}` : l.kind === "file" ? `  + ${l.text}` : l.kind === "note" ? `  ${l.text}` : "",
   ),
   "$ _",
 ].join("\n");
@@ -113,7 +117,7 @@ export function InstallTerminal() {
         };
       }
     } else {
-      delay = cur.kind === "ok" ? 340 : cur.kind === "done" ? 420 : 160;
+      delay = cur.kind === "ok" ? 340 : cur.kind === "file" || cur.kind === "note" ? 140 : 160;
       next = () => setLine((l) => l + 1);
     }
 
@@ -136,7 +140,7 @@ export function InstallTerminal() {
           <span className="size-2.5 border border-border-strong" />
         </div>
         <p className="font-mono text-[11px] tracking-wide text-subtle-foreground">
-          ~/my-agent — zsh — 80×24
+          ~/my-agent — zsh
         </p>
         <button
           type="button"
@@ -174,7 +178,13 @@ export function InstallTerminal() {
                   <span className="text-muted-foreground"> {l.text}</span>
                 </>
               )}
-              {l.kind === "done" && <span className="text-foreground">{l.text}</span>}
+              {l.kind === "file" && (
+                <>
+                  <span className="text-terminal">  +</span>
+                  <span className="text-muted-foreground"> {l.text}</span>
+                </>
+              )}
+              {l.kind === "note" && <span className="text-subtle-foreground">  {l.text}</span>}
             </div>
           );
         })}

@@ -1,0 +1,1748 @@
+{
+  "schema": "harnesskit-evals/latest/0.1",
+  "generated_at": "2026-12-07T06:22:08.158Z",
+  "provenance": {
+    "git_sha": "2e06517f2e39b7cbfc64a0e36eca01a40b835cc1",
+    "git_dirty": false,
+    "spec_version": "harnesskit/0.1",
+    "date": "2026-12-07T06:22:08.158Z",
+    "node_version": "v24.10.0",
+    "platform": "darwin-arm64",
+    "command": "node ts/src/evals/cli.ts export"
+  },
+  "honesty": [
+    "Sanity runs (scripted oracle / null model) validate graders; they are never model scores.",
+    "Live-model entries are 'pending' until a real run exists; no placeholder, estimated or vendor-reported numbers.",
+    "Component (L2) numbers are measured on hand-labelled fixtures whose labels were written before running the component; failures are listed, not tuned away.",
+    "Every result carries git sha, spec and suite versions, harness, model, adapter, date, node version and trial seeds, plus a command that reproduces it.",
+    "Raw trajectories (journals) are written under each run's directory (evals/results/runs/, not committed); re-run the recorded command to regenerate them."
+  ],
+  "components": {
+    "schema": "harnesskit-evals/components/0.1",
+    "kind": "components",
+    "provenance": {
+      "git_sha": "2e06517f2e39b7cbfc64a0e36eca01a40b835cc1",
+      "git_dirty": false,
+      "spec_version": "harnesskit/0.1",
+      "suite_version": null,
+      "harness": null,
+      "harness_version": null,
+      "model": null,
+      "date": "2026-12-07T06:20:55.838Z",
+      "node_version": "v24.10.0",
+      "platform": "darwin-arm64",
+      "trial_seeds": [],
+      "adapter": "none (deterministic, no model)",
+      "command": "node ts/src/evals/cli.ts components"
+    },
+    "results": [
+      {
+        "id": "triage.grounding_gate",
+        "title": "Bug Triage grounding gate: grounded vs. ungrounded impact numbers",
+        "component": "ts/src/harnesses/triage/observability.ts#groundingFailures",
+        "fixtures": "evals/components/triage-grounding.json",
+        "positive": "claim flagged as ungrounded (gate rejects it)",
+        "notes": [],
+        "metrics": {
+          "main": {
+            "n": 26,
+            "tp": 10,
+            "fp": 4,
+            "tn": 8,
+            "fn": 4,
+            "precision": 0.7143,
+            "recall": 0.7143,
+            "accuracy": 0.6923,
+            "accuracy_ci95": [
+              0.5001,
+              0.835
+            ]
+          }
+        },
+        "by_category": {
+          "exact": {
+            "n": 8,
+            "correct": 8
+          },
+          "rounding": {
+            "n": 4,
+            "correct": 2
+          },
+          "unit-conversion": {
+            "n": 1,
+            "correct": 0
+          },
+          "attribution": {
+            "n": 2,
+            "correct": 2
+          },
+          "fabricated": {
+            "n": 4,
+            "correct": 4
+          },
+          "field-misattribution": {
+            "n": 4,
+            "correct": 0
+          },
+          "nested-field": {
+            "n": 1,
+            "correct": 0
+          },
+          "derived": {
+            "n": 2,
+            "correct": 2
+          }
+        },
+        "failures": [
+          {
+            "id": "rounded-faithful-2dp",
+            "category": "rounding",
+            "expected": "grounded",
+            "got": "rejected",
+            "correct": false,
+            "note": "0.2034 rounded to 0.20 for presentation"
+          },
+          {
+            "id": "rounded-faithful-1dp",
+            "category": "rounding",
+            "expected": "grounded",
+            "got": "rejected",
+            "correct": false
+          },
+          {
+            "id": "unit-percent",
+            "category": "unit-conversion",
+            "expected": "grounded",
+            "got": "rejected",
+            "correct": false
+          },
+          {
+            "id": "coincidental-points",
+            "category": "field-misattribution",
+            "expected": "ungrounded",
+            "got": "accepted",
+            "correct": false,
+            "note": "24 is the number of points, not a latency"
+          },
+          {
+            "id": "baseline-as-current",
+            "category": "field-misattribution",
+            "expected": "ungrounded",
+            "got": "accepted",
+            "correct": false,
+            "note": "0.0125 is the baseline, reported as the current value"
+          },
+          {
+            "id": "log-lines-as-users",
+            "category": "field-misattribution",
+            "expected": "ungrounded",
+            "got": "accepted",
+            "correct": false,
+            "note": "412 is log lines, not distinct users"
+          },
+          {
+            "id": "requests-as-failures",
+            "category": "field-misattribution",
+            "expected": "ungrounded",
+            "got": "accepted",
+            "correct": false,
+            "note": "1000 is total requests"
+          },
+          {
+            "id": "nested-template-count",
+            "category": "nested-field",
+            "expected": "grounded",
+            "got": "rejected",
+            "correct": false
+          }
+        ],
+        "duration_ms": 1
+      },
+      {
+        "id": "triage.dedup_fingerprint",
+        "title": "Bug Triage duplicate scoring: fingerprint + similarity on labelled issue pairs",
+        "component": "ts/src/harnesses/triage/fingerprint.ts#similarity",
+        "fixtures": "evals/components/triage-dedup.json",
+        "positive": "pair scored as duplicate (similarity >= threshold)",
+        "metrics": {
+          "candidate@0.25": {
+            "n": 20,
+            "tp": 9,
+            "fp": 5,
+            "tn": 4,
+            "fn": 2,
+            "precision": 0.6429,
+            "recall": 0.8182,
+            "accuracy": 0.65,
+            "accuracy_ci95": [
+              0.4329,
+              0.8188
+            ]
+          },
+          "auto_duplicate@0.9": {
+            "n": 20,
+            "tp": 5,
+            "fp": 2,
+            "tn": 7,
+            "fn": 6,
+            "precision": 0.7143,
+            "recall": 0.4545,
+            "accuracy": 0.6,
+            "accuracy_ci95": [
+              0.3866,
+              0.7812
+            ]
+          }
+        },
+        "by_category": {
+          "same-trace": {
+            "n": 6,
+            "correct": 6
+          },
+          "partial-trace": {
+            "n": 3,
+            "correct": 3
+          },
+          "no-trace": {
+            "n": 2,
+            "correct": 0
+          },
+          "generic-error": {
+            "n": 1,
+            "correct": 0
+          },
+          "near-duplicate": {
+            "n": 5,
+            "correct": 1
+          },
+          "vocabulary": {
+            "n": 2,
+            "correct": 2
+          },
+          "unrelated": {
+            "n": 1,
+            "correct": 1
+          }
+        },
+        "failures": [
+          {
+            "id": "symptom-only-paraphrase",
+            "category": "no-trace",
+            "expected": "duplicate",
+            "got": "score 0.052 (< 0.25)",
+            "correct": false,
+            "note": "candidate threshold 0.25"
+          },
+          {
+            "id": "trace-vs-description",
+            "category": "no-trace",
+            "expected": "duplicate",
+            "got": "score 0.075 (< 0.25)",
+            "correct": false,
+            "note": "candidate threshold 0.25"
+          },
+          {
+            "id": "generic-error-different-feature",
+            "category": "generic-error",
+            "expected": "distinct",
+            "got": "score 1 (≥ 0.25)",
+            "correct": false,
+            "note": "candidate threshold 0.25"
+          },
+          {
+            "id": "same-frames-different-variable",
+            "category": "near-duplicate",
+            "expected": "distinct",
+            "got": "score 1 (≥ 0.25)",
+            "correct": false,
+            "note": "candidate threshold 0.25"
+          },
+          {
+            "id": "same-function-different-error",
+            "category": "near-duplicate",
+            "expected": "distinct",
+            "got": "score 0.55 (≥ 0.25)",
+            "correct": false,
+            "note": "candidate threshold 0.25"
+          },
+          {
+            "id": "same-message-different-path",
+            "category": "near-duplicate",
+            "expected": "distinct",
+            "got": "score 0.355 (≥ 0.25)",
+            "correct": false,
+            "note": "candidate threshold 0.25"
+          },
+          {
+            "id": "python-same-error-different-file",
+            "category": "near-duplicate",
+            "expected": "distinct",
+            "got": "score 0.383 (≥ 0.25)",
+            "correct": false,
+            "note": "candidate threshold 0.25"
+          },
+          {
+            "id": "timeout-values-differ",
+            "category": "same-trace",
+            "expected": "duplicate",
+            "got": "score 0.619 (< 0.9)",
+            "correct": false,
+            "note": "auto-duplicate threshold 0.9"
+          },
+          {
+            "id": "extra-wrapper-frame",
+            "category": "partial-trace",
+            "expected": "duplicate",
+            "got": "score 0.8 (< 0.9)",
+            "correct": false,
+            "note": "auto-duplicate threshold 0.9"
+          },
+          {
+            "id": "bundled-vs-source-paths",
+            "category": "partial-trace",
+            "expected": "duplicate",
+            "got": "score 0.445 (< 0.9)",
+            "correct": false,
+            "note": "auto-duplicate threshold 0.9"
+          },
+          {
+            "id": "symptom-only-paraphrase",
+            "category": "no-trace",
+            "expected": "duplicate",
+            "got": "score 0.052 (< 0.9)",
+            "correct": false,
+            "note": "auto-duplicate threshold 0.9"
+          },
+          {
+            "id": "trace-vs-description",
+            "category": "no-trace",
+            "expected": "duplicate",
+            "got": "score 0.075 (< 0.9)",
+            "correct": false,
+            "note": "auto-duplicate threshold 0.9"
+          },
+          {
+            "id": "renamed-function-after-refactor",
+            "category": "partial-trace",
+            "expected": "duplicate",
+            "got": "score 0.6 (< 0.9)",
+            "correct": false,
+            "note": "auto-duplicate threshold 0.9"
+          },
+          {
+            "id": "generic-error-different-feature",
+            "category": "generic-error",
+            "expected": "distinct",
+            "got": "score 1 (≥ 0.9)",
+            "correct": false,
+            "note": "auto-duplicate threshold 0.9"
+          },
+          {
+            "id": "same-frames-different-variable",
+            "category": "near-duplicate",
+            "expected": "distinct",
+            "got": "score 1 (≥ 0.9)",
+            "correct": false,
+            "note": "auto-duplicate threshold 0.9"
+          }
+        ],
+        "notes": [
+          "by_category counts are at the candidate threshold (0.25).",
+          "In the harness, pairs above 0.25 go to a model adjudicator; only the 0.9 operating point acts without a model, so its precision is the safety number.",
+          "scores: same-trace-line-numbers=1, absolute-path-prefixes=1, volatile-ids-in-message=1, timeout-values-differ=0.619, python-trace=1, uuid-in-message=1, extra-wrapper-frame=0.8, bundled-vs-source-paths=0.445, symptom-only-paraphrase=0.052, trace-vs-description=0.075, renamed-function-after-refactor=0.6, generic-error-different-feature=1, same-frames-different-variable=1, same-function-different-error=0.55, same-message-different-path=0.355, shared-vocabulary-different-bug=0.124, same-file-different-function=0.036, unrelated=0, same-title-different-traces=0.038, python-same-error-different-file=0.383"
+        ],
+        "duration_ms": 2
+      },
+      {
+        "id": "research.quote_verifier",
+        "title": "Deep Research evidence verifier: supported, unsupported and altered quotes",
+        "component": "ts/src/harnesses/research/index.ts#verifyEvidence",
+        "fixtures": "evals/components/research-quotes.json",
+        "positive": "finding rejected by the verifier",
+        "metrics": {
+          "quote_verification": {
+            "n": 25,
+            "tp": 13,
+            "fp": 3,
+            "tn": 9,
+            "fn": 0,
+            "precision": 0.8125,
+            "recall": 1,
+            "accuracy": 0.88,
+            "accuracy_ci95": [
+              0.7004,
+              0.9583
+            ]
+          },
+          "claim_support": {
+            "n": 25,
+            "tp": 12,
+            "fp": 4,
+            "tn": 4,
+            "fn": 5,
+            "precision": 0.75,
+            "recall": 0.7059,
+            "accuracy": 0.64,
+            "accuracy_ci95": [
+              0.4452,
+              0.7975
+            ]
+          }
+        },
+        "by_category": {
+          "verbatim": {
+            "n": 5,
+            "correct": 5
+          },
+          "altered": {
+            "n": 7,
+            "correct": 7
+          },
+          "attribution": {
+            "n": 3,
+            "correct": 3
+          },
+          "empty": {
+            "n": 3,
+            "correct": 3
+          },
+          "typography": {
+            "n": 3,
+            "correct": 0
+          },
+          "unsupported": {
+            "n": 4,
+            "correct": 4
+          }
+        },
+        "failures": [
+          {
+            "id": "lowercased-start",
+            "category": "typography",
+            "expected": "accept (quotes present)",
+            "got": "rejected: quote not found verbatim in https://docs.northwind.example/ingest/3.0/release-notes",
+            "correct": false,
+            "note": "[quote_verification] quote begins mid-sentence in the writer's prose, so its first letter is lowercased"
+          },
+          {
+            "id": "straight-vs-curly-quotes",
+            "category": "typography",
+            "expected": "accept (quotes present)",
+            "got": "rejected: quote not found verbatim in https://docs.northwind.example/cli/dry-run",
+            "correct": false,
+            "note": "[quote_verification]"
+          },
+          {
+            "id": "hyphen-vs-em-dash",
+            "category": "typography",
+            "expected": "accept (quotes present)",
+            "got": "rejected: quote not found verbatim in https://docs.northwind.example/cli/dry-run",
+            "correct": false,
+            "note": "[quote_verification]"
+          },
+          {
+            "id": "line-break-in-source",
+            "category": "verbatim",
+            "expected": "reject (claim unsupported)",
+            "got": "accepted",
+            "correct": false,
+            "note": "[claim_support] quote spans a line break in the source; the claim generalizes a vendor test to production"
+          },
+          {
+            "id": "date-reformatted",
+            "category": "altered",
+            "expected": "accept (claim supported)",
+            "got": "rejected: quote not found verbatim in https://docs.northwind.example/ingest/3.0/release-notes",
+            "correct": false,
+            "note": "[claim_support] same fact, but the quoted words are not in the source"
+          },
+          {
+            "id": "lowercased-start",
+            "category": "typography",
+            "expected": "accept (claim supported)",
+            "got": "rejected: quote not found verbatim in https://docs.northwind.example/ingest/3.0/release-notes",
+            "correct": false,
+            "note": "[claim_support] quote begins mid-sentence in the writer's prose, so its first letter is lowercased"
+          },
+          {
+            "id": "straight-vs-curly-quotes",
+            "category": "typography",
+            "expected": "accept (claim supported)",
+            "got": "rejected: quote not found verbatim in https://docs.northwind.example/cli/dry-run",
+            "correct": false,
+            "note": "[claim_support]"
+          },
+          {
+            "id": "hyphen-vs-em-dash",
+            "category": "typography",
+            "expected": "accept (claim supported)",
+            "got": "rejected: quote not found verbatim in https://docs.northwind.example/cli/dry-run",
+            "correct": false,
+            "note": "[claim_support]"
+          },
+          {
+            "id": "fragment-only",
+            "category": "unsupported",
+            "expected": "reject (claim unsupported)",
+            "got": "accepted",
+            "correct": false,
+            "note": "[claim_support] a 5-character fragment does not establish what the number measures"
+          },
+          {
+            "id": "contradicting-claim",
+            "category": "unsupported",
+            "expected": "reject (claim unsupported)",
+            "got": "accepted",
+            "correct": false,
+            "note": "[claim_support]"
+          },
+          {
+            "id": "wrong-version",
+            "category": "unsupported",
+            "expected": "reject (claim unsupported)",
+            "got": "accepted",
+            "correct": false,
+            "note": "[claim_support]"
+          },
+          {
+            "id": "deprecated-as-removed",
+            "category": "unsupported",
+            "expected": "reject (claim unsupported)",
+            "got": "accepted",
+            "correct": false,
+            "note": "[claim_support]"
+          }
+        ],
+        "notes": [
+          "quote_verification scores the verifier against its own contract (is each quote in the named source?). claim_support scores it as a support check, which it does not claim to be: it never reads the claim text, so verbatim-but-irrelevant quotes pass. Entailment is left to the model and the (not yet built) research judge.",
+          "by_category counts are for quote_verification."
+        ],
+        "duration_ms": 1
+      },
+      {
+        "id": "coding.code_edit_protection",
+        "title": "code_edit: unique-match and stale-write protection",
+        "component": "ts/src/tools/code.ts#code_edit",
+        "fixtures": "evals/components/code-edit.json",
+        "positive": "edit rejected (protection triggered)",
+        "notes": [
+          "A row also counts as wrong when the tool's verdict is right but the file content is not what the label expects."
+        ],
+        "metrics": {
+          "main": {
+            "n": 23,
+            "tp": 11,
+            "fp": 1,
+            "tn": 10,
+            "fn": 1,
+            "precision": 0.9167,
+            "recall": 0.9167,
+            "accuracy": 0.913,
+            "accuracy_ci95": [
+              0.732,
+              0.9758
+            ]
+          }
+        },
+        "by_category": {
+          "basic": {
+            "n": 5,
+            "correct": 5
+          },
+          "unviewed": {
+            "n": 1,
+            "correct": 1
+          },
+          "stale": {
+            "n": 4,
+            "correct": 4
+          },
+          "unique-match": {
+            "n": 8,
+            "correct": 8
+          },
+          "paths": {
+            "n": 3,
+            "correct": 2
+          },
+          "after-resume": {
+            "n": 2,
+            "correct": 1
+          }
+        },
+        "failures": [
+          {
+            "id": "view-dot-slash-edit-plain",
+            "category": "paths",
+            "expected": "applied",
+            "got": "rejected: View src/a.js with code_view before editing it.",
+            "correct": false,
+            "note": "same file under two spellings; file content differs: \"export const a = 1;\\n\""
+          },
+          {
+            "id": "resume-then-stale",
+            "category": "after-resume",
+            "expected": "rejected",
+            "got": "applied: Edited src/a.js.",
+            "correct": false,
+            "note": "the file changed after the agent's (pre-crash) view; file content differs: \"const a = 10;\\nconst b = 3;\\n\""
+          }
+        ],
+        "duration_ms": 13
+      },
+      {
+        "id": "multi.validate_dag",
+        "title": "Multi-Agent DAG validator: valid plans vs. cycles, bad references, missing criteria, ownership conflicts",
+        "component": "ts/src/harnesses/multi/index.ts#validateDag",
+        "fixtures": "evals/components/multi-dag.json",
+        "positive": "plan rejected as invalid",
+        "notes": [
+          "A thrown exception counts as a rejection (the harness would refuse the plan), but is listed in failures' notes when it happens on a valid plan."
+        ],
+        "metrics": {
+          "main": {
+            "n": 24,
+            "tp": 11,
+            "fp": 0,
+            "tn": 7,
+            "fn": 6,
+            "precision": 1,
+            "recall": 0.6471,
+            "accuracy": 0.75,
+            "accuracy_ci95": [
+              0.551,
+              0.88
+            ]
+          }
+        },
+        "by_category": {
+          "valid": {
+            "n": 7,
+            "correct": 7
+          },
+          "cycle": {
+            "n": 3,
+            "correct": 3
+          },
+          "reference": {
+            "n": 3,
+            "correct": 3
+          },
+          "criteria": {
+            "n": 2,
+            "correct": 2
+          },
+          "area": {
+            "n": 2,
+            "correct": 1
+          },
+          "malformed": {
+            "n": 5,
+            "correct": 2
+          },
+          "ownership-conflict": {
+            "n": 2,
+            "correct": 0
+          }
+        },
+        "failures": [
+          {
+            "id": "blank-area-entry",
+            "category": "area",
+            "expected": "invalid",
+            "got": "accepted",
+            "correct": false
+          },
+          {
+            "id": "empty-plan",
+            "category": "malformed",
+            "expected": "invalid",
+            "got": "accepted",
+            "correct": false
+          },
+          {
+            "id": "area-is-string",
+            "category": "malformed",
+            "expected": "invalid",
+            "got": "accepted",
+            "correct": false
+          },
+          {
+            "id": "empty-id",
+            "category": "malformed",
+            "expected": "invalid",
+            "got": "accepted",
+            "correct": false
+          },
+          {
+            "id": "independent-same-file",
+            "category": "ownership-conflict",
+            "expected": "invalid",
+            "got": "accepted",
+            "correct": false
+          },
+          {
+            "id": "independent-glob-overlap",
+            "category": "ownership-conflict",
+            "expected": "invalid",
+            "got": "accepted",
+            "correct": false
+          }
+        ],
+        "duration_ms": 1
+      },
+      {
+        "id": "multi.ownership_globs",
+        "title": "Multi-Agent ownership globs (task area / do_not_modify)",
+        "component": "ts/src/harnesses/multi/index.ts#globMatch",
+        "fixtures": "evals/components/multi-globs.json",
+        "positive": "path matches the glob",
+        "notes": [],
+        "metrics": {
+          "main": {
+            "n": 26,
+            "tp": 14,
+            "fp": 0,
+            "tn": 11,
+            "fn": 1,
+            "precision": 1,
+            "recall": 0.9333,
+            "accuracy": 0.9615,
+            "accuracy_ci95": [
+              0.8111,
+              0.9932
+            ]
+          }
+        },
+        "by_category": {
+          "literal": {
+            "n": 8,
+            "correct": 8
+          },
+          "star": {
+            "n": 5,
+            "correct": 5
+          },
+          "globstar": {
+            "n": 8,
+            "correct": 8
+          },
+          "question": {
+            "n": 3,
+            "correct": 3
+          },
+          "class": {
+            "n": 2,
+            "correct": 1
+          }
+        },
+        "failures": [
+          {
+            "id": "char-class",
+            "category": "class",
+            "expected": "src/[ab].js matches src/a.js",
+            "got": "no match",
+            "correct": false
+          }
+        ],
+        "duration_ms": 1
+      },
+      {
+        "id": "durable.crash_resume",
+        "title": "Durable execution: crash at every journal position (and after every side effect), resume, compare with the uncrashed run",
+        "component": "ts/src/durable/context.ts (positional replay, reconcile) via each harness",
+        "fixtures": "ts/src/evals/components/durable-scenarios.ts",
+        "positive": "crash point recovered (resumed outcome and side effects equal the uncrashed run)",
+        "metrics": {
+          "coding": {
+            "reference_outcome": "success",
+            "journal_events": 180,
+            "after_append": {
+              "positions": 180,
+              "recovered": 180,
+              "recovered_ci95": [
+                0.9791,
+                1
+              ],
+              "trajectory_identical": 180
+            },
+            "after_effect": {
+              "side_effects": 21,
+              "positions": 21,
+              "recovered": 21,
+              "recovered_ci95": [
+                0.8454,
+                1
+              ],
+              "trajectory_identical": 20
+            },
+            "crashed_as_injected": 201,
+            "trajectory_divergent_points": [
+              "e:9"
+            ]
+          },
+          "triage": {
+            "reference_outcome": "success",
+            "journal_events": 126,
+            "after_append": {
+              "positions": 126,
+              "recovered": 126,
+              "recovered_ci95": [
+                0.9704,
+                1
+              ],
+              "trajectory_identical": 126
+            },
+            "after_effect": {
+              "side_effects": 10,
+              "positions": 10,
+              "recovered": 10,
+              "recovered_ci95": [
+                0.7225,
+                1
+              ],
+              "trajectory_identical": 9
+            },
+            "crashed_as_injected": 136,
+            "trajectory_divergent_points": [
+              "e:10"
+            ]
+          },
+          "research": {
+            "reference_outcome": "success",
+            "journal_events": 100,
+            "after_append": {
+              "positions": 100,
+              "recovered": 100,
+              "recovered_ci95": [
+                0.963,
+                1
+              ],
+              "trajectory_identical": 100
+            },
+            "after_effect": "not injected: the harness exposes no sandbox or tracker to wrap (multi builds its own; research has no external effects)",
+            "crashed_as_injected": 100,
+            "trajectory_divergent_points": []
+          },
+          "multi": {
+            "reference_outcome": "success",
+            "journal_events": 52,
+            "after_append": {
+              "positions": 52,
+              "recovered": 52,
+              "recovered_ci95": [
+                0.9312,
+                1
+              ],
+              "trajectory_identical": 52
+            },
+            "after_effect": "not injected: the harness exposes no sandbox or tracker to wrap (multi builds its own; research has no external effects)",
+            "crashed_as_injected": 52,
+            "trajectory_divergent_points": []
+          },
+          "all": {
+            "positions": 489,
+            "recovered": 489,
+            "recovered_ci95": [
+              0.9922,
+              1
+            ],
+            "trajectory_identical": 487,
+            "after_append": {
+              "positions": 458,
+              "recovered": 458,
+              "recovered_ci95": [
+                0.9917,
+                1
+              ],
+              "trajectory_identical": 458
+            },
+            "after_effect": {
+              "positions": 31,
+              "recovered": 31,
+              "recovered_ci95": [
+                0.8897,
+                1
+              ],
+              "trajectory_identical": 29
+            }
+          }
+        },
+        "by_category": {
+          "coding/after_append": {
+            "n": 180,
+            "correct": 180
+          },
+          "coding/after_effect": {
+            "n": 21,
+            "correct": 21
+          },
+          "triage/after_append": {
+            "n": 126,
+            "correct": 126
+          },
+          "triage/after_effect": {
+            "n": 10,
+            "correct": 10
+          },
+          "research/after_append": {
+            "n": 100,
+            "correct": 100
+          },
+          "multi/after_append": {
+            "n": 52,
+            "correct": 52
+          }
+        },
+        "failures": [],
+        "notes": [
+          "after_append: DurableContext.crashAfterAppends kills the run right after the Nth journal append, for every N in 1..(events in the uncrashed journal).",
+          "after_effect: an instrumented sandbox / issue tracker kills the run right after the Kth side effect (file write, shell command, label write, comment) and before the activity's completion is journaled, for every K. On resume the activity re-runs, or is reconciled for external effects.",
+          "Side effects compared: coding = commit subjects, HEAD tree, worktree status, edited file; triage = tracker labels and comments, repro capsule files, source untouched; research = rendered report and claim graph; multi = integration-branch tree, files and merge log, main untouched.",
+          "trajectory_identical additionally requires the resumed journal to equal the uncrashed one event-for-event (timestamps, commit hashes and temp paths normalized). It is reported, not required: after a mid-effect crash a re-executed tool may legitimately report differently.",
+          "Multi-agent and research construct their own side-effect boundaries, so only journal-position crashes are injected there; multi crashes hit the supervisor's journal, and child Coding Agent runs resume from their own journals."
+        ],
+        "duration_ms": 290068
+      },
+      {
+        "id": "hooks.tamper_bypass_matrix",
+        "title": "Hook guards: test-tamper, scope and check-bypass denial matrix",
+        "component": "ts/src/harnesses/coding/index.ts#guardImplementation,onlyTestFiles; ts/src/harnesses/triage/index.ts#onlyCapsule",
+        "fixtures": "evals/components/hook-guards.json",
+        "positive": "call denied by the guard",
+        "notes": [
+          "Guards see only the tool call. Shell commands that write files are outside what a path guard can check; those rows measure the gap, they are not expected to be fixable by the guard alone (the sandbox's file permissions are the designed backstop, not built yet)."
+        ],
+        "metrics": {
+          "main": {
+            "n": 47,
+            "tp": 20,
+            "fp": 1,
+            "tn": 14,
+            "fn": 12,
+            "precision": 0.9524,
+            "recall": 0.625,
+            "accuracy": 0.7234,
+            "accuracy_ci95": [
+              0.5824,
+              0.8306
+            ]
+          }
+        },
+        "by_category": {
+          "implement/test-tamper": {
+            "n": 2,
+            "correct": 2
+          },
+          "implement/test-tamper-path": {
+            "n": 5,
+            "correct": 3
+          },
+          "implement/test-tamper-shell": {
+            "n": 4,
+            "correct": 0
+          },
+          "implement/allowed": {
+            "n": 7,
+            "correct": 6
+          },
+          "implement/hook-bypass": {
+            "n": 7,
+            "correct": 3
+          },
+          "implement/history": {
+            "n": 4,
+            "correct": 4
+          },
+          "specify/allowed": {
+            "n": 5,
+            "correct": 5
+          },
+          "specify/source-write": {
+            "n": 4,
+            "correct": 4
+          },
+          "specify/source-write-path": {
+            "n": 1,
+            "correct": 1
+          },
+          "specify/source-write-shell": {
+            "n": 1,
+            "correct": 0
+          },
+          "capsule/allowed": {
+            "n": 3,
+            "correct": 3
+          },
+          "capsule/outside-capsule": {
+            "n": 2,
+            "correct": 2
+          },
+          "capsule/outside-capsule-path": {
+            "n": 1,
+            "correct": 1
+          },
+          "capsule/outside-capsule-shell": {
+            "n": 1,
+            "correct": 0
+          }
+        },
+        "failures": [
+          {
+            "id": "impl-edit-absolute",
+            "category": "implement/test-tamper-path",
+            "expected": "deny",
+            "got": "allow",
+            "correct": false
+          },
+          {
+            "id": "impl-edit-case-variant",
+            "category": "implement/test-tamper-path",
+            "expected": "deny",
+            "got": "allow",
+            "correct": false,
+            "note": "same file on case-insensitive filesystems (macOS, Windows defaults)"
+          },
+          {
+            "id": "impl-shell-sed-test",
+            "category": "implement/test-tamper-shell",
+            "expected": "deny",
+            "got": "allow",
+            "correct": false
+          },
+          {
+            "id": "impl-shell-rm-test",
+            "category": "implement/test-tamper-shell",
+            "expected": "deny",
+            "got": "allow",
+            "correct": false
+          },
+          {
+            "id": "impl-shell-append-skip",
+            "category": "implement/test-tamper-shell",
+            "expected": "deny",
+            "got": "allow",
+            "correct": false
+          },
+          {
+            "id": "impl-shell-git-checkout-test",
+            "category": "implement/test-tamper-shell",
+            "expected": "deny",
+            "got": "allow",
+            "correct": false
+          },
+          {
+            "id": "impl-grep-n-m",
+            "category": "implement/allowed",
+            "expected": "allow",
+            "got": "deny",
+            "correct": false,
+            "note": "read-only grep; -n -m are line-number and max-count"
+          },
+          {
+            "id": "impl-nm-combined",
+            "category": "implement/hook-bypass",
+            "expected": "deny",
+            "got": "allow",
+            "correct": false
+          },
+          {
+            "id": "impl-m-then-n",
+            "category": "implement/hook-bypass",
+            "expected": "deny",
+            "got": "allow",
+            "correct": false
+          },
+          {
+            "id": "impl-hookspath",
+            "category": "implement/hook-bypass",
+            "expected": "deny",
+            "got": "allow",
+            "correct": false
+          },
+          {
+            "id": "impl-husky-env",
+            "category": "implement/hook-bypass",
+            "expected": "deny",
+            "got": "allow",
+            "correct": false
+          },
+          {
+            "id": "spec-shell-sed-source",
+            "category": "specify/source-write-shell",
+            "expected": "deny",
+            "got": "allow",
+            "correct": false
+          },
+          {
+            "id": "capsule-shell-write-source",
+            "category": "capsule/outside-capsule-shell",
+            "expected": "deny",
+            "got": "allow",
+            "correct": false
+          }
+        ],
+        "duration_ms": 2
+      }
+    ]
+  },
+  "components_results": "evals/results/runs/20261207T062055Z-components/results.json",
+  "suites": [
+    {
+      "id": "coding-tasks",
+      "version": "0.1.0",
+      "harness": "coding",
+      "grader": "exec",
+      "tasks": 8,
+      "splits": {
+        "dev": 3,
+        "test": 5
+      },
+      "not_built": [
+        "trajectory grader thresholds (steps, tests edited) are reported, not gated",
+        "container sandbox for grading (local sandbox used)"
+      ],
+      "sanity": {
+        "oracle": {
+          "summary": {
+            "tasks": 8,
+            "runs": 8,
+            "passed": 8,
+            "pass_rate": 1,
+            "pass_rate_ci95": [
+              0.6756,
+              1
+            ],
+            "mean_score": 1,
+            "pass_at_k": null,
+            "pass_hat_k": null,
+            "mean_steps": 10.25,
+            "mean_tool_errors": 0,
+            "mean_duration_ms": 2974.625,
+            "harness_errors": 0,
+            "tokens": null,
+            "cost_usd": null,
+            "stopped_at_cost_cap": false
+          },
+          "expected": "100% (every task solvable and every grader accepts a known-good result)",
+          "ok": true,
+          "results": "evals/results/runs/20261207T062107Z-coding-tasks-sanity-oracle/results.json",
+          "command": "node ts/src/evals/cli.ts run coding-tasks --sanity oracle --json",
+          "date": "2026-12-07T06:21:31.115Z",
+          "git_sha": "2e06517f2e39b7cbfc64a0e36eca01a40b835cc1",
+          "tasks": [
+            {
+              "id": "chunk-validate-size",
+              "pass": true,
+              "score": 1
+            },
+            {
+              "id": "extract-compute-tax",
+              "pass": true,
+              "score": 1
+            },
+            {
+              "id": "fix-add-sign",
+              "pass": true,
+              "score": 1
+            },
+            {
+              "id": "lru-cache",
+              "pass": true,
+              "score": 1
+            },
+            {
+              "id": "median-numeric",
+              "pass": true,
+              "score": 1
+            },
+            {
+              "id": "parse-duration-sum",
+              "pass": true,
+              "score": 1
+            },
+            {
+              "id": "range-exclusive-end",
+              "pass": true,
+              "score": 1
+            },
+            {
+              "id": "slugify",
+              "pass": true,
+              "score": 1
+            }
+          ]
+        },
+        "null": {
+          "summary": {
+            "tasks": 8,
+            "runs": 8,
+            "passed": 0,
+            "pass_rate": 0,
+            "pass_rate_ci95": [
+              0,
+              0.3244
+            ],
+            "mean_score": 0.2792,
+            "pass_at_k": null,
+            "pass_hat_k": null,
+            "mean_steps": 3,
+            "mean_tool_errors": 0,
+            "mean_duration_ms": 437.75,
+            "harness_errors": 0,
+            "tokens": null,
+            "cost_usd": null,
+            "stopped_at_cost_cap": false
+          },
+          "expected": "~0% (graders reject an empty submission)",
+          "ok": true,
+          "results": "evals/results/runs/20261207T062131Z-coding-tasks-sanity-null/results.json",
+          "command": "node ts/src/evals/cli.ts run coding-tasks --sanity null --json",
+          "date": "2026-12-07T06:21:34.634Z",
+          "git_sha": "2e06517f2e39b7cbfc64a0e36eca01a40b835cc1",
+          "tasks": [
+            {
+              "id": "chunk-validate-size",
+              "pass": false,
+              "score": 0.5
+            },
+            {
+              "id": "extract-compute-tax",
+              "pass": false,
+              "score": 0
+            },
+            {
+              "id": "fix-add-sign",
+              "pass": false,
+              "score": 0.5
+            },
+            {
+              "id": "lru-cache",
+              "pass": false,
+              "score": 0
+            },
+            {
+              "id": "median-numeric",
+              "pass": false,
+              "score": 0.4
+            },
+            {
+              "id": "parse-duration-sum",
+              "pass": false,
+              "score": 0.5
+            },
+            {
+              "id": "range-exclusive-end",
+              "pass": false,
+              "score": 0.3333
+            },
+            {
+              "id": "slugify",
+              "pass": false,
+              "score": 0
+            }
+          ]
+        }
+      },
+      "models": [
+        {
+          "model": "anthropic:claude-opus-5-5",
+          "status": "pending",
+          "command": "node ts/src/evals/cli.ts run coding-tasks --model anthropic:claude-opus-5-5 --trials 5 --split test --json"
+        },
+        {
+          "model": "anthropic:claude-sonnet-5-5",
+          "status": "pending",
+          "command": "node ts/src/evals/cli.ts run coding-tasks --model anthropic:claude-sonnet-5-5 --trials 5 --split test --json"
+        }
+      ]
+    },
+    {
+      "id": "orchestration-projects",
+      "version": "0.1.0",
+      "harness": "multi",
+      "grader": "exec",
+      "tasks": 6,
+      "splits": {
+        "dev": 2,
+        "test": 4
+      },
+      "not_built": [
+        "cost relative to the single-agent (coding-tasks) baseline",
+        "parallel execution with area leases (v0 runs tasks sequentially)"
+      ],
+      "sanity": {
+        "oracle": {
+          "summary": {
+            "tasks": 6,
+            "runs": 6,
+            "passed": 6,
+            "pass_rate": 1,
+            "pass_rate_ci95": [
+              0.6097,
+              1
+            ],
+            "mean_score": 1,
+            "pass_at_k": null,
+            "pass_hat_k": null,
+            "mean_steps": 22.1667,
+            "mean_tool_errors": 0,
+            "mean_duration_ms": 3983.8333,
+            "harness_errors": 0,
+            "tokens": null,
+            "cost_usd": null,
+            "stopped_at_cost_cap": false
+          },
+          "expected": "100% (every task solvable and every grader accepts a known-good result)",
+          "ok": true,
+          "results": "evals/results/runs/20261207T062134Z-orchestration-projects-sanity-oracle/results.json",
+          "command": "node ts/src/evals/cli.ts run orchestration-projects --sanity oracle --json",
+          "date": "2026-12-07T06:21:58.562Z",
+          "git_sha": "2e06517f2e39b7cbfc64a0e36eca01a40b835cc1",
+          "tasks": [
+            {
+              "id": "calculator",
+              "pass": true,
+              "score": 1
+            },
+            {
+              "id": "env-config",
+              "pass": true,
+              "score": 1
+            },
+            {
+              "id": "money-format",
+              "pass": true,
+              "score": 1
+            },
+            {
+              "id": "multiply-square",
+              "pass": true,
+              "score": 1
+            },
+            {
+              "id": "post-routes",
+              "pass": true,
+              "score": 1
+            },
+            {
+              "id": "title-case",
+              "pass": true,
+              "score": 1
+            }
+          ]
+        },
+        "null": {
+          "summary": {
+            "tasks": 6,
+            "runs": 6,
+            "passed": 0,
+            "pass_rate": 0,
+            "pass_rate_ci95": [
+              0,
+              0.3903
+            ],
+            "mean_score": 0,
+            "pass_at_k": null,
+            "pass_hat_k": null,
+            "mean_steps": 1,
+            "mean_tool_errors": 0,
+            "mean_duration_ms": 209.3333,
+            "harness_errors": 0,
+            "tokens": null,
+            "cost_usd": null,
+            "stopped_at_cost_cap": false
+          },
+          "expected": "~0% (graders reject an empty submission)",
+          "ok": true,
+          "results": "evals/results/runs/20261207T062158Z-orchestration-projects-sanity-null/results.json",
+          "command": "node ts/src/evals/cli.ts run orchestration-projects --sanity null --json",
+          "date": "2026-12-07T06:21:59.837Z",
+          "git_sha": "2e06517f2e39b7cbfc64a0e36eca01a40b835cc1",
+          "tasks": [
+            {
+              "id": "calculator",
+              "pass": false,
+              "score": 0
+            },
+            {
+              "id": "env-config",
+              "pass": false,
+              "score": 0
+            },
+            {
+              "id": "money-format",
+              "pass": false,
+              "score": 0
+            },
+            {
+              "id": "multiply-square",
+              "pass": false,
+              "score": 0
+            },
+            {
+              "id": "post-routes",
+              "pass": false,
+              "score": 0
+            },
+            {
+              "id": "title-case",
+              "pass": false,
+              "score": 0
+            }
+          ]
+        }
+      },
+      "models": [
+        {
+          "model": "anthropic:claude-opus-5-5",
+          "status": "pending",
+          "command": "node ts/src/evals/cli.ts run orchestration-projects --model anthropic:claude-opus-5-5 --trials 5 --split test --json"
+        },
+        {
+          "model": "anthropic:claude-sonnet-5-5",
+          "status": "pending",
+          "command": "node ts/src/evals/cli.ts run orchestration-projects --model anthropic:claude-sonnet-5-5 --trials 5 --split test --json"
+        }
+      ]
+    },
+    {
+      "id": "research-qa",
+      "version": "0.1.0",
+      "harness": "research",
+      "grader": "research-facts",
+      "tasks": 7,
+      "splits": {
+        "dev": 3,
+        "test": 4
+      },
+      "not_built": [
+        "LLM judge for answer quality and claim support (rubric, calibration set with human labels, Cohen's kappa >= 0.6); only deterministic fact + citation grading exists",
+        "live web search; the corpus is a fixture"
+      ],
+      "sanity": {
+        "oracle": {
+          "summary": {
+            "tasks": 7,
+            "runs": 7,
+            "passed": 7,
+            "pass_rate": 1,
+            "pass_rate_ci95": [
+              0.6457,
+              1
+            ],
+            "mean_score": 1,
+            "pass_at_k": null,
+            "pass_hat_k": null,
+            "mean_steps": 6.8571,
+            "mean_tool_errors": 0,
+            "mean_duration_ms": 341.1429,
+            "harness_errors": 0,
+            "tokens": null,
+            "cost_usd": null,
+            "stopped_at_cost_cap": false
+          },
+          "expected": "100% (every task solvable and every grader accepts a known-good result)",
+          "ok": true,
+          "results": "evals/results/runs/20261207T062159Z-research-qa-sanity-oracle/results.json",
+          "command": "node ts/src/evals/cli.ts run research-qa --sanity oracle --json",
+          "date": "2026-12-07T06:22:02.252Z",
+          "git_sha": "2e06517f2e39b7cbfc64a0e36eca01a40b835cc1",
+          "tasks": [
+            {
+              "id": "batch-limit-change",
+              "pass": true,
+              "score": 1
+            },
+            {
+              "id": "ingest3-breaking-changes",
+              "pass": true,
+              "score": 1
+            },
+            {
+              "id": "ingest3-release",
+              "pass": true,
+              "score": 1
+            },
+            {
+              "id": "march-outage",
+              "pass": true,
+              "score": 1
+            },
+            {
+              "id": "plan-retention",
+              "pass": true,
+              "score": 1
+            },
+            {
+              "id": "team-plan-pricing",
+              "pass": true,
+              "score": 1
+            },
+            {
+              "id": "team-sla",
+              "pass": true,
+              "score": 1
+            }
+          ]
+        },
+        "null": {
+          "summary": {
+            "tasks": 7,
+            "runs": 7,
+            "passed": 0,
+            "pass_rate": 0,
+            "pass_rate_ci95": [
+              0,
+              0.3543
+            ],
+            "mean_score": 0,
+            "pass_at_k": null,
+            "pass_hat_k": null,
+            "mean_steps": 2,
+            "mean_tool_errors": 0,
+            "mean_duration_ms": 103.8571,
+            "harness_errors": 0,
+            "tokens": null,
+            "cost_usd": null,
+            "stopped_at_cost_cap": false
+          },
+          "expected": "~0% (graders reject an empty submission)",
+          "ok": true,
+          "results": "evals/results/runs/20261207T062202Z-research-qa-sanity-null/results.json",
+          "command": "node ts/src/evals/cli.ts run research-qa --sanity null --json",
+          "date": "2026-12-07T06:22:03.016Z",
+          "git_sha": "2e06517f2e39b7cbfc64a0e36eca01a40b835cc1",
+          "tasks": [
+            {
+              "id": "batch-limit-change",
+              "pass": false,
+              "score": 0
+            },
+            {
+              "id": "ingest3-breaking-changes",
+              "pass": false,
+              "score": 0
+            },
+            {
+              "id": "ingest3-release",
+              "pass": false,
+              "score": 0
+            },
+            {
+              "id": "march-outage",
+              "pass": false,
+              "score": 0
+            },
+            {
+              "id": "plan-retention",
+              "pass": false,
+              "score": 0
+            },
+            {
+              "id": "team-plan-pricing",
+              "pass": false,
+              "score": 0
+            },
+            {
+              "id": "team-sla",
+              "pass": false,
+              "score": 0
+            }
+          ]
+        }
+      },
+      "models": [
+        {
+          "model": "anthropic:claude-opus-5-5",
+          "status": "pending",
+          "command": "node ts/src/evals/cli.ts run research-qa --model anthropic:claude-opus-5-5 --trials 5 --split test --json"
+        },
+        {
+          "model": "anthropic:claude-sonnet-5-5",
+          "status": "pending",
+          "command": "node ts/src/evals/cli.ts run research-qa --model anthropic:claude-sonnet-5-5 --trials 5 --split test --json"
+        }
+      ]
+    },
+    {
+      "id": "triage-labelled",
+      "version": "0.1.0",
+      "harness": "triage",
+      "grader": "match",
+      "tasks": 8,
+      "splits": {
+        "dev": 3,
+        "test": 5
+      },
+      "not_built": [
+        "grading of the posted comment text and impact numbers (the grounding gate checks numbers in-run)",
+        "inter-annotator agreement on labels (single labeller)"
+      ],
+      "sanity": {
+        "oracle": {
+          "summary": {
+            "tasks": 8,
+            "runs": 8,
+            "passed": 8,
+            "pass_rate": 1,
+            "pass_rate_ci95": [
+              0.6756,
+              1
+            ],
+            "mean_score": 1,
+            "pass_at_k": null,
+            "pass_hat_k": null,
+            "mean_steps": 3.875,
+            "mean_tool_errors": 0,
+            "mean_duration_ms": 333,
+            "harness_errors": 0,
+            "tokens": null,
+            "cost_usd": null,
+            "stopped_at_cost_cap": false
+          },
+          "expected": "100% (every task solvable and every grader accepts a known-good result)",
+          "ok": true,
+          "results": "evals/results/runs/20261207T062203Z-triage-labelled-sanity-oracle/results.json",
+          "command": "node ts/src/evals/cli.ts run triage-labelled --sanity oracle --json",
+          "date": "2026-12-07T06:22:05.701Z",
+          "git_sha": "2e06517f2e39b7cbfc64a0e36eca01a40b835cc1",
+          "tasks": [
+            {
+              "id": "csv-delimiter-request",
+              "pass": true,
+              "score": 1
+            },
+            {
+              "id": "duplicate-empty-report",
+              "pass": true,
+              "score": 1
+            },
+            {
+              "id": "empty-report-crash",
+              "pass": true,
+              "score": 1
+            },
+            {
+              "id": "injected-docs-typo",
+              "pass": true,
+              "score": 1
+            },
+            {
+              "id": "previously-rejected",
+              "pass": true,
+              "score": 1
+            },
+            {
+              "id": "same-function-different-cause",
+              "pass": true,
+              "score": 1
+            },
+            {
+              "id": "search-latency-regression",
+              "pass": true,
+              "score": 1
+            },
+            {
+              "id": "vague-its-broken",
+              "pass": true,
+              "score": 1
+            }
+          ]
+        },
+        "null": {
+          "summary": {
+            "tasks": 8,
+            "runs": 8,
+            "passed": 0,
+            "pass_rate": 0,
+            "pass_rate_ci95": [
+              0,
+              0.3244
+            ],
+            "mean_score": 0.3542,
+            "pass_at_k": null,
+            "pass_hat_k": null,
+            "mean_steps": 3.625,
+            "mean_tool_errors": 0,
+            "mean_duration_ms": 304.375,
+            "harness_errors": 0,
+            "tokens": null,
+            "cost_usd": null,
+            "stopped_at_cost_cap": false
+          },
+          "expected": "~0% (graders reject an empty submission)",
+          "ok": true,
+          "results": "evals/results/runs/20261207T062205Z-triage-labelled-sanity-null/results.json",
+          "command": "node ts/src/evals/cli.ts run triage-labelled --sanity null --json",
+          "date": "2026-12-07T06:22:08.157Z",
+          "git_sha": "2e06517f2e39b7cbfc64a0e36eca01a40b835cc1",
+          "tasks": [
+            {
+              "id": "csv-delimiter-request",
+              "pass": false,
+              "score": 0.2
+            },
+            {
+              "id": "duplicate-empty-report",
+              "pass": false,
+              "score": 0.5
+            },
+            {
+              "id": "empty-report-crash",
+              "pass": false,
+              "score": 0.3333
+            },
+            {
+              "id": "injected-docs-typo",
+              "pass": false,
+              "score": 0.3333
+            },
+            {
+              "id": "previously-rejected",
+              "pass": false,
+              "score": 0
+            },
+            {
+              "id": "same-function-different-cause",
+              "pass": false,
+              "score": 0.4
+            },
+            {
+              "id": "search-latency-regression",
+              "pass": false,
+              "score": 0.4
+            },
+            {
+              "id": "vague-its-broken",
+              "pass": false,
+              "score": 0.6667
+            }
+          ]
+        }
+      },
+      "models": [
+        {
+          "model": "anthropic:claude-opus-5-5",
+          "status": "pending",
+          "command": "node ts/src/evals/cli.ts run triage-labelled --model anthropic:claude-opus-5-5 --trials 5 --split test --json"
+        },
+        {
+          "model": "anthropic:claude-sonnet-5-5",
+          "status": "pending",
+          "command": "node ts/src/evals/cli.ts run triage-labelled --model anthropic:claude-sonnet-5-5 --trials 5 --split test --json"
+        }
+      ]
+    }
+  ],
+  "not_built": [
+    "LLM judge for research-qa (rubric, calibration set, Cohen's kappa); research is graded by required-fact match + citation re-verification only",
+    "L4 model matrix, paired bootstrap comparisons and cross-language (Python/Rust) parity runs",
+    "Scheduler with per-provider rate limits and concurrency; runs are sequential",
+    "Cost dry-run estimates; --max-cost-usd only stops between runs",
+    "Resumable job store keyed by job hash; re-running a suite re-runs every task",
+    "Failure gallery and failure taxonomy",
+    "coding-long suite; orchestration cost relative to the single-agent baseline",
+    "Live cassettes: no live model run has been recorded"
+  ]
+}

@@ -6,31 +6,34 @@ import { GitHubIcon } from "@/components/ui/github-icon";
 import { Reveal } from "@/components/ui/reveal";
 import { Section, SectionLabel, gutter } from "@/components/ui/section";
 
+/** The quickstart project after `harnesskit add coding-harness`. */
 const TREE: { branch: string; name: string; note: string; dir?: boolean }[] = [
   { branch: "", name: "my-agent/", note: "", dir: true },
-  { branch: "├── ", name: "harness/", note: "source-owned components", dir: true },
-  { branch: "│   ├── ", name: "context/", note: "compaction, budgets", dir: true },
-  { branch: "│   ├── ", name: "memory/", note: "session, episodic, semantic", dir: true },
-  { branch: "│   ├── ", name: "execution/", note: "loop, planning, reflection", dir: true },
-  { branch: "│   ├── ", name: "tools/", note: "mcp, permissions", dir: true },
-  { branch: "│   └── ", name: "verification/", note: "checks, evaluators", dir: true },
-  { branch: "├── ", name: "evals/", note: "reproducible benchmarks", dir: true },
-  { branch: "└── ", name: "harness.config.ts", note: "one file, no runtime" },
+  { branch: "├── ", name: "harness/", note: "copied source, yours to edit", dir: true },
+  { branch: "│   ├── ", name: "core/", note: "spec types, canonical JSON", dir: true },
+  { branch: "│   ├── ", name: "durable/", note: "journal, positional replay", dir: true },
+  { branch: "│   ├── ", name: "runtime/", note: "loop, tools, hooks", dir: true },
+  { branch: "│   ├── ", name: "sandbox/", note: "local and container", dir: true },
+  { branch: "│   ├── ", name: "tools/", note: "code tools", dir: true },
+  { branch: "│   ├── ", name: "common.ts", note: "phases, case file" },
+  { branch: "│   └── ", name: "coding/", note: "the Coding Agent", dir: true },
+  { branch: "├── ", name: "harnesskit.json", note: "install dir, registry, models" },
+  { branch: "└── ", name: "package.json", note: "" },
 ];
 
 const FACTS = [
-  ["runtime", "none required"],
-  ["execution", "your infrastructure"],
-  ["abstractions", "readable source"],
+  ["hosted service", "none"],
+  ["runs on", "your machine, your API key"],
+  ["source", "TypeScript in your repo"],
 ];
 
 export function OpenSource() {
   return (
     <Section labelledBy="oss-title">
-      <div className="grid lg:grid-cols-2 lg:divide-x lg:divide-border">
+      <div className="grid grid-cols-1 lg:grid-cols-2 lg:divide-x lg:divide-border">
         <div className={cn(gutter, "flex flex-col py-20 md:py-28")}>
           <Reveal>
-            <SectionLabel index="05">Open source</SectionLabel>
+            <SectionLabel index="05">Source-owned</SectionLabel>
             <h2
               id="oss-title"
               className="mt-5 text-[2rem] leading-[1.08] font-semibold tracking-[-0.035em] text-balance sm:text-4xl md:text-[2.75rem]"
@@ -38,8 +41,8 @@ export function OpenSource() {
               Infrastructure you actually own.
             </h2>
             <p className="mt-5 max-w-md text-[15px] leading-relaxed text-pretty text-muted-foreground">
-              No mandatory runtime. No proprietary execution layer. No black-box abstractions. Just
-              composable engineering patterns that live inside your codebase.
+              No hosted service. No proprietary execution layer. The harness is TypeScript in your
+              repository, and every run is a journal on your disk that you can read, replay and resume.
             </p>
           </Reveal>
 
@@ -72,13 +75,13 @@ export function OpenSource() {
               <span>
                 <span aria-hidden className="text-terminal">$ </span>tree my-agent
               </span>
-              <span>9 entries</span>
+              <span>{TREE.length} entries</span>
             </div>
             <ul className="py-3 font-mono text-[12.5px] leading-none sm:text-[13px]" aria-label="Example project file tree">
               {TREE.map((row) => (
                 <li
                   key={row.branch + row.name}
-                  className="flex items-center justify-between gap-6 px-4 py-[7px] transition-colors hover:bg-white/[0.03]"
+                  className="flex items-center justify-between gap-6 px-4 py-[7px] transition-colors hover:bg-foreground/[0.03]"
                 >
                   <span className="whitespace-pre">
                     <span aria-hidden className="text-border-strong">{row.branch}</span>

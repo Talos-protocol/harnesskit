@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Wordmark } from "@/components/ui/logo";
 import { site } from "@/lib/site";
 
@@ -5,28 +6,27 @@ const GROUPS = [
   {
     title: "Product",
     links: [
-      ["Registry", "#registry"],
-      ["Harnesses", "#harnesses"],
-      ["Benchmarks", "#benchmarks"],
-      ["Pricing", "#pricing"],
+      ["Registry", "/registry"],
+      ["Harnesses", "/harnesses"],
+      ["Benchmarks", "/benchmarks"],
+      ["Pricing", "/pricing"],
     ],
   },
   {
     title: "Resources",
     links: [
-      ["Documentation", "#docs"],
-      ["Architecture guides", "#guides"],
-      ["Changelog", "#changelog"],
-      ["Examples", "#examples"],
+      ["Documentation", "/docs"],
+      ["Guides", "/docs/guides"],
+      ["CLI reference", "/docs/cli"],
+      ["Status and roadmap", "/docs/status"],
     ],
   },
   {
     title: "Community",
     links: [
       ["GitHub", site.github],
-      ["Discussions", "#discussions"],
-      ["Contributing", "#contributing"],
-      ["Security", "#security"],
+      ["Contributing", "/docs/contributing"],
+      ["Security", "/docs/security"],
     ],
   },
 ];
@@ -36,13 +36,13 @@ export function Footer() {
     <footer className="frame border-t border-border md:border-x">
       <div className="grid gap-px bg-border sm:grid-cols-2 lg:grid-cols-4">
         <div className="flex flex-col justify-between gap-10 bg-background px-4 py-10 sm:px-6 lg:px-12">
-          <a href="#top" aria-label="HarnessKit home" className="w-fit">
+          <Link href="/" aria-label="HarnessKit home" className="w-fit">
             <Wordmark />
-          </a>
+          </Link>
           <p className="font-mono text-[11px] leading-relaxed text-subtle-foreground">
-            Built for builders.
+            Early development.
             <br />
-            Designed for intelligence.
+            Not ready for production use.
           </p>
         </div>
         {GROUPS.map((g) => (
@@ -67,7 +67,7 @@ export function Footer() {
         <span>© 2026 HarnessKit</span>
         <span className="flex items-center gap-2">
           <span aria-hidden className="size-1.5 bg-terminal" />
-          Open source agent infrastructure
+          Source-owned agent infrastructure
         </span>
       </div>
     </footer>

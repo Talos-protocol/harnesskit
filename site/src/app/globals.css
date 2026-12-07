@@ -2,7 +2,8 @@
 
 /*
  * HarnessKit design tokens.
- * The site is intentionally dark-only: the palette is the brand.
+ * Dark is the brand default; a light palette follows prefers-color-scheme.
+ * Components use tokens only, so both schemes share every rule below.
  */
 :root {
   color-scheme: dark;
@@ -17,7 +18,26 @@
   --border-strong: #3a3a3f;
   --terminal: #86efac;
   --ring: #fafafa;
+  --dot: #2a2a2e;
   --radius: 0px;
+}
+
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+
+    --background: #fafafa;
+    --foreground: #0a0a0a;
+    --card: #ffffff;
+    --muted: #f4f4f5;
+    --muted-foreground: #52525b; /* 7.4:1 on background */
+    --subtle-foreground: #6b6b74; /* 5.1:1 on background */
+    --border: #e4e4e7;
+    --border-strong: #cfcfd6;
+    --terminal: #15803d; /* 4.8:1 on background */
+    --ring: #0a0a0a;
+    --dot: #d4d4d8;
+  }
 }
 
 @theme inline {
@@ -71,6 +91,10 @@
     color: var(--background);
   }
 
+  :where(h2, h3)[id] {
+    scroll-margin-top: 5rem;
+  }
+
   :focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
@@ -109,7 +133,7 @@
 
 /* Dot-matrix fill, used inside diagram panels */
 @utility bg-dots {
-  background-image: radial-gradient(circle, #2a2a2e 1px, transparent 1.2px);
+  background-image: radial-gradient(circle, var(--dot) 1px, transparent 1.2px);
   background-size: 16px 16px;
 }
 

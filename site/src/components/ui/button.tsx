@@ -12,8 +12,8 @@ export const buttonVariants = cva(
       variant: {
         default: "bg-foreground text-background hover:bg-foreground/85",
         outline:
-          "border border-border-strong bg-transparent text-foreground hover:border-foreground/40 hover:bg-white/[0.04]",
-        ghost: "text-muted-foreground hover:bg-white/[0.05] hover:text-foreground",
+          "border border-border-strong bg-transparent text-foreground hover:border-foreground/40 hover:bg-foreground/[0.04]",
+        ghost: "text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground",
       },
       size: {
         sm: "h-8 px-3 text-[13px]",

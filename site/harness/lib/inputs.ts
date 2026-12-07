@@ -25,6 +25,8 @@ export function loadEvalResults(repoRoot: string): { json: unknown; entries: Ben
   const file = path.join(repoRoot, EVALS_RESULTS);
   if (!existsSync(file)) return { missing: `${EVALS_RESULTS} not found` };
   const json = JSON.parse(readFileSync(file, "utf8"));
+  const latest = latestEntries(json);
+  if (latest) return { json, entries: latest };
   const list = pickArray(json, ["entries", "results", "runs", "rows", "benchmarks", "items"]);
   const entries = list.map((e, i) => {
     const o = (e ?? {}) as Record<string, unknown>;
@@ -35,6 +37,40 @@ export function loadEvalResults(repoRoot: string): { json: unknown; entries: Ben
   return { json, entries };
 }
 
+/**
+ * The evals export format (`"schema": "harnesskit-evals/latest/<v>"`, written by
+ * `node ts/src/evals/cli.ts export`) nests its results, so the generic loader
+ * would find no entries and every pending check would pass vacuously. Its
+ * entries, with the ids pages use in data-benchmark-id:
+ *
+ * - `<component eval id>` for each L2 result (`components.results[]`), status "measured";
+ * - `<suite>/sanity/oracle` and `<suite>/sanity/null`, status "sanity";
+ * - `<suite>/<model>` for each expected live-model run, with its own status ("pending").
+ */
+function latestEntries(json: unknown): BenchmarkEntry[] | null {
+  const o = (json ?? {}) as Record<string, unknown>;
+  if (typeof o.schema !== "string" || !o.schema.startsWith("harnesskit-evals/latest/")) return null;
+  const entries: BenchmarkEntry[] = [];
+  const components = ((o.components as Record<string, unknown> | undefined)?.results ?? []) as Record<string, unknown>[];
+  for (const c of components) {
+    const id = String(c.id);
+    entries.push({ id, name: id, status: String(c.status ?? "measured").toLowerCase(), raw: c });
+  }
+  const suites = (Array.isArray(o.suites) ? o.suites : []) as Record<string, unknown>[];
+  for (const s of suites) {
+    const suiteId = String(s.id);
+    const sanity = (s.sanity ?? {}) as Record<string, unknown>;
+    for (const mode of Object.keys(sanity).sort()) {
+      entries.push({ id: `${suiteId}/sanity/${mode}`, name: `${suiteId} sanity ${mode}`, status: "sanity", raw: sanity[mode] });
+    }
+    for (const m of (Array.isArray(s.models) ? s.models : []) as Record<string, unknown>[]) {
+      const model = String(m.model);
+      entries.push({ id: `${suiteId}/${model}`, name: `${suiteId} · ${model}`, status: String(m.status ?? "").toLowerCase(), raw: m });
+    }
+  }
+  return entries;
+}
+
 // ---------------------------------------------------------------- CLI
 
 export interface CliCommand {
@@ -42,6 +78,8 @@ export interface CliCommand {
   path: string;
   flags: Set<string>;
   subcommands: string[];
+  /** Forwards its arguments to another CLI (`"passthrough": true` in help --json); flags are not its own. */
+  passthrough: boolean;
 }
 export interface CliSpec {
   commands: Map<string, CliCommand>;
@@ -132,7 +170,7 @@ function normaliseCli(json: unknown): Omit<CliSpec, "source"> {
         else if (v && typeof v === "object") Object.keys(v).forEach((f) => flags.add(f.startsWith("-") ? f : `--${f}`));
       }
       const subs = o?.subcommands ?? o?.commands;
-      const cmd: CliCommand = { path: full, flags, subcommands: [] };
+      const cmd: CliCommand = { path: full, flags, subcommands: [], passthrough: o?.passthrough === true };
       commands.set(full, cmd);
       for (const a of Array.isArray(o?.aliases) ? (o.aliases as string[]) : []) commands.set(prefix ? `${prefix} ${a}` : a, cmd);
       if (subs) {

@@ -75,7 +75,9 @@
     }
   ],
   "allow": [],
-  "ignore": [],
+  "ignore": [
+    { "text": "95% CI", "reason": "confidence level of a Wilson interval: a parameter of the method, not a measurement" }
+  ],
   "pending": {
     "pattern": "\\bpending\\b",
     "$comment": "Benchmark pages (config.json benchmarkPages) must show this word for every entry whose status is pending in evals/results/latest.json, and at all while that file does not exist."

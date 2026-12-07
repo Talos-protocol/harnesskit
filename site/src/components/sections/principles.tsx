@@ -6,19 +6,19 @@ const PRINCIPLES = [
   {
     icon: FileCode2,
     title: "Your code. Your infrastructure.",
-    body: "Install editable source code directly into your repository. No mandatory hosted runtime.",
+    body: "Copy editable source directly into your repository. No hosted service, no proprietary execution layer.",
     tag: "source-owned",
   },
   {
     icon: Blocks,
     title: "Compose without constraints.",
-    body: "Combine independent components and choose your preferred models, tools and execution environments.",
-    tag: "model-agnostic",
+    body: "Combine independent components, tools and sandboxes. The protocol is provider-neutral; the Anthropic adapter is the one that exists today.",
+    tag: "provider-neutral",
   },
   {
     icon: FlaskConical,
     title: "Engineering over guesswork.",
-    body: "Compare implementations using reproducible evaluations, documented trade-offs and real failure scenarios.",
+    body: "Component evals that publish their misses, graders proven by sanity runs, and crash tests at every journal position. Live-model scores stay pending until they are real.",
     tag: "reproducible",
   },
 ];

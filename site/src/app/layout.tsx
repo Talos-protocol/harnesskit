@@ -15,18 +15,26 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "HarnessKit — The building blocks of reliable agents",
+  metadataBase: new URL(site.url),
+  title: {
+    default: "HarnessKit — The building blocks of reliable agents",
+    template: "%s · HarnessKit",
+  },
   description: site.description,
   openGraph: {
     title: "HarnessKit — The building blocks of reliable agents",
     description: site.description,
+    siteName: site.name,
     type: "website",
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#080808",
-  colorScheme: "dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: dark)", color: "#080808" },
+    { media: "(prefers-color-scheme: light)", color: "#fafafa" },
+  ],
+  colorScheme: "dark light",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

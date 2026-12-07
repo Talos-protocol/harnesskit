@@ -1,0 +1,107 @@
+{
+  "$schema": "./schema/registry.schema.json",
+  "schemaVersion": 1,
+  "name": "harnesskit",
+  "description": "Source-owned agent-harness components. Copy them into your project with `harnesskit add`.",
+  "sourceRoot": "../ts/src",
+  "items": [
+    {
+      "name": "core-types",
+      "type": "runtime",
+      "title": "Core types",
+      "description": "Spec types for harnesskit/0.1: messages, parts, tool specs, step requests/results, journal events and the ModelAdapter interface.",
+      "status": "stable"
+    },
+    {
+      "name": "jcs",
+      "type": "runtime",
+      "title": "Canonical JSON (RFC 8785)",
+      "description": "Canonical JSON serialization and SHA-256 hashing, byte-identical across the TS, Python and Rust implementations.",
+      "status": "stable"
+    },
+    {
+      "name": "durable",
+      "type": "runtime",
+      "title": "Durable execution",
+      "description": "Append-only JSONL journal and positional-replay DurableContext: activities run exactly once, crashed runs resume, unknown external outcomes suspend.",
+      "status": "stable"
+    },
+    {
+      "name": "runtime",
+      "type": "runtime",
+      "title": "Loop and tool runtime",
+      "description": "The deterministic agent loop (model step, tool calls, budgets, hooks) and the Tool interface with side-effect classes.",
+      "status": "stable"
+    },
+    {
+      "name": "anthropic-adapter",
+      "type": "adapter",
+      "title": "Anthropic adapter",
+      "description": "Messages API adapter: opaque thinking passthrough, server-side refusal fallbacks, effort mapping.",
+      "status": "experimental"
+    },
+    {
+      "name": "cassette-adapter",
+      "type": "adapter",
+      "title": "Cassette adapter",
+      "description": "Record and replay model I/O keyed by canonical request hash, for free and deterministic CI.",
+      "status": "stable"
+    },
+    {
+      "name": "scripted-adapter",
+      "type": "adapter",
+      "title": "Scripted adapter",
+      "description": "Returns pre-written step results in order. For tests and conformance fixtures.",
+      "status": "stable"
+    },
+    {
+      "name": "sandbox",
+      "type": "primitive",
+      "title": "Hermetic sandbox",
+      "description": "Local and OCI-container sandboxes with path confinement, a hermetic environment allowlist, timeouts and snapshots.",
+      "status": "experimental"
+    },
+    {
+      "name": "code-tools",
+      "type": "tool",
+      "title": "Code tools",
+      "description": "Agent-computer interface for code: windowed views, capped search, unique-match edits with stale-write protection, shell.",
+      "status": "stable"
+    },
+    {
+      "name": "harness-common",
+      "type": "primitive",
+      "title": "Harness building blocks",
+      "description": "Phases with structured submissions, feedback continuation, the journaled case file and PhaseScriptAdapter for multi-phase tests.",
+      "status": "stable"
+    },
+    {
+      "name": "coding-harness",
+      "type": "harness",
+      "title": "Coding Agent",
+      "description": "Intake, bootstrap, spec-first tests, localization, implementation behind ground-truth gates and tamper guards, lens review, bug-first commits.",
+      "status": "experimental"
+    },
+    {
+      "name": "triage-harness",
+      "type": "harness",
+      "title": "Bug Triage",
+      "description": "Fingerprint, enrichment, dedupe, sandboxed repro capsule, on-demand observability, root cause, grounding gate, decision policy and tracker actions.",
+      "status": "experimental"
+    },
+    {
+      "name": "research-harness",
+      "type": "harness",
+      "title": "Deep Research",
+      "description": "Effort tiers, planning, research waves with gap analysis, a verbatim-quote claim graph and a citation gate.",
+      "status": "experimental"
+    },
+    {
+      "name": "multi-agent-harness",
+      "type": "harness",
+      "title": "Multi-Agent Orchestration",
+      "description": "Task DAG, a Coding Agent per task in its own worktree, git-derived results, merge queue, supervisor retry/drop and global acceptance.",
+      "status": "experimental"
+    }
+  ]
+}
