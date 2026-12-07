@@ -27,7 +27,7 @@ adds the **judgement** the journal cannot hold. The next agent reads it with
 ### 1. Generate the facts
 
 ```sh
-node skills/shared/handoff/scripts/handoff-facts.mjs "$PWD" <run_id> \
+node scripts/handoff-facts.mjs "$PWD" <run_id> \
   > .harness/runs/<run_id>/handoff.md
 ```
 

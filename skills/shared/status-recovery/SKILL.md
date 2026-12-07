@@ -29,7 +29,7 @@ where the journal says, including the case file and every gate verdict.
 Use the `run_id` from your compacted summary. Without one, run:
 
 ```sh
-sh skills/shared/status-recovery/scripts/find-run.sh "$PWD"
+sh scripts/find-run.sh "$PWD"
 ```
 
 It prints `active <run_id>` (from `.harness/active.json`) and recent runs.

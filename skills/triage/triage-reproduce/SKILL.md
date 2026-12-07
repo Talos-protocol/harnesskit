@@ -75,7 +75,7 @@ Done when: one command, run from the repo root, drives the real code path.
 Run the gate's check yourself:
 
 ```sh
-sh skills/triage/triage-reproduce/scripts/red-check.sh 3 '<signature>' '<command>'
+sh scripts/red-check.sh 3 '<signature>' '<command>'
 ```
 
 Done when: it prints `RED 3/3, signature found`.

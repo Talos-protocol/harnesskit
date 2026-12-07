@@ -75,7 +75,8 @@ Keep in the body what every run needs. Move what only some runs reach (a ladder
 rung, a schema, a lens) to `references/<topic>.md` behind a pointer that states
 the condition: "Read the ladder reference when rung 1 cannot reach the bug".
 Put deterministic work in `scripts/` (POSIX shell or Node, no dependencies) and
-show its usage line in the step that runs it.
+show its usage line, with the path relative to the skill directory
+(`sh scripts/<name>.sh`, run from the repo root), in the step that runs it.
 Done when: the body is at most 150 lines and every reference file has a pointer
 with a condition.
 
@@ -93,7 +94,7 @@ or a criterion. Checklist: `references/pruning.md`.
 Run the linter on the skill directory:
 
 ```sh
-node skills/shared/writing-for-agents/scripts/lint-skill.mjs skills/<h>/<skill>
+node scripts/lint-skill.mjs skills/<h>/<skill>
 ```
 
 Write `evals/ablation.json` with `sections` equal to the step headings (without

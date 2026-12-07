@@ -61,7 +61,7 @@ Copy the value from the field; round only by dropping decimals. Save the
 decision as JSON and check it against the case file:
 
 ```sh
-node skills/triage/triage-classify/scripts/ground-check.mjs \
+node scripts/ground-check.mjs \
   .harness/runs/<run_id>/case.json decision.json
 ```
 
