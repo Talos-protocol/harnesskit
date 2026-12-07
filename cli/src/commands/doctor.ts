@@ -1,8 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { probeEnvironment, type EnvRecord } from "../../../ts/src/env/probe.ts";
 import type { CommandContext, CommandSpec } from "../lib/command.ts";
 import { CONFIG_FILE, loadConfig } from "../lib/config.ts";
+import { capabilityLine, makeSandbox, resolveEnvironment, type EnvChoice } from "../lib/environment.ts";
 import { CliError } from "../lib/errors.ts";
 import { padEnd } from "../lib/output.ts";
 import { displayPath, findRepoRoot } from "../lib/paths.ts";
@@ -115,11 +117,55 @@ export async function runChecks(ctx: CommandContext): Promise<Check[]> {
   return checks;
 }
 
+export type EnvironmentReport = {
+  driver: "local" | "container" | null;
+  image: string | null;
+  source: EnvChoice["source"] | null;
+  env_hash: string | null;
+  capabilities: EnvRecord["capabilities"] | null;
+  probed_ms: number | null;
+  error: string | null;
+};
+
+/**
+ * The Environment section (ADR-015): what the environment harness commands run
+ * in provides, from probeEnvironment. Detection only; HarnessKit manages nothing.
+ */
+export async function environmentCheck(ctx: CommandContext): Promise<{ check: Check; report: EnvironmentReport }> {
+  let config = null;
+  try {
+    config = loadConfig(ctx.cwd)?.config ?? null;
+  } catch {
+    // the config check reports an invalid harnesskit.json; probe the default driver
+  }
+  let choice: EnvChoice;
+  try {
+    choice = resolveEnvironment({ root: ctx.cwd, config, image: undefined });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    return {
+      check: { id: "environment", label: "environment", status: "fail", required: true, detail: msg, ...(err instanceof CliError && err.hint ? { hint: err.hint } : {}) },
+      report: { driver: null, image: null, source: null, env_hash: null, capabilities: null, probed_ms: null, error: msg },
+    };
+  }
+  const rec = await probeEnvironment(ctx.cwd, { sandbox: makeSandbox(ctx.cwd, choice), docker: true });
+  const caps = rec.capabilities;
+  const report: EnvironmentReport = { driver: choice.driver, image: choice.image, source: choice.source, env_hash: rec.env_hash, capabilities: caps, probed_ms: rec.duration_ms, error: null };
+  const detail = `${choice.driver}${choice.image ? ` ${choice.image}` : ""} · network ${caps.network.mode} · env ${rec.env_hash.slice(0, 12)}`;
+  if (choice.driver === "container" && !caps.docker?.reachable) {
+    return { check: { id: "environment", label: "environment", status: "fail", required: true, detail: `${detail} · docker not reachable`, hint: 'The configured container driver needs Docker. Start it, or set "environment": "local".' }, report };
+  }
+  if (!caps.exec) {
+    return { check: { id: "environment", label: "environment", status: "fail", required: true, detail: `${detail} · cannot execute commands`, hint: "The sandbox could not run a shell command; check the image has /bin/sh." }, report };
+  }
+  return { check: { id: "environment", label: "environment", status: "ok", required: true, detail }, report };
+}
+
 export const doctor: CommandSpec = {
   name: "doctor",
   group: "meta",
   summary: "Check your environment",
-  description: "Checks the toolchain (required ones first, optional ones marked), API key presence (never its value), harnesskit.json, the registry and a writable .harness/. Exits 1 if a required check fails.",
+  description: "Checks the toolchain (required ones first, optional ones marked), API key presence (never its value), harnesskit.json, the registry and a writable .harness/, then probes the environment harness commands run in (driver, capabilities and env hash). Exits 1 if a required check fails.",
   flags: [REGISTRY_FLAG],
   examples: [
     { description: "Human-readable checklist", command: "harnesskit doctor" },
@@ -129,11 +175,12 @@ export const doctor: CommandSpec = {
     const { ui } = ctx;
     const c = ui.c;
     ui.spinner.start("Checking your environment");
-    const checks = await runChecks(ctx);
+    const [checks, env] = await Promise.all([runChecks(ctx), environmentCheck(ctx)]);
+    checks.push(env.check);
     ui.spinner.stop();
     const failed = checks.filter((ch) => ch.status === "fail");
     if (ui.opts.json) {
-      ui.json({ ok: failed.length === 0, checks });
+      ui.json({ ok: failed.length === 0, checks, environment: env.report });
       return failed.length ? 1 : 0;
     }
     const icon = { ok: c.green("✓"), warn: c.yellow("▲"), fail: c.red("✗"), skip: c.dim("○") };
@@ -145,6 +192,16 @@ export const doctor: CommandSpec = {
       ui.log(`  ${icon[ch.status]} ${padEnd(ch.label, w)}  ${detail}${tag}`);
       if (ch.hint && ch.status !== "ok") ui.log(`    ${" ".repeat(w + 2)}${c.dim(ch.hint)}`);
     }
+    ui.log();
+    const r = env.report;
+    ui.log(c.bold("Environment") + c.dim("  (detected, not managed: harnesskit env show for the full fingerprint)"));
+    if (r.capabilities) {
+      ui.kv([
+        ["driver", `${r.driver}${r.image ? ` ${r.image}` : ""} ${c.dim(`(${r.source === "default" ? "default" : r.source})`)}`],
+        ["capabilities", capabilityLine(ui, r.capabilities)],
+        ["env hash", `${r.env_hash} ${c.dim(`(${r.probed_ms}ms)`)}`],
+      ], 4);
+    } else ui.log(`    ${c.red(r.error ?? "unknown error")}`);
     ui.log();
     if (failed.length) ui.log(`${c.red("✗")} ${failed.length} required check${failed.length === 1 ? "" : "s"} failed.`);
     else ui.log(`${c.green("✓")} Ready.${checks.some((ch) => ch.status === "warn") ? c.dim(" Warnings are optional.") : ""}`);
