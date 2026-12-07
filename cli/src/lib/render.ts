@@ -107,6 +107,7 @@ export class RunRenderer {
         const bits = [`${this.harness}${d["version"] ? ` ${String(d["version"])}` : ""}`];
         if (d["profile"]) bits.push(`profile ${String(d["profile"])}`);
         if (d["sandbox"]) bits.push(`sandbox ${String(d["sandbox"])}`);
+        if (d["env_hash"]) bits.push(`env ${String(d["env_hash"]).slice(0, 12)}`);
         out(`${c.bold("▲")} ${c.bold("run started")} ${c.dim(bits.join(" · "))}`);
         this.status = "starting";
         break;

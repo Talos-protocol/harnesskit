@@ -29,6 +29,7 @@
     "durable",
     "runtime",
     "sandbox",
+    "env-probe",
     "code-tools",
     "harness-common"
   ],

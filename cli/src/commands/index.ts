@@ -2,6 +2,7 @@ import { findCommand, helpJson, renderCommandHelp, renderRootHelp, unknownComman
 import { cliVersion } from "../lib/paths.ts";
 import { add } from "./add.ts";
 import { doctor } from "./doctor.ts";
+import { env } from "./env.ts";
 import { init } from "./init.ts";
 import { conformance, evalCmd } from "./passthrough.ts";
 import { diff, list, search, view } from "./registry.ts";
@@ -41,4 +42,4 @@ const help: CommandSpec = {
   },
 };
 
-export const COMMANDS: CommandSpec[] = [init, add, list, search, view, diff, run, runs, repro, evalCmd, conformance, doctor, help];
+export const COMMANDS: CommandSpec[] = [init, add, list, search, view, diff, run, runs, repro, env, evalCmd, conformance, doctor, help];

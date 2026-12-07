@@ -20,6 +20,7 @@
     "jcs",
     "durable",
     "sandbox",
+    "env-probe",
     "code-tools",
     "harness-common",
     "coding-harness"

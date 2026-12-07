@@ -119,7 +119,10 @@ harnesskit run multi --repo . --goal "add CSV and JSON exporters"
 | `--run-id <id>` | all | Re-running with the same id resumes from the journal |
 | `--cassette <file>`, `--cassette-mode live\|record\|replay` | all | Record or replay model I/O. All roles share one cassette |
 | `--no-commit` | coding | Leave the change uncommitted |
+| `--image <image>` | coding, triage | Run commands in the container sandbox with this image (overrides `"environment"` in `harnesskit.json`) |
 | `--verbose` | all | Also show model text, case-file updates and every activity |
+
+**Environment.** HarnessKit detects environments; it does not manage them (ADR-015). Every run writes `.harness/runs/<id>/env.json` (the environment fingerprint) at start and records its hash as `env_hash` in `run.started`; the live log shows it as `env <hash>`. By default commands run locally in the hermetic sandbox, with whatever toolchains the machine has. To isolate the coding and triage harnesses, point `harnesskit.json` at an image you already have: `"environment": "docker"` with `"image"`, or `"environment": "devcontainer"` to reuse the `image` of `.devcontainer/devcontainer.json`. HarnessKit never builds images: a devcontainer that builds its image (`build` / `dockerFile`) is rejected with a message asking you to build it and set `"image"`. The multi and research harnesses always run locally.
 
 The CLI checks inputs before anything is journaled: a missing `--task`, a missing `ANTHROPIC_API_KEY` for live runs, an unknown provider (only `anthropic` has an adapter), or `--repo` that is not a git repository (coding and multi).
 
@@ -189,15 +192,80 @@ Statuses:
 
 ### `repro run <capsule>`
 
-Re-runs a Bug Triage repro capsule (`.harness/capsules/<id>/capsule.json`, written by `run triage` when it reproduces an issue). The capsule's command runs from the project root in the hermetic sandbox (allowlisted env, `CI=1`, `TZ=UTC`), as the triage repro gate did. The result is compared with the recording. Exit 0 means it still fails with the recorded signature; exit 1 means it diverged (fixed, flaky or changed).
+Re-runs a Bug Triage repro capsule (`.harness/capsules/<id>/capsule.json`, written by `run triage` when it reproduces an issue). The capsule records the command, the failure signature, the recorded exit codes and the environment fingerprint it reproduced in (`env`).
+
+1. The recorded fingerprint is diffed against the current environment, and the drift is printed before anything runs.
+2. The command runs N times from the project root in the sandbox: the hermetic local sandbox, or the container driver `harnesskit.json` or `--image` selects.
+3. The result gets a verdict:
+
+| Verdict | Meaning | Exit |
+|---|---|---|
+| `reproduces` | Every run failed with the recorded signature | 0 |
+| `fixed` | It no longer reproduces, and only the code drifted (commit or uncommitted changes) | 1 |
+| `env-drift` | It no longer reproduces, but the toolchain, dependencies or platform drifted too, so the change cannot be credited to the code | 1 |
+| `flaky` | Some runs reproduced; or none did although neither code nor environment drifted | 1 |
+
+`--at-recorded` checks out the capsule's recorded commit in a temporary `git worktree` (removed afterwards, also on Ctrl-C), copies the capsule into it and runs there. Code drift disappears, so what remains is environment drift. Dependencies are not installed in the worktree; that stays your environment's job. Capsules from before environment fingerprints still run; their drift is reported as unknown and a capsule that stops reproducing is reported as `fixed` with that caveat.
 
 ```bash
 harnesskit repro run 42
+harnesskit repro run 42 --at-recorded               # at the recorded commit, in a temporary worktree
 harnesskit repro run .harness/capsules/42 --runs 5 --json
 harnesskit repro run 42 --image node:24-alpine     # container sandbox: no network, read-only root
 ```
 
-v0 capsules pin only the command and signature. EnvSpec / `env.lock` pinning (design doc 11 §6.4) is not built.
+```text
+▲ HarnessKit · repro capsule #42
+  command   node .harness/capsules/42/repro.mjs
+  expects   non-zero exit with "Cannot read properties of undefined"
+  recorded  3/3 failing · exit 1,1,1 · local sandbox · env b468a7d06a7a
+  sandbox   local (hermetic env, host toolchains)
+  tree      current working tree
+
+▲ Environment drift since the capsule was recorded (3)
+  code       commit 3a17912 → 3b2d0b9
+  toolchain  node 22.11.0 → 24.10.0
+  deps       pnpm-lock.yaml changed
+
+  ✓ run 1  exit 0 · signature missing · 23ms
+  ✓ run 2  exit 0 · signature missing · 23ms
+  ✓ run 3  exit 0 · signature missing · 24ms
+
+▲ Environment drift: no longer reproduces (0/3), but the toolchain and deps drifted too, so the change cannot be credited to the code.
+  hint: Separate the two with harnesskit repro run 42 --at-recorded, and restore the recorded toolchain to confirm a fix.
+```
+
+`--json` returns `{capsule, issue, command, expected_signature, recorded: {runs, fail_rate, env_hash, commit}, environment: {driver, image, source, env_hash}, drift: [{severity, key, from, to, message}] | null, driftSummary, atRecorded: {commit, worktree} | null, verdict, matchesRecording, reproducing, results}`.
+
+### `env show` · `env diff <from> [to]`
+
+HarnessKit detects environments; it does not manage them. `env show` (the default) fingerprints the environment harness commands run in: OS, arch and kernel; node, python, go, rust and java versions on PATH; package managers; the sha256 of every lockfile; declared versions (`.nvmrc`, `.node-version`, `package.json` `engines` / `packageManager`, `.python-version`, `rust-toolchain(.toml)`, `.tool-versions`, `go.mod`); devcontainer / Dockerfile presence; the commit and a hash of uncommitted changes; TZ and locale; and the sandbox driver. The env hash is the sha256 of the fingerprint's canonical JSON. Capabilities (exec, git, writable `.harness/`, Docker, network enforcement) are shown but not hashed. The probe is offline and takes well under a second.
+
+`env diff` compares two fingerprints. Each side is a run id (or unique prefix; its `env.json`), a capsule id (its `capsule.json` `env`), or a path to an `env.json` / `capsule.json`. With one side it compares against the current environment. Drifts are classed `code`, `toolchain`, `deps` or `platform`. `--exit-code` exits 1 on any drift.
+
+```bash
+harnesskit env show
+harnesskit env show --json                       # {env_hash, fingerprint, capabilities, probed_at, duration_ms, environment}
+harnesskit env diff coding-1a2b3c                # what changed since that run started
+harnesskit env diff 42 --json                    # {from, to, identical, summary, drifts}
+harnesskit env diff coding-1a2b3c coding-4d5e6f --exit-code
+```
+
+```text
+▲ harnesskit env · . · probed in 301ms
+
+  env hash      3695a538a5774f2addd7aa1d2c50972c1e82bc37c4205b1e605552c5a20dcf53
+  driver        local (hermetic env, host toolchains)
+  platform      darwin · arm64 · kernel 25.6.0
+  runtimes      node 24.10.0 · python 3.14.6 · go 1.24.4 · rust 1.93.1 · java 21.0.9
+  pkg managers  npm 11.6.1 · pnpm 10.12.1 · yarn 1.22.22 · bun 1.2.17 · pip 26.1.2 · uv 0.11.28 · cargo 1.93.1
+  lockfiles     pnpm-lock.yaml e0d894a51db8
+  declared      package.json#engines.node >=22.18
+  definitions   no devcontainer.json or Dockerfile
+  git           a6252c66dcec clean
+  locale        TZ UTC · LANG C.UTF-8
+  capabilities  ✓ exec  ·  ✓ git 2.50.0  ·  ✓ .harness/ writable  ·  ○ docker not reachable  ·  network unrestricted
+```
 
 ### `eval ...`
 
@@ -209,7 +277,7 @@ Runs `python3 conformance/run.py` inside a HarnessKit checkout. Outside one, it 
 
 ### `doctor`
 
-Checks Node ≥ 22.18, git, pnpm/npm (required), python3, uv, cargo and docker (optional), whether `ANTHROPIC_API_KEY` is set (the value is never printed), that `harnesskit.json` is valid, registry reachability, and that `.harness/` is writable. Exits 1 if a required check fails. `--json` returns `{ok, checks: [{id, label, status: ok|warn|fail|skip, required, detail, hint?}]}`.
+Checks Node ≥ 22.18, git, pnpm/npm (required), python3, uv, cargo and docker (optional), whether `ANTHROPIC_API_KEY` is set (the value is never printed), that `harnesskit.json` is valid, registry reachability, and that `.harness/` is writable. It then probes the environment harness commands run in (the same probe as `env show`) and prints an **Environment** section: the driver, its capabilities and the env hash. The `environment` check fails when the configured driver cannot work (a devcontainer that builds its own image, Docker unreachable for the container driver, or no shell). Exits 1 if a required check fails. `--json` returns `{ok, checks: [{id, label, status: ok|warn|fail|skip, required, detail, hint?}], environment: {driver, image, source, env_hash, capabilities, probed_ms, error}}`.
 
 ```text
 ▲ harnesskit doctor
@@ -225,8 +293,14 @@ Checks Node ≥ 22.18, git, pnpm/npm (required), python3, uv, cargo and docker (
   ▲ ANTHROPIC_API_KEY   not set (optional)
                         Needed for live runs; cassette replays run offline without it.
   ✓ harnesskit.json     valid · installDir harness/ (optional)
-  ✓ registry            14 items · ../harnesskit/registry (local checkout) (optional)
+  ✓ registry            15 items · ../harnesskit/registry (local checkout) (optional)
   ✓ .harness/ writable  will be created on first run
+  ✓ environment         local · network unrestricted · env 3695a538a577
+
+Environment  (detected, not managed: harnesskit env show for the full fingerprint)
+    driver        local (default)
+    capabilities  ✓ exec  ·  ✓ git 2.50.0  ·  ✓ .harness/ writable  ·  ○ docker not reachable  ·  network unrestricted
+    env hash      3695a538a5774f2addd7aa1d2c50972c1e82bc37c4205b1e605552c5a20dcf53 (409ms)
 
 ✓ Ready. Warnings are optional.
 ```
@@ -258,6 +332,8 @@ Checks Node ≥ 22.18, git, pnpm/npm (required), python3, uv, cargo and docker (
 | `installDir` | string | Where `add` copies items, relative to this file. Must stay inside the project |
 | `registry` | string \| null | Registry path (relative to this file) or `http(s)` URL. `null` falls through to `HARNESSKIT_REGISTRY`, then the local checkout |
 | `models.main` / `.reviewer` / `.worker` | `<provider>:<model-id>` | Defaults for `run` |
+| `environment` (optional) | `"local"` \| `"docker"` \| `"devcontainer"` | Where `run` (coding, triage) and `repro run` execute commands. `local` (default): the hermetic local sandbox. `docker`: the container sandbox with `image`. `devcontainer`: the container sandbox with the `image` from `.devcontainer/devcontainer.json`. HarnessKit never builds images |
+| `image` (optional) | string | OCI image for `docker` (required), or the image you built from a devcontainer that builds its own |
 
 Unknown keys are rejected. `doctor` validates the file.
 
@@ -357,7 +433,7 @@ Before publishing: remove `"private": true`, choose a license (the repo has none
 cd cli
 pnpm install
 pnpm typecheck        # tsc --noEmit over src, test, scripts (and the ts/src files they import)
-pnpm test             # node --test: parsing/help, init+add (+ tsc on the copied tree), diff, runs, run, doctor, repro, registry
+pnpm test             # node --test: parsing/help, init+add (+ tsc on the copied tree), diff, runs, run, doctor, repro, env, registry
 ```
 
 The CLI imports `../ts/src` by relative path instead of going through a pnpm workspace. A workspace would move `ts/`'s lockfile to the repo root and add linking for no gain: inside the monorepo, relative imports run as-is under type stripping, and the publish build bundles them into `dist/`. `cli/` has its own `package.json` and lockfile for its dev tools (TypeScript, `@types/node`). Tests reuse `ts/node_modules` for TypeScript when type-checking copied trees, and drive harnesses offline with `PhaseScriptAdapter` and cassettes.

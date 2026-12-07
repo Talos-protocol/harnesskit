@@ -3,6 +3,7 @@ import { hash } from "../../core/jcs.ts";
 import type { ModelAdapter } from "../../core/types.ts";
 import { Crash, DurableContext, UnknownOutcome } from "../../durable/context.ts";
 import { FileJournalStore } from "../../durable/journal.ts";
+import { recordRunEnv } from "../../env/probe.ts";
 import { LocalSandbox, type Sandbox } from "../../sandbox/sandbox.ts";
 import { tail } from "../../tools/code.ts";
 import { runCodingAgent } from "../coding/index.ts";
@@ -83,7 +84,7 @@ export async function runMultiAgent(cfg: MultiConfig): Promise<MultiOutcome> {
   const maxAttempts = cfg.maxAttempts ?? 2;
 
   try {
-    ctx.emit("run.started", { harness: "multi-agent", version: HARNESS_VERSION, models: cfg.models, goal_hash: hash(cfg.goal) });
+    ctx.emit("run.started", { harness: "multi-agent", version: HARNESS_VERSION, models: cfg.models, goal_hash: hash(cfg.goal), env_hash: await recordRunEnv(runDir, sb) });
     await git(ctx, sb, "setup.integration", `grep -qx '.harness/' .git/info/exclude 2>/dev/null || echo '.harness/' >> .git/info/exclude; [ -d '${wtRoot}/integration' ] || git worktree add -q -B '${integration}' '${wtRoot}/integration' HEAD`);
 
     // P0 Decompose into vertical slices (E16) with acceptance criteria (E5)

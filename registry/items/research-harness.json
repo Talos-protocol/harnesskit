@@ -23,6 +23,7 @@
     "core-types",
     "jcs",
     "durable",
+    "env-probe",
     "runtime",
     "harness-common"
   ],

@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import type { ModelAdapter } from "../../../ts/src/core/types.ts";
 import type { CommandContext, CommandSpec, FlagSpec } from "../lib/command.ts";
 import { DEFAULT_MODELS, loadConfig } from "../lib/config.ts";
+import { ensureDriverAvailable, makeSandbox, resolveEnvironment } from "../lib/environment.ts";
 import { CliError, EXIT, usageError } from "../lib/errors.ts";
 import { fmtMs, oneLine, truncate } from "../lib/output.ts";
 import { cliVersion, displayPath } from "../lib/paths.ts";
@@ -32,6 +33,7 @@ export const RUN_FLAGS: FlagSpec[] = [
   { name: "cassette", type: "string", valueName: "file", description: "Record model I/O to, or replay it from, a cassette file." },
   { name: "cassette-mode", type: "string", valueName: "mode", description: "Cassette mode.", choices: ["live", "record", "replay"], default: "record" },
   { name: "no-commit", type: "boolean", description: "coding: leave the change uncommitted." },
+  { name: "image", type: "string", valueName: "image", description: "coding, triage: run commands in the container sandbox with this OCI image (overrides harnesskit.json \"environment\")." },
   { name: "verbose", type: "boolean", description: "Also show model text, case-file updates and every activity." },
   { name: "crash-after", type: "string", valueName: "n", description: "Testing: simulate a crash after n journal appends (exits 75).", hidden: true },
 ];
@@ -158,6 +160,13 @@ async function prepare(ctx: CommandContext, harness: HarnessName, flags: Record<
   const crash = s(flags, "crash-after") ? { crashAfterAppends: Number(s(flags, "crash-after")) } : {};
   const repo = resolve(ctx.cwd, s(flags, "repo") ?? ".");
   const cassetteRow: [string, string][] = s(flags, "cassette") ? [["cassette", `${displayPath(resolve(s(flags, "cassette")!), ctx.cwd)} (${s(flags, "cassette-mode") ?? "record"})`]] : [];
+  // Optional isolated driver from the repo's own environment definition (ADR-015): coding and triage take a sandbox.
+  const isolated = () => {
+    const choice = resolveEnvironment({ root: repo, config, image: s(flags, "image") });
+    ensureDriverAvailable(choice);
+    return choice.driver === "container" ? { sandbox: { sandbox: makeSandbox(repo, choice) }, rows: [["sandbox", choice.label]] as [string, string][] } : { sandbox: {}, rows: [] as [string, string][] };
+  };
+  const hostOnly: [string, string][] = s(flags, "image") || (config?.environment ?? "local") !== "local" ? [["sandbox", `local (the ${harness} harness has no container driver; the environment setting applies to coding and triage)`]] : [];
 
   if (harness === "coding") {
     requireDir(repo, "--repo");
@@ -165,6 +174,7 @@ async function prepare(ctx: CommandContext, harness: HarnessName, flags: Record<
     const task = s(flags, "task") ?? (taskFile ? readFileSync(resolve(ctx.cwd, taskFile), "utf8") : undefined);
     if (!task) throw usageError("harnesskit run coding needs --task or --task-file.", 'Example: harnesskit run coding --repo . --task "add(2, 3) returns -1; fix it"');
     if (flags["no-commit"] !== true) requireGit(repo, "the coding agent commits its work (or pass --no-commit)");
+    const env = isolated();
     const mod = await import("../../../ts/src/harnesses/coding/index.ts");
     const runId = runIdFlag ?? mod.defaultRunId({ task, repo });
     const main = await adapter(models.main);
@@ -173,9 +183,9 @@ async function prepare(ctx: CommandContext, harness: HarnessName, flags: Record<
       runId,
       models,
       baseDir: repo,
-      rows: [["repo", displayPath(repo, ctx.cwd)], ["task", truncate(oneLine(task), 90)], ["models", `main ${models.main} · reviewer ${models.reviewer}`], ...cassetteRow],
+      rows: [["repo", displayPath(repo, ctx.cwd)], ["task", truncate(oneLine(task), 90)], ["models", `main ${models.main} · reviewer ${models.reviewer}`], ...env.rows, ...cassetteRow],
       start: async () => {
-        const out = await mod.runCodingAgent({ repo, task, models: { main: models.main, reviewer: models.reviewer }, adapter: main, reviewerAdapter: reviewer, profile, commit: flags["no-commit"] !== true, runId, ...crash });
+        const out = await mod.runCodingAgent({ repo, task, models: { main: models.main, reviewer: models.reviewer }, adapter: main, reviewerAdapter: reviewer, profile, commit: flags["no-commit"] !== true, runId, ...env.sandbox, ...crash });
         return { outcome: out.outcome, reason: out.reason, runId: out.runId, runDir: out.runDir, commits: out.commits };
       },
     };
@@ -193,6 +203,7 @@ async function prepare(ctx: CommandContext, harness: HarnessName, flags: Record<
     issue.state ??= "open";
     const obs = s(flags, "observability") ? resolve(ctx.cwd, s(flags, "observability")!) : undefined;
     if (obs && !existsSync(obs)) throw new CliError(`--observability fixture not found: ${obs}`, { code: "file_missing" });
+    const env = isolated();
     const mod = await import("../../../ts/src/harnesses/triage/index.ts");
     const runId = runIdFlag ?? mod.defaultRunId({ issue: issue as never });
     const main = await adapter(models.main);
@@ -201,7 +212,7 @@ async function prepare(ctx: CommandContext, harness: HarnessName, flags: Record<
       runId,
       models,
       baseDir: repo,
-      rows: [["repo", displayPath(repo, ctx.cwd)], ["issue", `#${issue.id} ${truncate(oneLine(issue.title), 80)}`], ["models", `main ${models.main} · worker ${models.worker}`], ...cassetteRow],
+      rows: [["repo", displayPath(repo, ctx.cwd)], ["issue", `#${issue.id} ${truncate(oneLine(issue.title), 80)}`], ["models", `main ${models.main} · worker ${models.worker}`], ...env.rows, ...cassetteRow],
       start: async () => {
         const out = await mod.runTriageAgent({
           repo,
@@ -213,6 +224,7 @@ async function prepare(ctx: CommandContext, harness: HarnessName, flags: Record<
           workerAdapter: worker,
           profile,
           runId,
+          ...env.sandbox,
           ...crash,
         });
         return {
@@ -245,7 +257,7 @@ async function prepare(ctx: CommandContext, harness: HarnessName, flags: Record<
       runId,
       models,
       baseDir: workdir,
-      rows: [["workdir", displayPath(workdir, ctx.cwd)], ["question", truncate(oneLine(question), 90)], ["sources", displayPath(sourcesPath, ctx.cwd)], ["models", `main ${models.main} · worker ${models.worker}`], ...cassetteRow],
+      rows: [["workdir", displayPath(workdir, ctx.cwd)], ["question", truncate(oneLine(question), 90)], ["sources", displayPath(sourcesPath, ctx.cwd)], ["models", `main ${models.main} · worker ${models.worker}`], ...hostOnly, ...cassetteRow],
       start: async () => {
         const out = await mod.runResearchAgent({ workdir, question, sources: new FixtureSources(sourcesPath), models: { main: models.main, worker: models.worker }, adapter: main, workerAdapter: worker, profile, runId, ...crash });
         let report: string | undefined;
@@ -271,7 +283,7 @@ async function prepare(ctx: CommandContext, harness: HarnessName, flags: Record<
     runId,
     models,
     baseDir: repo,
-    rows: [["repo", displayPath(repo, ctx.cwd)], ["goal", truncate(oneLine(goal), 90)], ["models", `main ${models.main} · reviewer ${models.reviewer} · worker ${models.worker}`], ...cassetteRow],
+    rows: [["repo", displayPath(repo, ctx.cwd)], ["goal", truncate(oneLine(goal), 90)], ["models", `main ${models.main} · reviewer ${models.reviewer} · worker ${models.worker}`], ...hostOnly, ...cassetteRow],
     start: async () => {
       const out = await mod.runMultiAgent({ repo, goal, models: { main: models.main, reviewer: models.reviewer }, adapter: main, workerAdapter: worker, taskProfile: profile, runId, ...crash });
       return { outcome: out.outcome, reason: out.reason, runId: out.runId, runDir: out.runDir, integrationBranch: out.integrationBranch };
