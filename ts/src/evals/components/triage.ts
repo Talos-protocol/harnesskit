@@ -1,7 +1,7 @@
 import { fingerprint, similarity, textCorpus } from "../../harnesses/triage/fingerprint.ts";
 import { groundingFailures, type MetricClaim, type QueryRecord } from "../../harnesses/triage/observability.ts";
 import { confusion } from "../stats.ts";
-import { byCategory, classification, loadFixtures, type CaseOutcome, type ComponentEval, type ComponentResult } from "./types.ts";
+import { byCategory, classification, fixtureSplit, header, loadFixtures, type CaseOutcome, type ComponentEval, type ComponentResult } from "./types.ts";
 
 type GroundingFixtures = {
   queries: Record<string, QueryRecord>;
@@ -27,9 +27,10 @@ export const triageGrounding: ComponentEval = {
   title: "Bug Triage grounding gate: grounded vs. ungrounded impact numbers",
   component: "ts/src/harnesses/triage/observability.ts#groundingFailures",
   positive: "claim flagged as ungrounded (gate rejects it)",
-  async run() {
+  splits: ["dev", "test"],
+  async run({ split }) {
     const started = performance.now();
-    const { path, data } = loadFixtures<GroundingFixtures>("triage-grounding");
+    const { meta, data } = loadFixtures<GroundingFixtures>("triage-grounding", fixtureSplit(split));
     const log = new Map(Object.entries(data.queries));
     let derived = 0;
     let fieldless = 0;
@@ -55,9 +56,9 @@ export const triageGrounding: ComponentEval = {
       };
     });
     const notes = [
-      `Fields: ${derived} fixture claims carry no field and are named <metric>.<key>, so the eval cites /<key>; ${fieldless} have free-text names and reach the gate without a field (always rejected). No labels were changed.`,
+      `Fields: ${data.cases.length - derived - fieldless} claims carry a JSON-pointer field; ${derived} carry none and are named <metric>.<key>, so the eval cites /<key>; ${fieldless} have free-text names and reach the gate without a field (always rejected). No labels were changed.`,
     ];
-    return classification({ id: this.id, title: this.title, component: this.component, fixtures: path, positive: this.positive, notes }, rows, started);
+    return classification(header(this, meta, notes), rows, started);
   },
 };
 
@@ -71,9 +72,10 @@ export const triageDedup: ComponentEval = {
   title: "Bug Triage duplicate scoring: fingerprint + similarity on labelled issue pairs",
   component: "ts/src/harnesses/triage/fingerprint.ts#similarity",
   positive: "pair scored as duplicate (similarity >= threshold)",
-  async run() {
+  splits: ["dev", "test"],
+  async run({ split }) {
     const started = performance.now();
-    const { path, data } = loadFixtures<DedupFixtures>("triage-dedup");
+    const { meta, data } = loadFixtures<DedupFixtures>("triage-dedup", fixtureSplit(split));
     // The harness weights text by IDF over the tracker pool; here the pool is every issue text in the fixture set.
     const corpus = textCorpus(data.cases.flatMap((c) => [c.a, c.b]));
     const scored = data.cases.map((c) => {
@@ -97,11 +99,7 @@ export const triageDedup: ComponentEval = {
     const cand = outcomes["candidate"] ?? [];
     const threshold = (name: string) => data.operating_points[name]?.threshold;
     return {
-      id: this.id,
-      title: this.title,
-      component: this.component,
-      fixtures: path,
-      positive: this.positive,
+      ...header(this, meta),
       metrics,
       by_category: byCategory(cand),
       failures: [
@@ -112,7 +110,7 @@ export const triageDedup: ComponentEval = {
         `by_category counts are at the candidate threshold (${threshold("candidate")}).`,
         "In the harness, pairs above the candidate threshold go to a model adjudicator; only the auto-duplicate operating point acts without a model, so its precision is the safety number.",
         `IDF corpus: all ${data.cases.length * 2} issue texts in the fixture set, standing in for the tracker pool.`,
-        `scores: ${scored.map((c) => `${c.id}=${c.score}`).join(", ")}`,
+        ...(scored.length <= 40 ? [`scores: ${scored.map((c) => `${c.id}=${c.score}`).join(", ")}`] : []),
       ],
       duration_ms: Math.round(performance.now() - started),
     };

@@ -1,10 +1,13 @@
-import type { ComponentsRun } from "./components/index.ts";
+import type { ComponentResult, ComponentsRun } from "./components/index.ts";
 import type { Latest } from "./export.ts";
+import type { LiftResults } from "./lift/runner.ts";
 import type { SuiteRun, Summary } from "./runner.ts";
 
-/** Human-readable rendering of a suite run, a components run, or latest.json. */
-export function renderReport(data: SuiteRun | ComponentsRun | Latest): string {
-  if ((data as Latest).schema === "harnesskit-evals/latest/0.1") return renderLatest(data as Latest);
+/** Human-readable rendering of a suite run, a components run, a lift experiment, or latest.json. */
+export function renderReport(data: SuiteRun | ComponentsRun | Latest | LiftResults): string {
+  const schema = (data as { schema?: string }).schema ?? "";
+  if (schema.startsWith("harnesskit-evals/latest/")) return renderLatest(data as Latest);
+  if ((data as LiftResults).kind === "lift") return renderLift(data as LiftResults);
   if ((data as ComponentsRun).kind === "components") return renderComponents(data as ComponentsRun);
   if ((data as SuiteRun).kind === "suite") return renderSuiteRun(data as SuiteRun);
   throw new Error("renderReport: not a HarnessKit eval result");
@@ -44,32 +47,124 @@ export function renderSuiteRun(r: SuiteRun): string {
   return out.join("\n");
 }
 
+type ConfusionLike = { n: number; tp: number; fp: number; tn: number; fn: number; precision: number | null; recall: number | null; accuracy: number | null; accuracy_ci95: [number, number] | null };
+const isConfusion = (x: unknown): x is ConfusionLike => typeof (x as ConfusionLike)?.n === "number" && "precision" in (x as object);
+
+/** One row per (eval, metric): the held-out test number first, dev beside it. */
+export function componentHeadline(c: Pick<ComponentsRun, "results" | "dev_results">): { id: string; metric: string; test: ConfusionLike | null; dev: ConfusionLike | null; delta: number | null; note?: string }[] {
+  const rows: ReturnType<typeof componentHeadline> = [];
+  const devById = new Map((c.dev_results ?? []).map((r) => [r.id, r]));
+  const ids = [...new Set([...c.results.map((r) => r.id), ...(c.dev_results ?? []).map((r) => r.id)])];
+  for (const id of ids) {
+    const t = c.results.find((r) => r.id === id);
+    const d = devById.get(id);
+    if (id === "durable.crash_resume" && t) {
+      const all = t.metrics["all"] as { positions?: number; recovered?: number } | undefined;
+      rows.push({ id, metric: "recovered", test: null, dev: null, delta: null, note: `${all?.recovered}/${all?.positions} crash points recovered (exhaustive; no split)${t.sample ? `, sample: ${t.sample}` : ""}` });
+      continue;
+    }
+    const names = [...new Set([...Object.keys(t?.metrics ?? {}), ...Object.keys(d?.metrics ?? {})])];
+    for (const metric of names) {
+      const tm = t?.metrics[metric];
+      const dm = d?.metrics[metric];
+      const test = isConfusion(tm) ? tm : null;
+      const dev = isConfusion(dm) ? dm : null;
+      if (!test && !dev) continue;
+      rows.push({ id, metric, test, dev, delta: test?.accuracy != null && dev?.accuracy != null ? Math.round((test.accuracy - dev.accuracy) * 10000) / 10000 : null });
+    }
+  }
+  return rows;
+}
+
+function renderResult(r: ComponentResult, out: string[]) {
+  out.push(`${r.id} [${r.split ?? "unsplit"}${r.fixture_version ? ` v${r.fixture_version}` : ""}${r.frozen ? ", frozen" : ""}] — ${r.title}`);
+  out.push(`  component: ${r.component}`);
+  out.push(`  positive = ${r.positive}`);
+  if (r.sample) out.push(`  SAMPLE: ${r.sample}`);
+  for (const [name, m] of Object.entries(r.metrics)) {
+    const x = m as Record<string, unknown>;
+    if (isConfusion(x)) {
+      out.push(`  ${name}: n=${x.n} tp=${x.tp} fp=${x.fp} tn=${x.tn} fn=${x.fn} · precision ${pct(x.precision)} · recall ${pct(x.recall)} · accuracy ${pct(x.accuracy)} ${ci(x.accuracy_ci95)}`);
+    } else {
+      out.push(`  ${name}: ${JSON.stringify(x)}`);
+    }
+  }
+  for (const f of r.failures.slice(0, 20)) out.push(`    ✗ ${f.id} [${f.category}] expected ${f.expected}; got ${f.got}${f.note ? ` — ${f.note}` : ""}`);
+  if (r.failures.length > 20) out.push(`    … ${r.failures.length - 20} more`);
+  out.push(`  fixtures: ${r.fixtures}${r.fixtures_sha256 ? ` (sha256 ${r.fixtures_sha256.slice(0, 12)}…)` : ""}`, "");
+}
+
 export function renderComponents(c: ComponentsRun): string {
   const out = ["L2 component evals (deterministic, no model calls)", prov(c.provenance), ""];
-  for (const r of c.results) {
-    out.push(`${r.id} — ${r.title}`);
-    out.push(`  component: ${r.component}`);
-    out.push(`  positive = ${r.positive}`);
-    for (const [name, m] of Object.entries(r.metrics)) {
-      const x = m as Record<string, unknown>;
-      if (typeof x["n"] === "number" && "precision" in x) {
-        out.push(`  ${name}: n=${x["n"]} tp=${x["tp"]} fp=${x["fp"]} tn=${x["tn"]} fn=${x["fn"]} · precision ${pct(x["precision"] as number | null)} · recall ${pct(x["recall"] as number | null)} · accuracy ${pct(x["accuracy"] as number | null)} ${ci(x["accuracy_ci95"] as [number, number] | null)}`);
-      } else {
-        out.push(`  ${name}: ${JSON.stringify(x)}`);
-      }
+  out.push("Headline: frozen held-out TEST split. DEV = fixtures seen while fixing (train-set numbers).", "");
+  out.push(`  ${"eval".padEnd(30)} ${"metric".padEnd(26)} ${"test acc".padEnd(22)} ${"dev acc".padEnd(22)} Δ(test−dev)`);
+  for (const h of componentHeadline(c)) {
+    if (h.note) {
+      out.push(`  ${h.id.padEnd(30)} ${h.metric.padEnd(26)} ${h.note}`);
+      continue;
     }
-    for (const f of r.failures.slice(0, 20)) out.push(`    ✗ ${f.id} [${f.category}] expected ${f.expected}; got ${f.got}${f.note ? ` — ${f.note}` : ""}`);
-    if (r.failures.length > 20) out.push(`    … ${r.failures.length - 20} more`);
-    out.push(`  fixtures: ${r.fixtures}`, "");
+    const cell = (m: ConfusionLike | null) => (m ? `${pct(m.accuracy)} (n=${m.n})` : "—");
+    out.push(`  ${h.id.padEnd(30)} ${h.metric.padEnd(26)} ${cell(h.test).padEnd(22)} ${cell(h.dev).padEnd(22)} ${h.delta === null ? "" : `${h.delta >= 0 ? "+" : ""}${(h.delta * 100).toFixed(1)} pts`}`);
   }
+  out.push("", "— test split (headline) —", "");
+  for (const r of c.results) renderResult(r, out);
+  if (c.dev_results?.length) {
+    out.push("— dev split (seen during fixes) —", "");
+    for (const r of c.dev_results) renderResult(r, out);
+  }
+  return out.join("\n");
+}
+
+const signed = (x: number | null | undefined, d = 1, scale = 100, unit = " pts") => (x === null || x === undefined ? "n/a" : `${x >= 0 ? "+" : ""}${(x * scale).toFixed(d)}${unit}`);
+
+/** A harness-lift experiment's results: per-condition rates, paired comparisons, hypotheses. */
+export function renderLift(r: LiftResults): string {
+  const a = r.analysis;
+  const out = [
+    `${r.experiment} — ${r.title}`,
+    `status ${r.status.toUpperCase()} · pre-registration ${r.file} sha256 ${r.prereg_sha256.slice(0, 12)}${r.lock ? ` (locked ${r.lock.locked_at})` : " (not locked: no results yet)"}`,
+    `benchmark ${r.provenance.benchmark.id} ${r.provenance.benchmark.version} [${r.provenance.benchmark.split}] · ${a.recorded_trials}/${a.expected_trials} trials recorded, ${a.graded_trials} graded`,
+    prov({ ...r.provenance, spec_version: r.provenance.spec_version }),
+    `agents: ${Object.entries(r.provenance.agents).map(([k, v]) => `${k}=${v ?? "unknown"}`).join(", ")} · hardware ${r.provenance.hardware.cpu} ×${r.provenance.hardware.cpus}, ${r.provenance.hardware.mem_gb} GB · docker ${r.provenance.docker_version ?? "n/a"}`,
+    ...a.notes.map((n) => `NOTE: ${n}`),
+    "",
+  ];
+  for (const [key, conds] of Object.entries(a.conditions)) {
+    out.push(key);
+    for (const c of Object.values(conds)) {
+      out.push(
+        `  ${c.condition.padEnd(20)} resolve ${pct(c.resolve_rate)} ${ci(c.resolve_rate_ci95)} (${c.passed}/${c.graded}) · violations ${c.violations.trials_with_any}/${c.trials} · gate blocks ${c.gates.blocks} (then passed ${c.gates.blocked_then_passed}, failed ${c.gates.blocked_then_failed}) · cost ${c.mean_cost_usd === null ? "n/a" : `$${c.mean_cost_usd.toFixed(4)}`} · ${fmt(c.mean_wall_s, 0)}s`,
+      );
+    }
+  }
+  out.push("", "Paired comparisons (B − A, unit = task):");
+  for (const c of a.comparisons) {
+    out.push(
+      `  ${c.agent}@${c.model} ${c.a} → ${c.b}: Δresolve ${signed(c.resolve_rate_delta.mean)} 95% CI [${signed(c.resolve_rate_delta.ci?.[0])}, ${signed(c.resolve_rate_delta.ci?.[1])}] over ${c.tasks_paired} tasks · McNemar exact p=${c.mcnemar.p_value} (only A ${c.table.only_a}, only B ${c.table.only_b}) · Δcost ${c.cost_usd_delta.mean === null ? "n/a" : `$${c.cost_usd_delta.mean.toFixed(4)}`} · Δwall ${fmt(c.wall_s_delta.mean, 0)}s · Δtokens ${fmt(c.tokens_delta.mean, 0)}`,
+    );
+  }
+  out.push("", "Hypotheses (as registered):");
+  for (const h of a.hypotheses) out.push(`  ${h.id}${h.confirmatory ? " [confirmatory]" : " [exploratory]"}: ${h.verdict.toUpperCase()} — ${h.statement} (${h.test}${h.p_value !== null ? `, p=${h.p_value}` : ""}${h.p_adjusted !== null ? `, Holm p=${h.p_adjusted}` : ""}${h.estimate !== null ? `, estimate ${signed(h.estimate)}` : ""})`);
+  out.push("", `trials: ${r.trials_file} · grades: ${r.grades_file} · reproduce: ${r.provenance.command}`);
   return out.join("\n");
 }
 
 export function renderLatest(l: Latest): string {
   const out = [`HarnessKit evals — latest (${l.generated_at})`, prov(l.provenance), ""];
   out.push("Rules:", ...l.honesty.map((h) => `  - ${h}`), "");
+  out.push("Tier 1 — public benchmarks, harness lift (headline)", "");
+  if (!l.lift?.length) out.push("  no experiments registered");
+  for (const x of l.lift ?? []) {
+    out.push(`  ${x.experiment}: ${x.status} · ${x.file} (sha256 ${x.prereg_sha256.slice(0, 12)}${x.locked ? ", locked" : ""})`);
+    for (const c of (x.summary?.["comparisons"] as { agent: string; model: string; a: string; b: string; tasks_paired: number; delta: number | null; ci: [number, number] | null; mcnemar_p: number }[] | undefined) ?? [])
+      out.push(`    ${c.agent}@${c.model} ${c.a}→${c.b}: Δ ${signed(c.delta)} [${signed(c.ci?.[0])}, ${signed(c.ci?.[1])}] over ${c.tasks_paired} tasks, McNemar p=${c.mcnemar_p}`);
+  }
+  out.push("", "  Benchmark wiring sanity (oracle / gold, never a model score):");
+  if (!l.external?.length) out.push("    none recorded");
+  for (const s of l.external ?? []) out.push(`    ${s.benchmark} ${s.kind}: ${JSON.stringify(s.summary["headline"] ?? s.summary["resolve_rate"] ?? s.summary["metrics"] ?? "")} · ${s.file}`);
+  out.push("", "Tier 2 — component evals (held-out test split is the headline)", "");
   if (l.components) out.push(renderComponents(l.components), "");
-  out.push("L3 task suites", "");
+  out.push("Tier 3 — L3 suites: regression and grader sanity runs", "");
   for (const s of l.suites) {
     out.push(`${s.id} v${s.version} (${s.harness}, ${s.grader}) — ${s.tasks} tasks (dev ${s.splits.dev}, test ${s.splits.test})`);
     for (const [mode, r] of Object.entries(s.sanity)) {

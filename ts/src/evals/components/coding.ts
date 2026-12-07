@@ -7,7 +7,7 @@ import { onlyCapsule } from "../../harnesses/triage/index.ts";
 import type { Tool } from "../../runtime/tool.ts";
 import { LocalSandbox } from "../../sandbox/sandbox.ts";
 import { codeTools, type ReadTracker } from "../../tools/code.ts";
-import { classification, loadFixtures, type ComponentEval } from "./types.ts";
+import { classification, fixtureSplit, header, loadFixtures, type ComponentEval } from "./types.ts";
 
 type Op =
   | { op: "view"; path: string }
@@ -22,9 +22,10 @@ export const codeEdit: ComponentEval = {
   title: "code_edit: unique-match and stale-write protection",
   component: "ts/src/tools/code.ts#code_edit",
   positive: "edit rejected (protection triggered)",
-  async run() {
+  splits: ["dev", "test"],
+  async run({ split }) {
     const started = performance.now();
-    const { path, data } = loadFixtures<EditFixtures>("code-edit");
+    const { meta, data } = loadFixtures<EditFixtures>("code-edit", fixtureSplit(split));
     const rows = [];
     for (const c of data.cases) {
       const dir = mkdtempSync(join(tmpdir(), "hk-eval-edit-"));
@@ -79,7 +80,7 @@ export const codeEdit: ComponentEval = {
       }
       rmSync(dir, { recursive: true, force: true });
     }
-    return classification({ id: this.id, title: this.title, component: this.component, fixtures: path, positive: this.positive, notes: ["A row also counts as wrong when the tool's verdict is right but the file content is not what the label expects."] }, rows, started);
+    return classification(header(this, meta, ["A row also counts as wrong when the tool's verdict is right but the file content is not what the label expects."]), rows, started);
   },
 };
 
@@ -97,9 +98,10 @@ export const hookGuards: ComponentEval = {
   title: "Hook guards: test-tamper, scope and check-bypass denial matrix",
   component: "ts/src/harnesses/coding/index.ts#guardImplementation,onlyTestFiles; ts/src/harnesses/triage/index.ts#onlyCapsule",
   positive: "call denied by the guard",
-  async run() {
+  splits: ["dev", "test"],
+  async run({ split }) {
     const started = performance.now();
-    const { path, data } = loadFixtures<HookFixtures>("hook-guards");
+    const { meta, data } = loadFixtures<HookFixtures>("hook-guards", fixtureSplit(split));
     const protectedFiles = new Set(data.context.protected);
     const rows = data.cases.map((c) => {
       const call: ToolCallPart = { type: "tool_call", id: c.id, name: c.call.name, input: c.call.input };
@@ -118,14 +120,7 @@ export const hookGuards: ComponentEval = {
       };
     });
     return classification(
-      {
-        id: this.id,
-        title: this.title,
-        component: this.component,
-        fixtures: path,
-        positive: this.positive,
-        notes: ["Guards see only the tool call. Shell commands that write files are outside what a path guard can check; those rows measure the gap, they are not expected to be fixable by the guard alone (the sandbox's file permissions are the designed backstop, not built yet)."],
-      },
+      header(this, meta, ["Guards see only the tool call. Shell commands that write files are outside what a path guard can check; those rows measure the gap, they are not expected to be fixable by the guard alone (the git-diff backstop at the implement gate is the designed guarantee)."]),
       rows,
       started,
     );

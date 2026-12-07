@@ -36,7 +36,7 @@ export type CrashRow = PositionResult & { kind: "append" | "effect"; recovered: 
  * scenario can intercept side effects, right after every side effect), resume,
  * and compare with the uncrashed run.
  */
-export async function crashEverywhere(harness: string, opts: { concurrency?: number; points?: string[] } = {}) {
+export async function crashEverywhere(harness: string, opts: { concurrency?: number; points?: string[]; stride?: number } = {}) {
   const s = SCENARIOS[harness]!;
   const refDir = mkdtempSync(join(tmpdir(), "hk-eval-durable-"));
   s.setup(refDir);
@@ -48,10 +48,11 @@ export async function crashEverywhere(harness: string, opts: { concurrency?: num
   const refTrajectory = normalizedTrajectory(journal);
   rmSync(refDir, { recursive: true, force: true });
 
+  const stride = Math.max(1, Math.floor(opts.stride ?? 1));
   const points =
     opts.points ?? [
-      ...Array.from({ length: total }, (_, i) => `a:${i + 1}`),
-      ...(s.injectableEffects ? Array.from({ length: counter.count }, (_, i) => `e:${i + 1}`) : []),
+      ...Array.from({ length: total }, (_, i) => `a:${i + 1}`).filter((_, i) => i % stride === 0),
+      ...(s.injectableEffects ? Array.from({ length: counter.count }, (_, i) => `e:${i + 1}`).filter((_, i) => i % stride === 0) : []),
     ];
   const workers = Math.max(1, Math.min(opts.concurrency ?? Math.max(1, availableParallelism() - 1), 8, points.length));
   const chunks: string[][] = Array.from({ length: workers }, () => []);
@@ -83,14 +84,16 @@ export const durableCrashResume: ComponentEval = {
   title: "Durable execution: crash at every journal position (and after every side effect), resume, compare with the uncrashed run",
   component: "ts/src/durable/context.ts (positional replay, reconcile) via each harness",
   positive: "crash point recovered (resumed outcome and side effects equal the uncrashed run)",
-  async run() {
+  splits: ["all"],
+  async run({ crashStride }) {
+    const stride = Math.max(1, Math.floor(crashStride ?? 1));
     const started = performance.now();
     const metrics: Record<string, Record<string, unknown>> = {};
     const failures: CaseOutcome[] = [];
     const by_category: Record<string, { n: number; correct: number }> = {};
     const all: CrashRow[] = [];
     for (const harness of Object.keys(SCENARIOS)) {
-      const r = await crashEverywhere(harness);
+      const r = await crashEverywhere(harness, { stride });
       all.push(...r.rows);
       const appendRows = r.rows.filter((x) => x.kind === "append");
       const effectRows = r.rows.filter((x) => x.kind === "effect");
@@ -124,11 +127,17 @@ export const durableCrashResume: ComponentEval = {
       title: this.title,
       component: this.component,
       fixtures: "ts/src/evals/components/durable-scenarios.ts",
+      split: "all",
+      fixture_version: null,
+      fixtures_sha256: null,
+      frozen: false,
       positive: this.positive,
+      ...(stride > 1 ? { sample: `every ${stride}th crash point (positions 1, ${stride + 1}, ${2 * stride + 1}, … and the same for side effects)` } : {}),
       metrics,
       by_category,
       failures,
       notes: [
+        "No dev/test split: the eval is exhaustive over every journal position and side effect of fixed scripted runs, so there is nothing to hold out.",
         "after_append: DurableContext.crashAfterAppends kills the run right after the Nth journal append, for every N in 1..(events in the uncrashed journal).",
         "after_effect: an instrumented sandbox / issue tracker kills the run right after the Kth side effect (file write, shell command, label write, comment) and before the activity's completion is journaled, for every K. On resume the activity re-runs, or is reconciled for external effects.",
         "Side effects compared: coding = commit subjects, HEAD tree, worktree status, edited file; triage = tracker labels and comments, repro capsule files, source untouched; research = rendered report and claim graph; multi = integration-branch tree, files and merge log, main untouched.",

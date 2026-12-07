@@ -1,5 +1,5 @@
 import { globMatch, validateDag, type Task } from "../../harnesses/multi/index.ts";
-import { classification, loadFixtures, type ComponentEval } from "./types.ts";
+import { classification, fixtureSplit, header, loadFixtures, type ComponentEval } from "./types.ts";
 
 type DagFixtures = {
   defaults: Omit<Task, "id">;
@@ -11,9 +11,10 @@ export const multiDag: ComponentEval = {
   title: "Multi-Agent DAG validator: valid plans vs. cycles, bad references, missing criteria, ownership conflicts",
   component: "ts/src/harnesses/multi/index.ts#validateDag",
   positive: "plan rejected as invalid",
-  async run() {
+  splits: ["dev", "test"],
+  async run({ split }) {
     const started = performance.now();
-    const { path, data } = loadFixtures<DagFixtures>("multi-dag");
+    const { meta, data } = loadFixtures<DagFixtures>("multi-dag", fixtureSplit(split));
     const rows = data.cases.map((c) => {
       const tasks = c.tasks.map((t) => {
         const merged: Record<string, unknown> = { ...data.defaults, ...t };
@@ -41,7 +42,7 @@ export const multiDag: ComponentEval = {
         predictedPositive: rejected,
       };
     });
-    return classification({ id: this.id, title: this.title, component: this.component, fixtures: path, positive: this.positive, notes: ["A thrown exception counts as a rejection (the harness would refuse the plan), but is listed in failures' notes when it happens on a valid plan."] }, rows, started);
+    return classification(header(this, meta, ["A thrown exception counts as a rejection (the harness would refuse the plan), but is listed in failures' notes when it happens on a valid plan."]), rows, started);
   },
 };
 
@@ -52,9 +53,10 @@ export const multiGlobs: ComponentEval = {
   title: "Multi-Agent ownership globs (task area / do_not_modify)",
   component: "ts/src/harnesses/multi/index.ts#globMatch",
   positive: "path matches the glob",
-  async run() {
+  splits: ["dev", "test"],
+  async run({ split }) {
     const started = performance.now();
-    const { path, data } = loadFixtures<GlobFixtures>("multi-globs");
+    const { meta, data } = loadFixtures<GlobFixtures>("multi-globs", fixtureSplit(split));
     const rows = data.cases.map((c) => {
       const got = globMatch(c.glob, c.path);
       return {
@@ -67,6 +69,6 @@ export const multiGlobs: ComponentEval = {
         predictedPositive: got,
       };
     });
-    return classification({ id: this.id, title: this.title, component: this.component, fixtures: path, positive: this.positive, notes: [] }, rows, started);
+    return classification(header(this, meta), rows, started);
   },
 };
