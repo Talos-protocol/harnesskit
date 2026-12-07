@@ -14,8 +14,8 @@ export function Hero() {
       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[640px] bg-grid mask-radial-fade" />
       <Crosshair className="top-[106px] left-[calc(50%-314px)]" />
       <Crosshair className="top-[106px] left-[calc(50%+302px)]" />
-      <Crosshair className="top-[442px] left-[calc(50%-426px)] max-lg:hidden" />
-      <Crosshair className="top-[442px] left-[calc(50%+414px)] max-lg:hidden" />
+      <Crosshair className="top-[442px] left-[calc(50%-426px)] md:hidden lg:block" />
+      <Crosshair className="top-[442px] left-[calc(50%+414px)] md:hidden lg:block" />
 
       <div className={cn(gutter, "relative mx-auto flex max-w-4xl flex-col items-center pt-20 pb-20 text-center md:pt-28 md:pb-24")}>
         <Reveal>

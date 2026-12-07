@@ -31,7 +31,7 @@ export function Nav() {
 
   return (
     <header className="sticky top-0 z-50 border-b border-border bg-background">
-      <nav aria-label="Primary" className="frame flex h-14 items-center gap-8 px-4 sm:px-6">
+      <nav aria-label="Primary" className="frame flex h-14 items-center gap-4 px-4 sm:px-6 lg:gap-8">
         <a href="#top" className="-mx-1 px-1 py-1" aria-label="HarnessKit home">
           <Wordmark />
         </a>
@@ -41,7 +41,7 @@ export function Nav() {
             <li key={item.label}>
               <a
                 href={item.href}
-                className="px-2.5 py-2 text-[13.5px] text-muted-foreground transition-colors hover:text-foreground"
+                className="px-2 py-2 text-[13.5px] lg:px-2.5 text-muted-foreground transition-colors hover:text-foreground"
               >
                 {item.label}
               </a>
