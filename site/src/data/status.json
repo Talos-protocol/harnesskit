@@ -1,0 +1,76 @@
+{
+  "areas": [
+    {
+      "area": "Spec (`harnesskit/0.1`), canonical JSON, test vectors",
+      "state": "Done"
+    },
+    {
+      "area": "Durable journal + positional replay, side-effect classes, reconcile, unknown-outcome suspension",
+      "state": "Done in TS, Python, Rust"
+    },
+    {
+      "area": "Runtime loop, tools, budgets, hooks",
+      "state": "Done in TS, Python, Rust"
+    },
+    {
+      "area": "Conformance: golden trajectories, crash at every position, cross-language resume",
+      "state": "Done (165 checks)"
+    },
+    {
+      "area": "Adapters: scripted, cassette, Anthropic",
+      "state": "TS (all), Python (scripted, Anthropic), Rust (scripted)"
+    },
+    {
+      "area": "Coding Agent",
+      "state": "TS: intake, bootstrap, spec-first, localize, implement + gates + guards, lens review, bug-first commits"
+    },
+    {
+      "area": "Bug Triage",
+      "state": "TS: fingerprint, enrichment, dedupe, repro capsule, on-demand observability, root cause, grounding gate, policy, actions"
+    },
+    {
+      "area": "Deep Research",
+      "state": "TS: tiers, plan, waves + gap analysis, verbatim-quote claim graph, citation gate, report"
+    },
+    {
+      "area": "Multi-Agent",
+      "state": "TS: DAG, worktree per task, git-derived results, merge queue, supervisor retry/drop, acceptance"
+    },
+    {
+      "area": "Container sandbox",
+      "state": "Implemented, not yet exercised in CI (needs a Docker daemon)"
+    },
+    {
+      "area": "Live model runs",
+      "state": "Adapter mapping unit-tested; no recorded live cassettes yet"
+    },
+    {
+      "area": "Product CLI (`cli/`)",
+      "state": "init, add, list/search/view, diff, run with live progress, runs ls/show/resume/replay, repro run, eval, conformance, doctor, `help --json`. Runs from a checkout; not on npm yet"
+    },
+    {
+      "area": "Registry (`registry/`)",
+      "state": "14 TypeScript items with validated manifests (closure, cycles); served from a local checkout or any path/URL you pass"
+    },
+    {
+      "area": "Evals (`evals/`)",
+      "state": "TS runner; L2 component evals with measured numbers; L3 suites coding-tasks, triage-labelled, research-qa, orchestration-projects with oracle/null sanity runs. Live-model scores are pending (see `evals/results/latest.json`)"
+    },
+    {
+      "area": "Site verification (`site/harness/`)",
+      "state": "build, links, claims, docs-vs-reality, a11y, responsive, console, meta"
+    }
+  ],
+  "notBuilt": [
+    "harness ports to Python and Rust",
+    "OpenAI / Google / OpenAI-compatible adapters",
+    "elite-profile machinery (parallel candidates + selection, fork/backtrack, model lead-judgment)",
+    "queue executor, leases, timers and approval signals",
+    "checkpoints",
+    "memory layer (M2–M5 write path, snapshots)",
+    "EnvSpec / env.lock builder and HTTP recording proxy",
+    "live-model eval results, the LLM judge and the L4 model matrix",
+    "npm publishing and a hosted registry",
+    "live web search for research"
+  ]
+}

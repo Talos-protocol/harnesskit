@@ -62,12 +62,38 @@ export function generate(repoRoot: string): SyncedFile[] {
     .sort((a, b) => rank(a.name) - rank(b.name) || (a.name < b.name ? -1 : 1));
 
   return [
+    { file: "status.json", source: "README.md (## Status)", content: json(readmeStatus(readFileSync(at("README.md"), "utf8"))) },
     { file: "cli-help.json", source: "node cli/src/index.ts help --json", content: json(JSON.parse(help)) },
     { file: "registry.json", source: "registry/registry.json", content: json(registry) },
     { file: "registry-items.json", source: "registry/items/*.json", content: json(items) },
     { file: "evals-latest.json", source: "evals/results/latest.json", content: json(readJson(at("evals/results/latest.json"))) },
     { file: "anthropic-capabilities.json", source: "capabilities/anthropic.json", content: json(readJson(at("capabilities/anthropic.json"))) },
   ];
+}
+
+/**
+ * The root README's Status table and its "**Not built yet**" list, which
+ * /docs/status mirrors. Throws if either is missing, so a README rewrite
+ * cannot silently empty the status page.
+ */
+export function readmeStatus(md: string): { areas: { area: string; state: string }[]; notBuilt: string[] } {
+  const section = md.split(/^## Status\s*$/m)[1]?.split(/^## /m)[0];
+  if (!section) throw new Error("sync-data: README.md has no ## Status section");
+  const areas = section
+    .split("\n")
+    .filter((l) => /^\|.*\|\s*$/.test(l) && !/^\|\s*-/.test(l))
+    .map((l) => l.trim().slice(1, -1).split("|").map((c) => c.trim()))
+    .slice(1)
+    .map(([area, state]) => ({ area: area ?? "", state: state ?? "" }));
+  const nb = section.match(/\*\*Not built yet\*\*([^\n]*)/);
+  if (areas.length === 0 || !nb) throw new Error("sync-data: README.md Status table or Not built yet list not found");
+  const notBuilt = nb[1]
+    .replace(/^[^:]*:\s*/, "")
+    .replace(/\.\s*$/, "")
+    .split(";")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return { areas, notBuilt };
 }
 
 export interface StaleFile {
