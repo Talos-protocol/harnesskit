@@ -1,6 +1,10 @@
-import { userMessage, type Effort, type Message, type ModelAdapter, type ModelRef } from "../../core/types.ts";
-import { runLoop } from "../../runtime/loop.ts";
-import type { HarnessSession, SessionOutcome } from "../session.ts";
+import { ContextEngine, COMPACTION_GUIDANCE } from "../../context/index.ts";
+import { textOf, userMessage, type Effort, type Message, type ModelAdapter, type ModelRef, type StepRequest, type Usage } from "../../core/types.ts";
+import { runLoop, type CompiledStep } from "../../runtime/loop.ts";
+import { DEFAULT_MAX_RESULT_CHARS, type Tool } from "../../runtime/tool.ts";
+import { artifactReadTool, SEARCH_TOOL, ToolRouter, withOffload } from "../../tools/index.ts";
+import { ALWAYS_LOADED, caseSummaryText, integrationProcessors, memoryItems, phaseSkillText, PLAYBOOK_TOP_K, transcriptText } from "../integration.ts";
+import type { HarnessSession, Integration, PhaseView, SessionOutcome } from "../session.ts";
 
 /**
  * The embedded driver (design doc 15 §3.4): HarnessKit's own model loop
@@ -15,12 +19,31 @@ import type { HarnessSession, SessionOutcome } from "../session.ts";
  * Durability is positional replay: the loop runs on the session's
  * DurableContext, so on resume the driver simply runs again from the top and
  * every model call and tool call is read back from the journal.
+ *
+ * Integrated path (the harness sets any of `skills`, `memory`, `context`,
+ * `tools`; doc 16 §4). Per phase entry:
+ * - tools: a ToolRouter over the phase's tools (offloaded to the blob store
+ *   above `context.offloadChars`), `memory_search` / `memory_note` and
+ *   `artifact_read`; above `tools.deferAbove` the phase's tools are found with
+ *   `tool_search`. The loop reads the offered tools every step and the router
+ *   re-applies the history's searches (`restore`), because replay returns a
+ *   search's journaled result without running it.
+ * - context: memory (playbook bullets for the phase, the project note index)
+ *   is read once per entry as journaled activities; every model call is then
+ *   compiled by a fresh ContextEngine (pinned = phase instructions, then the
+ *   skill index; the phase's skills; the case; memory fenced as data). The
+ *   summarizer is a journaled activity, and compacted history is adopted.
+ * Every input is either journaled or a pure function of the journal, so a
+ * crashed run resumes without a NondeterminismError.
  */
 
 export type ModelRole = { model: ModelRef; adapter: ModelAdapter; effort?: Effort };
 
 export type EmbeddedOptions = {
-  /** Models by phase role. `main` is required; phases whose role is missing use it. */
+  /**
+   * Models by phase role. `main` is required; phases whose role is missing use it.
+   * `summarizer`, if given, writes compaction summaries (default: the phase's model).
+   */
   roles: { main: ModelRole } & Record<string, ModelRole>;
   /** Default 16 000. A phase's budgets override it. */
   maxOutputTokens?: number;
@@ -30,10 +53,15 @@ export type EmbeddedOptions = {
 export async function runEmbedded(session: HarnessSession, opts: EmbeddedOptions): Promise<SessionOutcome> {
   if (session.driver !== "embedded") throw new Error(`runEmbedded: session ${session.runId} was opened for the ${session.driver} driver`);
   const ctx = session.context;
+  const integ = session.integration;
   while (session.active) {
     const view = session.currentPhase();
     if (!view) break;
     const role = opts.roles[view.role] ?? opts.roles.main;
+    if (integ) {
+      await runIntegratedEntry(session, view, role, opts, integ);
+      continue;
+    }
     const tools = session.tools();
     const submit = session.submitTool();
     // The phase tag lets recordings and scripted fixtures tell phases (and per-item entries) apart.
@@ -59,4 +87,101 @@ export async function runEmbedded(session: HarnessSession, opts: EmbeddedOptions
     }
   }
   return session.outcome();
+}
+
+/** One phase entry on the integrated path: routed tools, offload, compiled context. */
+async function runIntegratedEntry(session: HarnessSession, view: PhaseView, role: ModelRole, opts: EmbeddedOptions, integ: Integration): Promise<void> {
+  const ctx = session.context;
+  const { blobs } = integ;
+  const submit = session.submitTool();
+
+  // Tools: the phase's own (offloaded above the threshold), then memory and artifact_read, behind the router.
+  const offloaded = session.tools(view.id).map((t) =>
+    withOffload(t, blobs, { maxChars: Math.min(integ.context.offloadChars, t.spec.max_result_chars ?? DEFAULT_MAX_RESULT_CHARS), redact: session.redactor }),
+  );
+  const memoryTools = session.memory.tools({ untrusted: integ.untrustedInput }).map((t) => withOffload(t, blobs, { maxChars: integ.context.offloadChars, redact: session.redactor }));
+  const router = new ToolRouter([...offloaded, ...memoryTools, artifactReadTool(blobs)], { ...(integ.deferAbove ? { deferAbove: integ.deferAbove } : {}), alwaysLoad: ALWAYS_LOADED });
+  const phaseTools = router.forPhase(["*"]);
+  const searched = new Set<string>();
+  const offered = (history: readonly Message[]): Tool[] => {
+    // Replay returns a search's journaled result without running it, so re-apply every search in the history.
+    const fresh = history.filter((m) => m.parts.some((p) => p.type === "tool_call" && p.name === SEARCH_TOOL && !searched.has(p.id)));
+    for (const m of fresh) for (const p of m.parts) if (p.type === "tool_call" && p.name === SEARCH_TOOL) searched.add(p.id);
+    if (fresh.length > 0) phaseTools.restore(fresh);
+    return [...phaseTools.current(), submit];
+  };
+
+  // Context inputs fixed for the entry. Memory reads are journaled activities (skipped when memory is off).
+  const memory =
+    session.memory.mode === "off" ? [] : memoryItems(await session.memory.procedural.top(view.id, PLAYBOOK_TOP_K), await session.memory.project.index());
+  const pinned = `[phase:${view.label}]\n${view.instructions}`;
+  const phaseSkill = phaseSkillText(session.skillsFor(view.id));
+  const summarizer = opts.roles["summarizer"] ?? role;
+  const summarize = async (msgs: Message[]): Promise<string> => {
+    const req: StepRequest = {
+      model: summarizer.model,
+      system: "You condense an agent's earlier work into notes it will rely on later.",
+      messages: [userMessage(`<transcript>\n${transcriptText(msgs)}\n</transcript>\n\n${COMPACTION_GUIDANCE}`)],
+      tools: [],
+      max_output_tokens: 4000,
+    };
+    // A model call: journaled, so replay reads the summary back instead of asking again.
+    const out = await ctx.activity<{ text: string; usage: Usage }>(
+      "context.summarize",
+      req,
+      async () => {
+        const r = await summarizer.adapter.step(req);
+        return { text: textOf(r.message), usage: r.usage };
+      },
+      { effect: "pure" },
+    );
+    return out.text;
+  };
+  const compile = async (history: Message[]): Promise<CompiledStep> => {
+    // A fresh engine per call: its summary cache must not make a live run and its replay differ.
+    const engine = new ContextEngine({
+      budgetTokens: integ.context.budgetTokens,
+      clearAfterTurns: integ.context.clearAfterTurns,
+      offloadChars: integ.context.offloadChars,
+      redact: session.redactor,
+      processors: integrationProcessors(view.id),
+    });
+    const c = await engine.compile({
+      pinned,
+      skillIndex: integ.skillIndex,
+      phaseSkill,
+      caseSummary: caseSummaryText(session.status().case as Record<string, unknown>),
+      memory,
+      history,
+      blobs,
+      summarize,
+    });
+    return { system: c.system, messages: c.messages, compacted: c.compacted !== undefined, prefixLength: c.prefixLength };
+  };
+
+  // The entry's full transcript (never compacted): what gates read as `s.toolCalls`.
+  const transcript: Message[] = [userMessage(view.brief)];
+  let messages: Message[] = [...transcript];
+  for (;;) {
+    const loop = await runLoop(ctx, {
+      model: role.model,
+      adapter: role.adapter,
+      system: pinned,
+      messages,
+      tools: offered,
+      context: compile,
+      budgets: { max_steps: view.budgets.maxSteps },
+      max_output_tokens: view.budgets.maxOutputTokens ?? opts.maxOutputTokens ?? 16_000,
+      phase: view.label,
+      ...(role.effort ? { effort: role.effort } : {}),
+      hooks: { beforeTool: (call) => session.guard(call) },
+      redact: session.redactor,
+    });
+    transcript.push(...loop.appended);
+    const r = await session.settle({ outcome: loop.outcome, steps: loop.steps, messages: transcript, ...(loop.outcome === "submitted" && loop.submitted ? { payload: loop.submitted.input } : {}) });
+    if (r.status !== "feedback") return;
+    const feedback: Message = { role: "user", parts: [{ type: "text", text: r.feedback }] };
+    transcript.push(feedback);
+    messages = [...loop.messages, feedback];
+  }
 }
