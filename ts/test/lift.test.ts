@@ -252,3 +252,16 @@ test("analyze: missing trials make verdicts insufficient, never guessed", () => 
   assert.equal(a.complete, false);
   assert.ok(a.hypotheses.every((h) => h.verdict === "insufficient data"));
 });
+
+test("runExperiment stops at the registered budget cap and reports INCOMPLETE", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hk-lift-"));
+  const file = tinyExperiment(dir, 6);
+  const e = JSON.parse(readFileSync(file, "utf8")) as Experiment;
+  writeFileSync(file, JSON.stringify({ ...e, budget: { max_cost_usd: 0.5 } }));
+  const res = await runExperiment({ file, resultsRoot: join(dir, "results"), benchmark: fakeBench(6), agentFactory: (s) => fakeAgent(s.id) });
+  // bare $0.10 + harnessed $0.20 per task: after 4 trials $0.60 >= $0.50, checked before the 5th
+  assert.equal(res.analysis.recorded_trials, 4);
+  assert.equal(res.status, "running");
+  assert.ok(res.analysis.notes.some((n) => n.startsWith("INCOMPLETE")));
+  rmSync(dir, { recursive: true, force: true });
+});

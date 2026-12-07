@@ -160,8 +160,14 @@ export async function runExperiment(opts: LiftRunOptions): Promise<LiftResults> 
   const dir = join(root, e.id);
   mkdirSync(dir, { recursive: true });
   const trialsFile = join(dir, "trials.jsonl");
-  const done = new Set(loadRecords(dir).map(trialKey));
+  const prior = loadRecords(dir);
+  const done = new Set(prior.map(trialKey));
   let started = 0;
+  // Registered budget: stop (and say so) once known spend reaches the cap; unknown costs do not count.
+  let spent = prior.reduce((a, r) => a + (r.run.usage.cost_usd ?? 0), 0);
+  const t0 = Date.now();
+  const capUsd = e.budget?.max_cost_usd;
+  const capMs = e.budget?.max_wall_hours !== undefined ? e.budget.max_wall_hours * 3600_000 : undefined;
 
   outer: for (const task of tasks)
     for (const cell of cells)
@@ -169,6 +175,14 @@ export async function runExperiment(opts: LiftRunOptions): Promise<LiftResults> 
         const rec0 = { task: task.id, agent: cell.agent.id, condition: cell.condition, model: cell.model, trial };
         if (done.has(trialKey(rec0))) continue;
         if (opts.limit !== undefined && started >= opts.limit) break outer;
+        if (capUsd !== undefined && spent >= capUsd) {
+          say(`budget cap reached ($${spent.toFixed(2)} ≥ $${capUsd}); stopping as registered`);
+          break outer;
+        }
+        if (capMs !== undefined && Date.now() - t0 >= capMs) {
+          say(`wall-time cap reached (${e.budget!.max_wall_hours} h); stopping as registered`);
+          break outer;
+        }
         started++;
         const seed = e.seeds[trial - 1]!;
         const runDir = join(dir, "workspaces", task.id.replace(/[^\w.-]+/g, "_"), `${cell.agent.id}-${cell.condition.replace(":", "_")}-${cell.model.replace(/[^\w.-]+/g, "_")}-t${trial}`);
@@ -179,15 +193,22 @@ export async function runExperiment(opts: LiftRunOptions): Promise<LiftResults> 
         const run = await cell.runner.run({ task, workspace: ws, condition: cell.condition, model: cell.model, seed, runDir: join(runDir, "agent"), timeoutMs: opts.timeoutMs ?? 60 * 60 * 1000 });
         const prediction = await bench.collect(task, ws, run.final_text).catch(() => null);
         const violations = bench.guarantees?.(task, ws, prediction, run.final_text) ?? [];
-        // Keep the trajectories (durable journals live in <ws>/.harness) next to the run, then drop the checkout.
+        // Keep the trajectories next to the run (durable journals in <ws>/.harness, benchmark
+        // tool logs in <ws>/.bcp), then drop the checkout.
         const journals = join(runDir, "journals");
-        if (existsSync(join(ws, ".harness"))) cpSync(join(ws, ".harness"), journals, { recursive: true });
         const wsRel = repoRel(ws);
-        const trajectory = run.trajectory.map((t) => (t.startsWith(wsRel) ? repoRel(join(journals, t.slice(wsRel.length).replace(/^\/?\.harness\/?/, ""))) : t));
+        const kept: string[] = [];
+        for (const d of [".harness", ".bcp"]) {
+          if (!existsSync(join(ws, d))) continue;
+          cpSync(join(ws, d), join(journals, d), { recursive: true });
+          kept.push(repoRel(join(journals, d)));
+        }
+        const trajectory = [...run.trajectory.map((t) => (t.startsWith(`${wsRel}/`) ? repoRel(join(journals, t.slice(wsRel.length + 1))) : t)), ...kept.filter((k) => k.endsWith(".bcp"))];
         const record: TrialRecord = { schema: "harnesskit-evals/lift-trial/0.1", experiment: e.id, prereg_sha256: preregHash(e), ...rec0, seed, started_at: new Date().toISOString(), run: { ...run, trajectory, prediction }, grade: null, violations };
         ensureLock(e, file, root);
         assertUnchanged(e, file, root);
         appendFileSync(trialsFile, JSON.stringify(record) + "\n");
+        spent += run.usage.cost_usd ?? 0;
         if (!opts.keepWorkspaces) rmSync(ws, { recursive: true, force: true });
       }
 
