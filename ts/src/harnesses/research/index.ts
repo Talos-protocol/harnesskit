@@ -246,6 +246,7 @@ export async function verifyEvidence(provider: SourceProvider, evidence: Evidenc
   for (const e of evidence) {
     const doc = await provider.fetch(e.url);
     if (!doc) problem = `source not found: ${e.url}`;
+    else if (normalizeWs(e.quote) === "") problem = `empty quote for ${e.url}`;
     else if (!normalizeWs(doc.text).includes(normalizeWs(e.quote))) problem = `quote not found verbatim in ${e.url}`;
     else sources.push({ url: doc.url, type: doc.type, ...(doc.publisher ? { publisher: doc.publisher } : {}) });
     if (problem) break;
