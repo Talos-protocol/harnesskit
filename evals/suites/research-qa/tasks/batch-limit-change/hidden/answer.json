@@ -1,0 +1,12 @@
+{
+  "required": [
+    {
+      "id": "v3-limit",
+      "number": 500
+    },
+    {
+      "id": "v29-limit",
+      "number": 200
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "scope": {
+    "tier": "comparison",
+    "assumptions": [],
+    "boundaries": [
+      "Enterprise only for context"
+    ]
+  },
+  "plan": [
+    {
+      "id": "s1",
+      "question": "Retention per plan",
+      "boundaries": "not pricing",
+      "angle": "primary docs"
+    }
+  ],
+  "findings": {
+    "s1": {
+      "fetch": [
+        "https://docs.northwind.example/retention"
+      ],
+      "findings": [
+        {
+          "text": "Free keeps 7 days, Team 90 days, Enterprise 400 days.",
+          "evidence": [
+            {
+              "url": "https://docs.northwind.example/retention",
+              "quote": "Free plan: 7 days. Team plan: 90 days. Enterprise plan: 400 days."
+            }
+          ],
+          "confidence": 0.95
+        },
+        {
+          "text": "Retention counts from when an event is received.",
+          "evidence": [
+            {
+              "url": "https://docs.northwind.example/retention",
+              "quote": "Retention is measured from the time an event is received."
+            }
+          ],
+          "confidence": 0.9
+        }
+      ]
+    }
+  },
+  "report": "On the Free plan Northwind keeps data for 7 days; on the Team plan for 90 days (Enterprise: 400 days) [c1].\n\nRetention is counted from when each event is received [c2]."
+}

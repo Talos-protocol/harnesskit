@@ -1,0 +1,10 @@
+{
+  "id": "ingest3-breaking-changes",
+  "split": "test",
+  "tags": [
+    "survey",
+    "two-waves"
+  ],
+  "question": "What changed in Northwind Ingest 3.0 that could break an existing integration?",
+  "corpus": "../../corpus/northwind.json"
+}

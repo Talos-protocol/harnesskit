@@ -1,0 +1,18 @@
+{
+  "required": [
+    {
+      "id": "release-date",
+      "any": [
+        "14 March 2026",
+        "March 14, 2026",
+        "2026-03-14"
+      ]
+    },
+    {
+      "id": "max-event-size",
+      "any": [
+        "1 MiB"
+      ]
+    }
+  ]
+}

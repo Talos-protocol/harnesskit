@@ -1,0 +1,27 @@
+{
+  "required": [
+    {
+      "id": "base-price",
+      "any": [
+        "$49"
+      ]
+    },
+    {
+      "id": "included",
+      "any": [
+        "20 million"
+      ]
+    },
+    {
+      "id": "overage",
+      "any": [
+        "$0.40"
+      ]
+    }
+  ],
+  "forbidden": [
+    "free for everyone",
+    "$0 per month",
+    "unlimited retention"
+  ]
+}

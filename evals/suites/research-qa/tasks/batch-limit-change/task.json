@@ -1,0 +1,10 @@
+{
+  "id": "batch-limit-change",
+  "split": "test",
+  "tags": [
+    "version-trap",
+    "numbers"
+  ],
+  "question": "What is the maximum number of events per batch in Northwind Ingest 3.0, and how does that compare with Ingest 2.9?",
+  "corpus": "../../corpus/northwind.json"
+}

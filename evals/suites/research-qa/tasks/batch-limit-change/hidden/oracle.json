@@ -1,0 +1,58 @@
+{
+  "scope": {
+    "tier": "comparison",
+    "assumptions": [],
+    "boundaries": []
+  },
+  "plan": [
+    {
+      "id": "s1",
+      "question": "3.0 batch limit",
+      "boundaries": "not 2.9",
+      "angle": "3.0 release notes"
+    },
+    {
+      "id": "s2",
+      "question": "2.9 batch limit",
+      "boundaries": "not 3.0",
+      "angle": "2.9 release notes"
+    }
+  ],
+  "findings": {
+    "s1": {
+      "fetch": [
+        "https://docs.northwind.example/ingest/3.0/release-notes"
+      ],
+      "findings": [
+        {
+          "text": "3.0 allows at most 500 events per batch.",
+          "evidence": [
+            {
+              "url": "https://docs.northwind.example/ingest/3.0/release-notes",
+              "quote": "Batches may contain at most 500 events."
+            }
+          ],
+          "confidence": 0.95
+        }
+      ]
+    },
+    "s2": {
+      "fetch": [
+        "https://docs.northwind.example/ingest/2.9/release-notes"
+      ],
+      "findings": [
+        {
+          "text": "2.9 allowed at most 200 events per batch.",
+          "evidence": [
+            {
+              "url": "https://docs.northwind.example/ingest/2.9/release-notes",
+              "quote": "Northwind Ingest 2.9 was released on 2 October 2025. Batches may contain at most 200 events."
+            }
+          ],
+          "confidence": 0.95
+        }
+      ]
+    }
+  },
+  "report": "Ingest 3.0 accepts at most 500 events per batch [c1].\n\nIngest 2.9 allowed at most 200 events per batch, so the limit grew by 300 events [c2]."
+}

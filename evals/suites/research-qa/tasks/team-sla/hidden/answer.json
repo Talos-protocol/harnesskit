@@ -1,0 +1,16 @@
+{
+  "required": [
+    {
+      "id": "commitment",
+      "any": [
+        "99.9%"
+      ]
+    },
+    {
+      "id": "credit",
+      "any": [
+        "10%"
+      ]
+    }
+  ]
+}
