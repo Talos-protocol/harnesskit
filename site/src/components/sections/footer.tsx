@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Wordmark } from "@/components/ui/logo";
 import { site } from "@/lib/site";
 
@@ -35,9 +36,9 @@ export function Footer() {
     <footer className="frame border-t border-border md:border-x">
       <div className="grid gap-px bg-border sm:grid-cols-2 lg:grid-cols-4">
         <div className="flex flex-col justify-between gap-10 bg-background px-4 py-10 sm:px-6 lg:px-12">
-          <a href="/" aria-label="HarnessKit home" className="w-fit">
+          <Link href="/" aria-label="HarnessKit home" className="w-fit">
             <Wordmark />
-          </a>
+          </Link>
           <p className="font-mono text-[11px] leading-relaxed text-subtle-foreground">
             Early development.
             <br />

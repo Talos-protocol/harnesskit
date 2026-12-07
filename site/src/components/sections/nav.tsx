@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Menu, X } from "lucide-react";
 import { site } from "@/lib/site";
@@ -38,9 +39,9 @@ export function Nav({ current }: { current?: string }) {
   return (
     <header className="sticky top-0 z-50 border-b border-border bg-background">
       <nav aria-label="Primary" className="frame flex h-14 items-center gap-4 px-4 sm:px-6 lg:gap-8">
-        <a href="/" className="-mx-1 px-1 py-1" aria-label="HarnessKit home">
+        <Link href="/" className="-mx-1 px-1 py-1" aria-label="HarnessKit home">
           <Wordmark />
-        </a>
+        </Link>
 
         <ul className="hidden items-center gap-1 md:flex">
           {site.nav.map((item) => (

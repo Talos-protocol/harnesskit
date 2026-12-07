@@ -27,7 +27,7 @@ export function FinalCta() {
           </p>
         </Reveal>
         <Reveal delay={0.08} className="mt-9 flex w-full flex-col items-center gap-3 sm:w-auto sm:flex-row">
-          <a href="#registry" className={cn(buttonVariants({ size: "lg" }), "group w-full sm:w-auto")}>
+          <a href="/registry" className={cn(buttonVariants({ size: "lg" }), "group w-full sm:w-auto")}>
             Explore the registry
             <ArrowRight aria-hidden className="transition-transform duration-200 group-hover:translate-x-0.5" />
           </a>
