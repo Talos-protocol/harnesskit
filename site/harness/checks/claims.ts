@@ -109,8 +109,8 @@ export function claimsCheck(ctx: Context): Finding[] {
   for (const page of pages) {
     const pageBlocks: TextBlock[] = [
       ...page.data.blocks,
-      { id: -1, parent: null, selector: "head > title", text: page.data.title, claim: null, planned: false, code: false },
-      { id: -2, parent: null, selector: 'head > meta[name="description"]', text: page.data.description ?? "", claim: null, planned: false, code: false },
+      { id: -1, parent: null, selector: "head > title", text: page.data.title, claim: null, planned: false, dropped: false, code: false },
+      { id: -2, parent: null, selector: 'head > meta[name="description"]', text: page.data.description ?? "", claim: null, planned: false, dropped: false, code: false },
     ];
 
     // Banned copy. Matched ranges are remembered so the same text is not

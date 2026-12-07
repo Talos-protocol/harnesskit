@@ -58,6 +58,8 @@ export interface TextBlock {
   claim: { source: string; value: string | null; selector: string } | null;
   /** Inside `[data-feature-status="planned"]`. */
   planned: boolean;
+  /** Inside `[data-feature-status="dropped"]`: copy that says a feature will not be built. */
+  dropped: boolean;
   /** Inside `<pre>` or `<code>`. */
   code: boolean;
 }

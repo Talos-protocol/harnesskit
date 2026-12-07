@@ -1,5 +1,5 @@
 {
-  "$comment": "Heuristic map from site copy to the root README's '**Not built yet**' list. If a feature's `readme` text still appears in that list, any page text matching `site` (outside an element marked data-feature-status=\"planned\") fails the docs check. When the README drops the item, the feature counts as built and the rule passes on its own.",
+  "$comment": "Heuristic map from site copy to the root README's '**Not built yet**' and '**Dropped by design**' lists. While a feature's `readme` text is in the Not built yet list, any page text matching `site` outside an element marked data-feature-status=\"planned\" fails the docs check. While it is in the Dropped by design list, any match outside data-feature-status=\"dropped\" fails, planned or not. When the README drops the item from both, the feature counts as built and the rule passes on its own. Items the README does not list use `untilCommand` instead: the rule applies until `harnesskit help --json` has that command.",
   "features": [
     {
       "id": "npm-publishing",
@@ -19,7 +19,12 @@
     {
       "id": "other-adapters",
       "readme": "OpenAI / Google / OpenAI-compatible adapters",
-      "site": "\\bmodel[- ]agnostic\\b|\\b(?:OpenAI|Gemini|Google)(?:-compatible)? (?:adapters?|models?|support)\\b"
+      "site": "\\bmodel[- ]agnostic\\b|\\b(?:OpenAI|Gemini|Google)(?:-compatible)? (?:adapters?|models?|support|endpoints?|Responses API)\\b|\\bopen-weight models\\b|\\bany (?:model )?provider\\b|\\b(?:Bedrock|Vertex|Azure)(?: OpenAI)? adapters?\\b"
+    },
+    {
+      "id": "host-driven-mode",
+      "untilCommand": "mcp",
+      "site": "\\bhost[- ]driven\\b|\\bMCP server\\b|\\bharnesskit mcp\\b|\\binit --agent\\b|\\b(?:any|your(?: own)?) host agents?\\b|\\bfrom (?:inside )?(?:Claude Code|Codex|Cursor|Copilot|Antigravity)\\b"
     },
     {
       "id": "elite-profile",
@@ -42,9 +47,14 @@
       "site": "\\b(?:pip install|uvx|pipx run|cargo install) harnesskit\\b|\\b(?:Python|Rust) (?:harness(?:es)?|ports?)\\b"
     },
     {
+      "id": "http-recording-proxy",
+      "readme": "HTTP recording proxy",
+      "site": "\\bHTTP (?:recording proxy|cassettes?)\\b|\\brecording proxy\\b"
+    },
+    {
       "id": "env-builder",
       "readme": "EnvSpec / env.lock builder",
-      "site": "\\benv\\.lock\\b|\\bEnvSpec\\b|\\bHTTP (?:recording proxy|cassettes?)\\b"
+      "site": "\\benv\\.(?:lock|toml)\\b|\\bEnvSpec\\b|\\bimage builder\\b|\\bpackage mirror\\b|\\bharnesskit env (?:lock|build)\\b"
     },
     {
       "id": "live-eval-results",

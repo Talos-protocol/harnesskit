@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { isMissing, loadCliSpec, loadNotBuilt, loadRegistryNames, type CliSpec } from "../lib/inputs.ts";
+import { isMissing, loadCliSpec, loadDropped, loadNotBuilt, loadRegistryNames, type CliSpec } from "../lib/inputs.ts";
 import type { Context, Finding } from "../lib/types.ts";
 import { htmlPages } from "../lib/types.ts";
 import { harnessDir, readJsonFile, truncate } from "../lib/util.ts";
@@ -55,7 +55,8 @@ export function parseInvocations(code: string): Invocation[] {
       let afterFlag = false;
       for (const t of tokens) {
         if (t.startsWith("-")) {
-          flags.push(t.split("=")[0]);
+          // Prose punctuation after a flag ("… --at-recorded, and …") is not part of it.
+          flags.push(t.split("=")[0].replace(/[,.;:)]+$/, ""));
           afterFlag = !t.includes("=");
         } else if (afterFlag) {
           afterFlag = false;
@@ -96,7 +97,15 @@ function gitIgnored(root: string, rel: string): boolean {
 }
 
 interface FeatureMap {
-  features: { id: string; readme: string; site: string; flags?: string }[];
+  features: {
+    id: string;
+    /** Phrase from the README's "Not built yet" (or "Dropped by design") paragraph. */
+    readme?: string;
+    /** For items the README does not list: the rule applies while `harnesskit help --json` has no such command. */
+    untilCommand?: string;
+    site: string;
+    flags?: string;
+  }[];
 }
 
 export function docsCheck(ctx: Context): Finding[] {
@@ -190,30 +199,60 @@ export function docsCheck(ctx: Context): Finding[] {
     }
   }
 
-  // 4. Features presented as built must not be on the README's "Not built yet" list.
+  // 4. Features presented as built must not be on the README's "Not built yet"
+  //    list, and features the README lists as "Dropped by design" must not be
+  //    presented as built or as planned.
   const notBuilt = loadNotBuilt(ctx.repoRoot);
   if (isMissing(notBuilt)) {
     findings.push({ level: "info", rule: "skip:features", message: notBuilt.missing });
   } else {
     const readme = readFileSync(path.join(ctx.repoRoot, "README.md"), "utf8").toLowerCase();
+    const droppedList = loadDropped(ctx.repoRoot);
+    const droppedText = isMissing(droppedList) ? "" : droppedList.text.toLowerCase();
     const map = readJsonFile<FeatureMap>(path.join(harnessDir, "features.json"));
     for (const f of map.features) {
-      const needle = f.readme.toLowerCase();
-      if (!notBuilt.text.toLowerCase().includes(needle)) {
-        if (!readme.includes(needle))
-          findings.push({ level: "warn", rule: "feature-map-stale", message: `features.json "${f.id}": "${f.readme}" no longer appears in README.md; update the mapping`, text: f.id });
-        continue; // built (or renamed): nothing to enforce
+      let mode: "not-built" | "dropped";
+      let why: string;
+      if (f.readme) {
+        const needle = f.readme.toLowerCase();
+        if (notBuilt.text.toLowerCase().includes(needle)) {
+          mode = "not-built";
+          why = `README lists "${f.readme}" as not built`;
+        } else if (droppedText.includes(needle)) {
+          mode = "dropped";
+          why = `README lists "${f.readme}" as dropped by design`;
+        } else {
+          if (!readme.includes(needle))
+            findings.push({ level: "warn", rule: "feature-map-stale", message: `features.json "${f.id}": "${f.readme}" no longer appears in README.md; update the mapping`, text: f.id });
+          continue; // built (or renamed): nothing to enforce
+        }
+      } else if (f.untilCommand) {
+        if (isMissing(cli)) {
+          findings.push({ level: "info", rule: "skip:features", message: `features.json "${f.id}" needs the CLI help (${cli.missing})`, text: f.id });
+          continue;
+        }
+        if (cli.commands.has(f.untilCommand)) continue; // the command exists: built
+        mode = "not-built";
+        why = `"harnesskit ${f.untilCommand}" is not a command yet`;
+      } else {
+        findings.push({ level: "warn", rule: "feature-map-stale", message: `features.json "${f.id}" has neither "readme" nor "untilCommand"`, text: f.id });
+        continue;
       }
       const re = new RegExp(f.site, "g" + (f.flags ?? "i"));
       for (const p of pages) {
         for (const b of p.data.blocks) {
-          if (b.planned) continue;
+          // Roadmap copy may name a not-built feature; only copy that says it
+          // was dropped may name a dropped one.
+          if (mode === "not-built" ? b.planned || b.dropped : b.dropped) continue;
           const hits = [...b.text.matchAll(re)].map((m) => m[0]);
           if (hits.length === 0) continue;
           findings.push({
             level: "error",
-            rule: `not-built:${f.id}`,
-            message: `presents "${hits[0]}" as available, but README lists "${f.readme}" as not built (mark the element data-feature-status="planned" if it is roadmap copy)`,
+            rule: `${mode}:${f.id}`,
+            message:
+              mode === "not-built"
+                ? `presents "${hits[0]}" as available, but ${why} (mark the element data-feature-status="planned" if it is roadmap copy)`
+                : `mentions "${hits[0]}", but ${why}: it is neither available nor planned (mark the element data-feature-status="dropped" if it says so)`,
             page: p.path,
             selector: b.selector,
             text: truncate(b.text),

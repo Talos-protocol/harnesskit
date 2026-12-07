@@ -196,6 +196,7 @@ export function extractPageData(bannedSelectors: { rule: string; selector: strin
             }
           : null,
         planned: !!b.el.closest('[data-feature-status="planned"]'),
+        dropped: !!b.el.closest('[data-feature-status="dropped"]'),
         code: !!b.el.closest("pre,code"),
       };
     })
