@@ -13,7 +13,7 @@ const td = "px-3 py-2.5 align-top text-[13.5px] leading-relaxed text-muted-foreg
 
 function Frame({ children, caption }: { children: React.ReactNode; caption: string }) {
   return (
-    <div tabIndex={0} role="region" aria-label={caption} className="my-5 overflow-x-auto border border-border focus-visible:-outline-offset-2">
+    <div tabIndex={0} role="region" aria-label={`${caption} (table)`} className="my-5 overflow-x-auto border border-border focus-visible:-outline-offset-2">
       <table className="w-full border-collapse text-left">
         <caption className="sr-only">{caption}</caption>
         {children}
