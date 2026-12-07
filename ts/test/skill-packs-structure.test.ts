@@ -151,7 +151,8 @@ for (const file of skillFiles) {
       assert.equal(s.n, k + 1, `step ${s.title} is numbered ${s.n}, expected ${k + 1}`);
       assert.ok(s.section.some((l) => /^Done when:\s*\S/.test(l)), `step ${s.n} "${s.title}" has no "Done when:" line`);
     });
-    if ((hk["gates"] as string[]).length > 0) assert.match(body, /hk_(submit|verify|finish)/, "a gated skill names the hk_* tool that runs its gates");
+    // Gates run server-side on a submission, an integrity check, the finish, or a harness tool call (multi's task_submit).
+    if ((hk["gates"] as string[]).length > 0) assert.match(body, /hk_(submit|verify|finish|call_tool)\(/, "a gated skill names the hk_* call that runs its gates");
 
     // Error-recovery table; "try again" alone is not a recovery.
     const at = bodyLines.indexOf(RECOVERY_HEADING);

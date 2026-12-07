@@ -77,7 +77,7 @@ sh scripts/paths-exist.sh <every path in the map>
 ```
 
 The same check runs as gate `localize.paths-exist` when localize calls
-`hk_submit` with locations taken from this map.
+`hk_submit(run_id, ...)` with locations taken from this map.
 Done when: the script exits 0 and the map is in your notes for the localize
 submission (its locations and `related_tests`).
 
