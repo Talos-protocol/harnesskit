@@ -7,6 +7,8 @@ import { FileJournalStore } from "../src/durable/journal.ts";
 import { PhaseScriptAdapter, turn } from "../src/harnesses/common.ts";
 import { citationProblems, contentTerms, relevanceProblem, runResearchAgent, verifyEvidence } from "../src/harnesses/research/index.ts";
 import { FixtureSources } from "../src/harnesses/research/sources.ts";
+import { HarnessSession } from "../src/kernel/index.ts";
+import { researchHarness } from "../src/recipes/research/index.ts";
 
 const corpus = new FixtureSources([
   { url: "https://www.rfc-editor.org/rfc/rfc9114", title: "RFC 9114: HTTP/3", type: "primary", publisher: "IETF", text: "This document defines HTTP/3. RFC 9114 was published in June 2022 as a Proposed Standard." },
@@ -148,4 +150,28 @@ test("relevance terms: stopwords, stems, negations, numbers and named entities",
   assert.deepEqual(terms("In Ingest 3.0, batches of 1,000 events use TLS."), ["*ingest", "*3.0", "batch", "*1000", "event", "use", "*tls"]);
   assert.deepEqual(terms("Northwind shipped it. Northwind runs it."), ["northwind", "ship", "northwind", "run"], "sentence-initial capitals are not names");
   assert.equal(relevanceProblem("Ingest 3.0 removed /v1/collect.", ["The legacy /v1/collect endpoint is deprecated and will be removed in 4.0."])?.includes("3.0"), true, "a claim about 3.0 needs a quote that mentions it");
+});
+
+test("deep research as a service: an external agent drives the same recipe, entry by entry", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hk-research-svc-"));
+  const s = await HarnessSession.open(researchHarness, { repo: dir, input: { question: QUESTION, today: "2026-12-07" }, resources: { sources: corpus } });
+  let n = 0;
+  const submit = (p: unknown) => s.submit(p, { requestId: `r${++n}` });
+  assert.equal((await submit({ tier: "lookup", assumptions: [], boundaries: [] })).status, "accepted");
+  assert.equal((await submit({ sub_questions: [{ id: "s1", question: "When?", boundaries: "-", angle: "standards" }] })).status, "accepted");
+  assert.equal(s.currentPhase()?.label, "research.w1.s1");
+  assert.match((await s.callTool("web_fetch", { url: "https://www.rfc-editor.org/rfc/rfc9114" }, { requestId: "f1" })).content, /RFC 9114 was published/);
+  const quote = "RFC 9114 was published in June 2022 as a Proposed Standard.";
+  assert.equal((await submit({ findings: [{ text: "HTTP/3 was published as RFC 9114 in June 2022.", evidence: [{ url: "https://www.rfc-editor.org/rfc/rfc9114", quote }], confidence: 0.9 }], leads: [], dead_ends: [] })).status, "accepted");
+  assert.equal(s.currentPhase()?.id, "write");
+  assert.equal((await submit({ report: "Published in 2022 [c7].", open_questions: [] })).status, "feedback");
+  const done = await submit({ report: "HTTP/3 was published as RFC 9114 in June 2022 [c1].", open_questions: [] });
+  assert.deepEqual([done.status, s.outcome().state], ["accepted", "succeeded"]);
+  assert.deepEqual(s.status().gates.map((g) => [g.gate, g.pass]), [["research.citations", false], ["research.citations", true]]);
+  assert.match(s.status().case.report ?? "", /> "RFC 9114 was published/);
+  // Kill and reopen: the fold of the journal gives the same state, nothing is appended.
+  const len = s.events().length;
+  const again = await HarnessSession.open(researchHarness, { repo: dir, runId: s.runId, resources: { sources: corpus } });
+  assert.deepEqual([again.events().length, again.status().case.report], [len, s.status().case.report]);
+  rmSync(dir, { recursive: true, force: true });
 });

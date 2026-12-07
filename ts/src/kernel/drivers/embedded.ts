@@ -1,5 +1,5 @@
-import type { Effort, Message, ModelAdapter, ModelRef } from "../../core/types.ts";
-import { runPhaseLoop, withFeedback } from "../../harnesses/common.ts";
+import { userMessage, type Effort, type Message, type ModelAdapter, type ModelRef } from "../../core/types.ts";
+import { runLoop } from "../../runtime/loop.ts";
 import type { HarnessSession, SessionOutcome } from "../session.ts";
 
 /**
@@ -7,8 +7,10 @@ import type { HarnessSession, SessionOutcome } from "../session.ts";
  * (runtime/loop.ts) makes the decisions. For each agent phase it runs the loop
  * with the phase's tools, guards and submit tool, then hands the submission to
  * the session, which runs the gates and moves on. A failed gate continues the
- * same conversation with the gate's feedback, exactly as `runPhase` +
- * `withFeedback` did before the kernel existed.
+ * same conversation with the gate's feedback.
+ *
+ * This is the only place the model loop is driven: every recipe runs through
+ * it (the pre-kernel `runPhase` / `withFeedback` helpers are gone).
  *
  * Durability is positional replay: the loop runs on the session's
  * DurableContext, so on resume the driver simply runs again from the top and
@@ -20,7 +22,7 @@ export type ModelRole = { model: ModelRef; adapter: ModelAdapter; effort?: Effor
 export type EmbeddedOptions = {
   /** Models by phase role. `main` is required; phases whose role is missing use it. */
   roles: { main: ModelRole } & Record<string, ModelRole>;
-  /** Default 16 000, as runPhase. A phase's budgets override it. */
+  /** Default 16 000. A phase's budgets override it. */
   maxOutputTokens?: number;
 };
 
@@ -34,25 +36,26 @@ export async function runEmbedded(session: HarnessSession, opts: EmbeddedOptions
     const role = opts.roles[view.role] ?? opts.roles.main;
     const tools = session.tools();
     const submit = session.submitTool();
-    let input: string | Message[] = view.brief;
+    // The phase tag lets recordings and scripted fixtures tell phases (and per-item entries) apart.
+    let messages: Message[] = [userMessage(view.brief)];
     for (;;) {
-      const loop = await runPhaseLoop(ctx, {
-        phase: view.label,
+      const loop = await runLoop(ctx, {
         model: role.model,
         adapter: role.adapter,
-        system: view.instructions,
-        input,
-        tools,
-        submit,
-        maxSteps: view.budgets.maxSteps,
-        maxOutputTokens: view.budgets.maxOutputTokens ?? opts.maxOutputTokens ?? 16_000,
+        system: `[phase:${view.label}]\n${view.instructions}`,
+        messages,
+        tools: [...tools, submit],
+        budgets: { max_steps: view.budgets.maxSteps },
+        max_output_tokens: view.budgets.maxOutputTokens ?? opts.maxOutputTokens ?? 16_000,
+        phase: view.label,
         ...(role.effort ? { effort: role.effort } : {}),
         hooks: { beforeTool: (call) => session.guard(call) },
         redact: session.redactor,
       });
       const r = await session.settle({ outcome: loop.outcome, steps: loop.steps, messages: loop.messages, ...(loop.outcome === "submitted" && loop.submitted ? { payload: loop.submitted.input } : {}) });
       if (r.status !== "feedback") break;
-      input = withFeedback(loop, r.feedback);
+      // Continue the same conversation with the gate's feedback.
+      messages = [...loop.messages, { role: "user", parts: [{ type: "text", text: r.feedback }] }];
     }
   }
   return session.outcome();

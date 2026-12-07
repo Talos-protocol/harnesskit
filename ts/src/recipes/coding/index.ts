@@ -3,36 +3,40 @@ import { hash } from "../../core/jcs.ts";
 import type { ModelAdapter, ToolCallPart } from "../../core/types.ts";
 import { Crash, UnknownOutcome } from "../../durable/context.ts";
 import {
-  analyzeShell,
-  bypassReason,
+  checkNoBypass,
+  checkNoGitInternals,
+  checkOnlyPaths,
+  checkProtect,
   checkProtectedUnchanged,
   defineHarness,
   DONE,
+  guards,
   HarnessSession,
-  isGitInternal,
-  pathTarget,
+  isTestPath,
   PhaseFailed,
-  protectedHit,
+  phases,
   restoreProtected,
   runEmbedded,
-  sandboxRoots,
   shellArg,
   snapshotWorkspace,
   workspacePath,
   type AgentPhase,
+  type Commands,
   type Gate,
+  type GuardDecision,
   type GuardOptions,
   type Mode,
   type Models,
   type Next,
+  type OnlyPathsText,
   type Profile,
   type ProtectedChange,
+  type ProtectText,
   type SessionContext,
 } from "../../kernel/index.ts";
 import type { Redactor } from "../../runtime/redact.ts";
 import type { Sandbox } from "../../sandbox/sandbox.ts";
-import { codeTools, listFiles, tail, type ReadTracker } from "../../tools/code.ts";
-import { detectCommands, isTestPath, repoMap, type Commands } from "./bootstrap.ts";
+import { codeTools, tail, type ReadTracker } from "../../tools/code.ts";
 import * as P from "./prompts.ts";
 
 /**
@@ -133,7 +137,6 @@ export type CodingOutcome = {
 /** In-memory recipe state. Never persisted: replay rebuilds it (doc 15 §5). */
 export type CodingState = {
   tracker: ReadTracker;
-  guard: GuardOptions;
   commands: Commands;
   baseline: { exit_code: number; output: string };
   map: string;
@@ -181,6 +184,36 @@ const wantsSpec = (s: S) => {
 
 const tools = (readOnly: boolean) => (s: S) =>
   codeTools(s.sandbox, { readOnly, tracker: s.state.tracker, trustUnviewed: () => s.resumed, viewLog: join(s.runDir, "views.json") });
+
+/*
+ * Hook guards (E10). Layer (a): inspect each tool call before it runs,
+ * including a best-effort parse of shell commands (tools/shell.ts). They give
+ * the agent an immediate, specific denial, but parsing cannot be complete,
+ * and an external agent's own tools never pass through them.
+ * Layer (b), the guarantee: `checkProtectedUnchanged` at every implementation
+ * gate (and on demand in `verify()`) compares protected files with the
+ * post-spec snapshot, whatever tool or agent changed them.
+ * The guards are the kernel library's (guards.*); the exported functions are
+ * their pure forms, for callers without a session.
+ */
+
+const SPECIFY_TEXT: OnlyPathsText = {
+  file: (path) => `In the specify phase you may only create or edit test files; ${path} is not a test file.`,
+  shell: (w) => `In the specify phase shell commands may only write test files; this command writes ${w.path} (${w.via}). Use code_create or code_edit on test files.`,
+};
+const PROTECT_TEXT: ProtectText = { what: "protected test file", advice: "Change the implementation, not the tests." };
+
+/** Specify-phase guard: only test files may be created or changed, by code tools or by shell commands. */
+export function onlyTestFiles(call: ToolCallPart, opts: GuardOptions = {}): GuardDecision {
+  const b = checkNoBypass(call);
+  return b.deny !== undefined ? b : checkOnlyPaths(call, isTestPath, opts, SPECIFY_TEXT);
+}
+
+/** Implement-phase guard: protected tests stay untouched, by any route; no hook bypass, push or history rewrite. */
+export function guardImplementation(call: ToolCallPart, protectedFiles: Set<string>, opts: GuardOptions = {}): GuardDecision {
+  for (const d of [checkNoGitInternals(call, opts), checkNoBypass(call)]) if (d.deny !== undefined) return d;
+  return checkProtect(call, protectedFiles, opts, PROTECT_TEXT);
+}
 
 /* ---------------------------------- gates ---------------------------------- */
 
@@ -355,7 +388,6 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
   case: (input, profile) => ({ task: input.task, profile }),
   state: () => ({
     tracker: new Map(),
-    guard: {},
     commands: { test: null, lint: null },
     baseline: { exit_code: 0, output: "" },
     map: "",
@@ -378,39 +410,16 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
   }),
   manifest: (s) => ({ mode: s.input.mode ?? "autonomous", task_hash: hash(s.input.task), git_hooks: s.input.gitHooks ?? "run" }),
 
-  // P1 Bootstrap (code): commands, baseline, repository map, the tests that exist before the run.
-  async setup(s) {
-    const st = s.state;
-    const sb = s.sandbox;
-    st.guard = { roots: sandboxRoots(sb) };
-    st.commands = await s.step("bootstrap.commands", { repo: "." }, async () => detectCommands(sb.root, s.input.commands), { effect: "pure" });
-    s.case.set("commands", st.commands);
-    const test = st.commands.test;
-    st.baseline = test
-      ? await s.step(
-          "bootstrap.baseline",
-          { command: test },
-          async () => {
-            const r = await sb.exec(test);
-            return { exit_code: r.exit_code, output: s.redact(tail(r.stdout + r.stderr, 3000)) };
-          },
-          { effect: "sandbox" },
-        )
-      : { exit_code: 0, output: "(no test command detected)" };
-    s.case.set("baseline", st.baseline);
-    st.map = await s.step("bootstrap.repo_map", null, async () => repoMap(sb.root), { effect: "pure" });
-    st.preexisting = await s.step("bootstrap.test_files", null, async () => listFiles(sb.root).filter(isTestPath), { effect: "pure" });
-    await s.step(
-      "bootstrap.exclude_harness_dir",
-      null,
-      async () => {
-        // Keep run state out of diffs and commits.
-        await sb.exec("[ -d .git ] && (grep -qx '.harness/' .git/info/exclude 2>/dev/null || echo '.harness/' >> .git/info/exclude) || true");
-        return true;
-      },
-      { effect: "sandbox" },
-    );
-  },
+  // P1 Bootstrap (code): commands, baseline, repository map, the tests that exist before the run (kernel library).
+  setup: phases.bootstrap<CodingInput, CodingCase, CodingState>({
+    commands: (s) => s.input.commands,
+    into(s, r) {
+      s.state.commands = r.commands;
+      s.state.baseline = r.baseline;
+      s.state.map = r.map;
+      s.state.preexisting = r.testFiles;
+    },
+  }).setup,
 
   start: "intake",
 
@@ -457,7 +466,7 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
       instructions: P.SPECIFY,
       brief: (s) => `${s.state.context}\n\nWrite the executable spec now.`,
       tools: tools(false),
-      guards: [(call, s) => onlyTestFiles(call, s.state.guard)],
+      guards: [guards.noBypass(), guards.onlyPaths((p) => isTestPath(p), SPECIFY_TEXT)],
       submit: {
         name: "submit_spec",
         description: "Submit the spec tests and the command that runs only them.",
@@ -527,7 +536,7 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
     implement: {
       instructions: P.IMPLEMENT,
       tools: tools(false),
-      guards: [(call, s) => guardImplementation(call, s.state.protectedFiles, s.state.guard)],
+      guards: [guards.noGitInternals(), guards.noBypass(), guards.protect((s) => s.state.protectedFiles, PROTECT_TEXT)],
       submit: {
         name: "submit_implementation",
         description: "Submit a summary of the change.",
@@ -708,67 +717,4 @@ export async function runCodingAgent(cfg: CodingConfig): Promise<CodingOutcome> 
     if (err instanceof UnknownOutcome) return result("suspended", err.message);
     throw err;
   }
-}
-
-/*
- * Hook guards (E10). Layer (a): inspect each tool call before it runs,
- * including a best-effort parse of shell commands (tools/shell.ts). They give
- * the agent an immediate, specific denial, but parsing cannot be complete,
- * and an external agent's own tools never pass through them.
- * Layer (b), the guarantee: `checkProtectedUnchanged` at every implementation
- * gate (and on demand in `verify()`) compares protected files with the
- * post-spec snapshot, whatever tool or agent changed them.
- */
-
-const BYPASS_DENIAL = "Commands that bypass hooks or checks, push, or rewrite history are not allowed";
-
-function codePath(call: ToolCallPart): string | undefined {
-  if (call.name !== "code_edit" && call.name !== "code_create") return undefined;
-  const p = (call.input as { path?: unknown }).path;
-  return typeof p === "string" ? p : undefined;
-}
-function shellCommand(call: ToolCallPart): string | undefined {
-  const c = call.name === "shell_run" ? (call.input as { command?: unknown }).command : undefined;
-  return typeof c === "string" ? c : undefined;
-}
-
-/** Specify-phase guard: only test files may be created or changed, by code tools or by shell commands. */
-export function onlyTestFiles(call: ToolCallPart, opts: GuardOptions = {}): { deny?: string } {
-  const raw = codePath(call);
-  if (raw !== undefined) {
-    const t = pathTarget(raw, opts);
-    if (t.scope === "outside" || t.path.startsWith("../") || isGitInternal(t) || !isTestPath(t.path)) {
-      return { deny: `In the specify phase you may only create or edit test files; ${workspacePath(raw)} is not a test file.` };
-    }
-  }
-  const command = shellCommand(call);
-  if (command !== undefined) {
-    const a = analyzeShell(command, opts);
-    const bypass = bypassReason(command);
-    if (bypass) return { deny: `${BYPASS_DENIAL} (${bypass}).` };
-    const bad = a.writes.find((w) => (w.scope === "workspace" || w.scope === "relative") && !isTestPath(w.path));
-    if (bad) return { deny: `In the specify phase shell commands may only write test files; this command writes ${bad.path} (${bad.via}). Use code_create or code_edit on test files.` };
-  }
-  return {};
-}
-
-/** Implement-phase guard: protected tests stay untouched, by any route; no hook bypass, push or history rewrite. */
-export function guardImplementation(call: ToolCallPart, protectedFiles: Set<string>, opts: GuardOptions = {}): { deny?: string } {
-  const raw = codePath(call);
-  if (raw !== undefined) {
-    const t = pathTarget(raw, opts);
-    if (isGitInternal(t)) return { deny: `${raw} is inside .git/; repository internals are off limits.` };
-    if (protectedHit(t, protectedFiles)) return { deny: `${raw} is a protected test file. Change the implementation, not the tests.` };
-  }
-  const command = shellCommand(call);
-  if (command !== undefined) {
-    const a = analyzeShell(command, opts);
-    const bypass = bypassReason(command);
-    if (bypass) return { deny: `${BYPASS_DENIAL} (${bypass}).` };
-    for (const w of a.writes) {
-      const file = protectedHit(w, protectedFiles);
-      if (file) return { deny: `This command would change the protected test file ${file} (${w.via} ${w.path}). Change the implementation, not the tests.` };
-    }
-  }
-  return {};
 }
