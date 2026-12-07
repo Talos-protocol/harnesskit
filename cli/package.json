@@ -24,7 +24,9 @@
     "prepack": "node scripts/build.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.17.0"
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@google/genai": "3.6.1",
+    "openai": "7.63.0"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",

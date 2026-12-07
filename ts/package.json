@@ -18,6 +18,8 @@
     "typescript": "5.9.3"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.17.0"
+    "@anthropic-ai/sdk": "^1.17.0",
+    "@google/genai": "3.6.1",
+    "openai": "7.63.0"
   }
 }
