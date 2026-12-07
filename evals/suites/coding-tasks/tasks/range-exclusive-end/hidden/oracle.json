@@ -1,0 +1,36 @@
+{
+  "intake": {
+    "task_type": "bugfix",
+    "summary": "range() includes its end and ignores negative steps",
+    "requirements": [
+      "end is exclusive",
+      "negative steps count down",
+      "step 0 throws RangeError"
+    ],
+    "mentioned_files": [
+      "src/range.js"
+    ],
+    "difficulty": "low",
+    "intent": "range behaves like Python's range",
+    "assumptions": []
+  },
+  "spec": {
+    "files": {
+      "test/range-spec.test.js": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { range } from \"../src/range.js\";\n\ntest(\"exclusive end\", () => assert.deepEqual(range(0, 3), [0, 1, 2]));\ntest(\"negative step\", () => assert.deepEqual(range(3, 0, -1), [3, 2, 1]));\ntest(\"zero step\", () => assert.throws(() => range(0, 1, 0), RangeError));\n"
+    },
+    "command": "node --test test/range-spec.test.js"
+  },
+  "localization": [
+    {
+      "path": "src/range.js",
+      "symbol": "range"
+    }
+  ],
+  "edits": [
+    {
+      "path": "src/range.js",
+      "old": "export function range(start, end, step = 1) {\n  const out = [];\n  for (let i = start; i <= end; i += step) out.push(i);\n  return out;\n}\n",
+      "new": "export function range(start, end, step = 1) {\n  if (step === 0) throw new RangeError(\"step must not be zero\");\n  const out = [];\n  if (step > 0) for (let i = start; i < end; i += step) out.push(i);\n  else for (let i = start; i > end; i += step) out.push(i);\n  return out;\n}\n"
+    }
+  ]
+}

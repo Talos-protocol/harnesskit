@@ -1,0 +1,38 @@
+{
+  "intake": {
+    "task_type": "feature",
+    "summary": "add LRUCache to src/cache.js",
+    "requirements": [
+      "capacity validation",
+      "get refreshes recency",
+      "set evicts LRU",
+      "size getter"
+    ],
+    "mentioned_files": [
+      "src/cache.js"
+    ],
+    "difficulty": "medium",
+    "intent": "a bounded cache",
+    "assumptions": [
+      "set returns this, like Cache"
+    ]
+  },
+  "spec": {
+    "files": {
+      "test/lru.test.js": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { LRUCache } from \"../src/cache.js\";\n\ntest(\"evicts\", () => {\n  const c = new LRUCache(1);\n  c.set(\"a\", 1);\n  c.set(\"b\", 2);\n  assert.equal(c.get(\"a\"), undefined);\n});\n"
+    },
+    "command": "node --test test/lru.test.js"
+  },
+  "localization": [
+    {
+      "path": "src/cache.js"
+    }
+  ],
+  "edits": [
+    {
+      "path": "src/cache.js",
+      "old": "    this.#map.set(key, value);\n    return this;\n  }\n}\n",
+      "new": "    this.#map.set(key, value);\n    return this;\n  }\n}\n\nexport class LRUCache {\n  #capacity;\n  #map = new Map();\n\n  constructor(capacity) {\n    if (!Number.isInteger(capacity) || capacity < 1) throw new RangeError(\"capacity must be a positive integer\");\n    this.#capacity = capacity;\n  }\n\n  get size() {\n    return this.#map.size;\n  }\n\n  get(key) {\n    if (!this.#map.has(key)) return undefined;\n    const value = this.#map.get(key);\n    this.#map.delete(key);\n    this.#map.set(key, value);\n    return value;\n  }\n\n  set(key, value) {\n    this.#map.delete(key);\n    this.#map.set(key, value);\n    if (this.#map.size > this.#capacity) this.#map.delete(this.#map.keys().next().value);\n    return this;\n  }\n}\n"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "id": "median-numeric",
+  "split": "test",
+  "tags": [
+    "bugfix",
+    "two-bugs"
+  ],
+  "task": "median() in src/stats.js is wrong: median([1, 2, 3, 4]) returns 3 but should be 2.5, and median([10, 9, 2]) returns 2 instead of 9. median([]) should throw a RangeError."
+}

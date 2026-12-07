@@ -1,0 +1,9 @@
+{
+  "id": "parse-duration-sum",
+  "split": "test",
+  "tags": [
+    "bugfix",
+    "one-line"
+  ],
+  "task": "parseDuration('1h30m') in src/duration.js returns 1800, but it should return 5400 seconds: every component of the duration must count, not just the last one."
+}

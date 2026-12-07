@@ -1,0 +1,49 @@
+{
+  "intake": {
+    "task_type": "refactor",
+    "summary": "extract computeTax() from invoiceTotal()",
+    "requirements": [
+      "computeTax(subtotal, rate) exported from src/tax.js",
+      "invoiceTotal uses it",
+      "results unchanged"
+    ],
+    "mentioned_files": [
+      "src/invoice.js",
+      "src/tax.js"
+    ],
+    "difficulty": "low",
+    "intent": "tax logic reusable on its own",
+    "assumptions": []
+  },
+  "spec": {
+    "files": {
+      "test/invoice-characterization.test.js": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { invoiceTotal } from \"../src/invoice.js\";\n\ntest(\"characterization\", () => {\n  assert.equal(invoiceTotal([{ qty: 3, price: 6.66 }, { qty: 1, price: 0.01 }], 0.0825), 21.64);\n  assert.equal(invoiceTotal([], 0.2), 0);\n});\n"
+    },
+    "command": "node --test test/invoice-characterization.test.js"
+  },
+  "localization": [
+    {
+      "path": "src/invoice.js",
+      "symbol": "invoiceTotal"
+    },
+    {
+      "path": "src/tax.js"
+    }
+  ],
+  "create": {
+    "src/tax.js": "export function computeTax(subtotal, rate) {\n  return Math.round(subtotal * rate * 100) / 100;\n}\n"
+  },
+  "edits": [
+    {
+      "path": "src/invoice.js",
+      "old": "export function invoiceTotal(lines, rate) {",
+      "new": "import { computeTax } from \"./tax.js\";\n\nexport function invoiceTotal(lines, rate) {"
+    },
+    {
+      "path": "src/invoice.js",
+      "old": "  const tax = Math.round(subtotal * rate * 100) / 100;",
+      "new": "  const tax = computeTax(subtotal, rate);"
+    }
+  ],
+  "check": "node --test"
+}

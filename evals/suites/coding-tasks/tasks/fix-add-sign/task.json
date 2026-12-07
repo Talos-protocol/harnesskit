@@ -1,0 +1,9 @@
+{
+  "id": "fix-add-sign",
+  "split": "dev",
+  "tags": [
+    "bugfix",
+    "one-file"
+  ],
+  "task": "add(2, 3) returns -1 instead of 5. Fix add() in src/math.js."
+}

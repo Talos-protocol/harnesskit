@@ -1,0 +1,24 @@
+{
+  "id": "coding-tasks",
+  "version": "0.1.0",
+  "harness": "coding",
+  "description": "Small JavaScript repositories with a bug to fix, a feature to add or a refactor to make. Graded by hidden node:test suites run in a fresh copy of the final workspace.",
+  "grader": {
+    "type": "exec",
+    "command": "node --test --test-reporter=tap \"__hidden__/*.test.js\""
+  },
+  "defaults": {
+    "profile": "standard",
+    "commands": {
+      "test": "node --test"
+    }
+  },
+  "models": [
+    "anthropic:claude-opus-5-5",
+    "anthropic:claude-sonnet-5-5"
+  ],
+  "not_built": [
+    "trajectory grader thresholds (steps, tests edited) are reported, not gated",
+    "container sandbox for grading (local sandbox used)"
+  ]
+}

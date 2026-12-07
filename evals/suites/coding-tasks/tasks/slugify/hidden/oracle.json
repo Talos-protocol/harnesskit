@@ -1,0 +1,38 @@
+{
+  "intake": {
+    "task_type": "feature",
+    "summary": "add slugify() to src/strings.js",
+    "requirements": [
+      "lowercase",
+      "strip accents",
+      "non-alphanumeric runs become one hyphen",
+      "trim hyphens"
+    ],
+    "mentioned_files": [
+      "src/strings.js"
+    ],
+    "difficulty": "low",
+    "intent": "URL-safe slugs from titles",
+    "assumptions": [
+      "only ASCII letters and digits survive"
+    ]
+  },
+  "spec": {
+    "files": {
+      "test/slugify.test.js": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { slugify } from \"../src/strings.js\";\n\ntest(\"example from the task\", () => assert.equal(slugify(\"  Héllo, World!  \"), \"hello-world\"));\n"
+    },
+    "command": "node --test test/slugify.test.js"
+  },
+  "localization": [
+    {
+      "path": "src/strings.js"
+    }
+  ],
+  "edits": [
+    {
+      "path": "src/strings.js",
+      "old": "  return s.charAt(0).toUpperCase() + s.slice(1);\n}\n",
+      "new": "  return s.charAt(0).toUpperCase() + s.slice(1);\n}\n\nexport function slugify(text) {\n  return text\n    .normalize(\"NFKD\")\n    .replace(/[\\u0300-\\u036f]/g, \"\")\n    .toLowerCase()\n    .replace(/[^a-z0-9]+/g, \"-\")\n    .replace(/^-+|-+$/g, \"\");\n}\n"
+    }
+  ]
+}
