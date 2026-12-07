@@ -1,0 +1,8 @@
+{
+  "id": "multiply-square",
+  "split": "dev",
+  "tags": [
+    "chain"
+  ],
+  "goal": "Add multiply(a, b) exported from src/ops.js, and square(x) exported from src/square.js that is built on multiply. Each needs tests."
+}

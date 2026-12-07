@@ -1,0 +1,9 @@
+{
+  "id": "calculator",
+  "split": "test",
+  "tags": [
+    "diamond",
+    "three-tasks"
+  ],
+  "goal": "Build a small calculator: tokenize(expr) in src/tokenize.js turns '1 + 2*3' into [1, '+', 2, '*', 3] (numbers as numbers, spaces optional); evaluate(tokens) in src/evaluate.js computes + - * / with the usual precedence (no parentheses); calc(expr) in src/calc.js combines them."
+}

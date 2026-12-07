@@ -1,0 +1,8 @@
+{
+  "id": "env-config",
+  "split": "test",
+  "tags": [
+    "independent"
+  ],
+  "goal": "Add parseEnv(text) exported from src/env.js that turns KEY=VALUE lines into an object (trim whitespace, skip blank lines and lines starting with #, values may contain '='), and requireKeys(config, keys) exported from src/require.js that returns config or throws an Error whose message names every missing or empty key."
+}

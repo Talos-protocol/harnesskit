@@ -1,0 +1,140 @@
+{
+  "dag": {
+    "tasks": [
+      {
+        "id": "t1",
+        "title": "slugify",
+        "objective": "Add slugify(title) in src/slug.js with a test.",
+        "depends_on": [],
+        "acceptance_command": "node --test test/slug.test.js",
+        "area": [
+          "src/slug.js",
+          "test/slug.test.js"
+        ],
+        "do_not_modify": [],
+        "mechanical": false
+      },
+      {
+        "id": "t2",
+        "title": "routeFor",
+        "objective": "Add routeFor(title, id) in src/routes.js using slugify, with a test.",
+        "depends_on": [
+          "t1"
+        ],
+        "acceptance_command": "node --test test/routes.test.js",
+        "area": [
+          "src/routes.js",
+          "test/routes.test.js"
+        ],
+        "do_not_modify": [
+          "src/slug.js"
+        ],
+        "mechanical": false
+      },
+      {
+        "id": "t3",
+        "title": "isValidId",
+        "objective": "Add isValidId(id) in src/ids.js with a test.",
+        "depends_on": [],
+        "acceptance_command": "node --test test/ids.test.js",
+        "area": [
+          "src/ids.js",
+          "test/ids.test.js"
+        ],
+        "do_not_modify": [],
+        "mechanical": false
+      }
+    ],
+    "global_acceptance": "node --test",
+    "assumptions": []
+  },
+  "children": {
+    "t1": {
+      "intake": {
+        "task_type": "feature",
+        "summary": "add slugify()",
+        "requirements": [
+          "add slugify()"
+        ],
+        "mentioned_files": [
+          "src/slug.js"
+        ],
+        "difficulty": "low",
+        "intent": "add slugify()",
+        "assumptions": []
+      },
+      "spec": {
+        "files": {
+          "test/slug.test.js": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { slugify } from \"../src/slug.js\";\n\ntest(\"slugify\", () => assert.equal(slugify(\"Hello, World!\"), \"hello-world\"));\n"
+        },
+        "command": "node --test test/slug.test.js"
+      },
+      "localization": [
+        {
+          "path": "src/slug.js"
+        }
+      ],
+      "create": {
+        "src/slug.js": "export function slugify(title) {\n  return title.toLowerCase().replace(/[^a-z0-9]+/g, \"-\").replace(/^-+|-+$/g, \"\");\n}\n"
+      }
+    },
+    "t2": {
+      "intake": {
+        "task_type": "feature",
+        "summary": "add routeFor()",
+        "requirements": [
+          "add routeFor()"
+        ],
+        "mentioned_files": [
+          "src/routes.js"
+        ],
+        "difficulty": "low",
+        "intent": "add routeFor()",
+        "assumptions": []
+      },
+      "spec": {
+        "files": {
+          "test/routes.test.js": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { routeFor } from \"../src/routes.js\";\n\ntest(\"routeFor\", () => assert.equal(routeFor(\"Ship It\", 1), \"/posts/1-ship-it\"));\n"
+        },
+        "command": "node --test test/routes.test.js"
+      },
+      "localization": [
+        {
+          "path": "src/routes.js"
+        }
+      ],
+      "create": {
+        "src/routes.js": "import { slugify } from \"./slug.js\";\n\nexport function routeFor(title, id) {\n  return `/posts/${id}-${slugify(title)}`;\n}\n"
+      }
+    },
+    "t3": {
+      "intake": {
+        "task_type": "feature",
+        "summary": "add isValidId()",
+        "requirements": [
+          "add isValidId()"
+        ],
+        "mentioned_files": [
+          "src/ids.js"
+        ],
+        "difficulty": "low",
+        "intent": "add isValidId()",
+        "assumptions": []
+      },
+      "spec": {
+        "files": {
+          "test/ids.test.js": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { isValidId } from \"../src/ids.js\";\n\ntest(\"isValidId\", () => assert.equal(isValidId(0), false));\n"
+        },
+        "command": "node --test test/ids.test.js"
+      },
+      "localization": [
+        {
+          "path": "src/ids.js"
+        }
+      ],
+      "create": {
+        "src/ids.js": "export function isValidId(id) {\n  return Number.isInteger(id) && id > 0;\n}\n"
+      }
+    }
+  }
+}

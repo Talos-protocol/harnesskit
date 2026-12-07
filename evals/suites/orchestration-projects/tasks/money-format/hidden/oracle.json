@@ -1,0 +1,105 @@
+{
+  "dag": {
+    "tasks": [
+      {
+        "id": "t1",
+        "title": "fix formatCents",
+        "objective": "Fix formatCents in src/money.js so cents are always two digits (formatCents(5) is '0.05'), with a regression test.",
+        "depends_on": [],
+        "acceptance_command": "node --test test/money-pad.test.js",
+        "area": [
+          "src/money.js",
+          "test/money-pad.test.js"
+        ],
+        "do_not_modify": [
+          "test/money.test.js"
+        ],
+        "mechanical": false
+      },
+      {
+        "id": "t2",
+        "title": "formatPrice",
+        "objective": "Add formatPrice(cents, currency) in src/price.js using formatCents, with a test.",
+        "depends_on": [
+          "t1"
+        ],
+        "acceptance_command": "node --test test/price.test.js",
+        "area": [
+          "src/price.js",
+          "test/price.test.js"
+        ],
+        "do_not_modify": [
+          "src/money.js"
+        ],
+        "mechanical": false
+      }
+    ],
+    "global_acceptance": "node --test",
+    "assumptions": []
+  },
+  "children": {
+    "t1": {
+      "intake": {
+        "task_type": "bugfix",
+        "summary": "formatCents drops the leading zero of the cents",
+        "requirements": [
+          "formatCents drops the leading zero of the cents"
+        ],
+        "mentioned_files": [
+          "src/money.js"
+        ],
+        "difficulty": "low",
+        "intent": "formatCents drops the leading zero of the cents",
+        "assumptions": []
+      },
+      "spec": {
+        "files": {
+          "test/money-pad.test.js": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { formatCents } from \"../src/money.js\";\n\ntest(\"pads cents\", () => assert.equal(formatCents(5), \"0.05\"));\n"
+        },
+        "command": "node --test test/money-pad.test.js"
+      },
+      "localization": [
+        {
+          "path": "src/money.js",
+          "symbol": "formatCents"
+        }
+      ],
+      "edits": [
+        {
+          "path": "src/money.js",
+          "old": "${cents % 100}",
+          "new": "${String(cents % 100).padStart(2, \"0\")}"
+        }
+      ]
+    },
+    "t2": {
+      "intake": {
+        "task_type": "feature",
+        "summary": "add formatPrice()",
+        "requirements": [
+          "add formatPrice()"
+        ],
+        "mentioned_files": [
+          "src/price.js"
+        ],
+        "difficulty": "low",
+        "intent": "add formatPrice()",
+        "assumptions": []
+      },
+      "spec": {
+        "files": {
+          "test/price.test.js": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { formatPrice } from \"../src/price.js\";\n\ntest(\"formatPrice\", () => assert.equal(formatPrice(1234, \"EUR\"), \"EUR 12.34\"));\n"
+        },
+        "command": "node --test test/price.test.js"
+      },
+      "localization": [
+        {
+          "path": "src/price.js"
+        }
+      ],
+      "create": {
+        "src/price.js": "import { formatCents } from \"./money.js\";\n\nexport function formatPrice(cents, currency) {\n  return `${currency} ${formatCents(cents)}`;\n}\n"
+      }
+    }
+  }
+}

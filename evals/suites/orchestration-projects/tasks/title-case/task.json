@@ -1,0 +1,9 @@
+{
+  "id": "title-case",
+  "split": "test",
+  "tags": [
+    "chain",
+    "strings"
+  ],
+  "goal": "Add capitalize(word) exported from src/case.js (first letter upper-cased, rest unchanged, empty string stays empty), then titleCase(sentence) exported from src/title.js that capitalizes every space-separated word using capitalize."
+}
