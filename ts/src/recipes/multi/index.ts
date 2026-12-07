@@ -22,7 +22,9 @@ import {
 import { LocalSandbox, type Sandbox } from "../../sandbox/sandbox.ts";
 import { tail } from "../../tools/code.ts";
 import { changedFiles, scopeViolations } from "../../verify/index.ts";
+import type { MemoryMode } from "../../memory/index.ts";
 import { runCodingAgent } from "../coding/index.ts";
+import { RECIPE_MEMORY_MODE } from "../platform.ts";
 
 /** Path globs moved to the kernel library; re-exported for existing imports. */
 export { globMatch, globsOverlap } from "../../kernel/index.ts";
@@ -56,7 +58,7 @@ export { globMatch, globsOverlap } from "../../kernel/index.ts";
  * case.json while a `tasks` entry runs).
  */
 
-export const HARNESS_VERSION = "0.4.0";
+export const HARNESS_VERSION = "0.5.0";
 
 /** Units in flight when the input names no concurrency. Tasks that may overlap in time own disjoint paths. */
 export const DEFAULT_CONCURRENCY = 2;
@@ -89,6 +91,12 @@ export type MultiConfig = {
   /** Task attempts in flight at once (default 2). */
   concurrency?: number;
   crashAfterAppends?: number;
+  /**
+   * Default `RECIPE_MEMORY_MODE` (frozen: reads committed memory, writes none).
+   * Task agents read their worktree's memory frozen whatever this is (a live
+   * one would write proposals into the task's tree), or none when this is "off".
+   */
+  memoryMode?: MemoryMode;
 };
 
 /**
@@ -161,7 +169,7 @@ export type MultiState = {
 };
 
 type S = SessionContext<MultiInput, MultiCase, MultiState>;
-type RouteConfig = Pick<MultiConfig, "models" | "adapter" | "taskAdapter" | "workerAdapter">;
+type RouteConfig = Pick<MultiConfig, "models" | "adapter" | "taskAdapter" | "workerAdapter" | "memoryMode">;
 
 const strArr = { type: "array", items: { type: "string" } };
 
@@ -176,7 +184,13 @@ const maxAttempts = (s: S) => s.input.maxAttempts ?? 2;
 const routeConfig = (s: S): RouteConfig => {
   const taskAdapter = s.resource<ModelAdapter | undefined>("taskAdapter");
   const workerAdapter = s.resource<ModelAdapter | undefined>("workerAdapter");
-  return { models: s.input.models, adapter: s.resource<ModelAdapter>("adapter"), ...(taskAdapter ? { taskAdapter } : {}), ...(workerAdapter ? { workerAdapter } : {}) };
+  return {
+    models: s.input.models,
+    adapter: s.resource<ModelAdapter>("adapter"),
+    ...(taskAdapter ? { taskAdapter } : {}),
+    ...(workerAdapter ? { workerAdapter } : {}),
+    memoryMode: s.memory.mode === "off" ? "off" : "frozen",
+  };
 };
 
 /** A journaled git/shell command in the parent repository. */
@@ -245,6 +259,12 @@ export const multiHarness = defineHarness<MultiInput, MultiCase, MultiState>({
   case: (input) => ({ goal: input.goal }),
   state: () => ({ byId: new Map(), attempt: {}, objective: {}, revision: 0, replans: 0, failures: [], nodes: {}, runs: [], merged: [], dropped: [], log: [], reachedAccept: false }),
   manifest: (s) => ({ goal_hash: hash(s.input.goal) }),
+
+  // Platform (doc 16 §4): skills/multi/* drive decompose and supervise. Both see a goal or a failure summary,
+  // not source files, so a small budget; each task agent is a coding run with its own context.
+  skills: { harness: "multi" },
+  memory: {},
+  context: { budgetTokens: 60_000 },
 
   async setup(s) {
     const wt = worktreeRoot(s);
@@ -609,6 +629,7 @@ async function runTask(cfg: RouteConfig, taskProfile: Profile | undefined, sb: S
     profile: taskProfile ?? "standard",
     runId: `${runId}.${task.id}.a${attempt}`,
     commit: true,
+    ...(cfg.memoryMode ? { memoryMode: cfg.memoryMode } : {}),
   });
   // E17: never trust the agent's account; derive files and acceptance from git.
   // The fork point, not the integration tip: siblings may have merged since.
@@ -651,6 +672,7 @@ export async function runMultiAgent(cfg: MultiConfig): Promise<MultiOutcome> {
       driver: "embedded",
       manifest: { models: cfg.models },
       resources: { adapter: cfg.adapter, taskAdapter: cfg.taskAdapter, workerAdapter: cfg.workerAdapter },
+      memoryMode: cfg.memoryMode ?? RECIPE_MEMORY_MODE,
       ...(cfg.crashAfterAppends !== undefined ? { crashAfterAppends: cfg.crashAfterAppends } : {}),
     });
     const end = await runEmbedded(session, { roles: { main: { model: cfg.models.main, adapter: cfg.adapter } } });

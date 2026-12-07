@@ -9,6 +9,8 @@ import { codeTools, tail } from "../../tools/code.ts";
 import { checkSoft, gates, tap } from "../../verify/index.ts";
 import { anchors, fingerprint, similarity, textCorpus, type Anchors, type Fingerprint } from "./fingerprint.ts";
 import { FixtureObservability, observabilityTools, queryLog, type ObservabilityProvider, type QueryRecord } from "./observability.ts";
+import type { MemoryMode } from "../../memory/index.ts";
+import { RECIPE_MEMORY_MODE } from "../platform.ts";
 import * as P from "./prompts.ts";
 import { LocalIssueTracker, type Issue, type IssueTracker } from "./tracker.ts";
 
@@ -36,7 +38,7 @@ import { LocalIssueTracker, type Issue, type IssueTracker } from "./tracker.ts";
  * would add model calls without adding a check.
  */
 
-export const HARNESS_VERSION = "0.4.0";
+export const HARNESS_VERSION = "0.5.0";
 
 /** Pairs scoring at least this go to the model adjudicator. */
 export const CANDIDATE_THRESHOLD = 0.25;
@@ -57,6 +59,8 @@ export type TriageConfig = {
   sandbox?: Sandbox;
   policy?: Partial<Policy>;
   crashAfterAppends?: number;
+  /** Default `RECIPE_MEMORY_MODE` (frozen: reads committed memory, writes none). */
+  memoryMode?: MemoryMode;
 };
 
 /** The recipe's input: pure data, stored with the run. Resources: `tracker` (IssueTracker), `obs` (ObservabilityProvider, optional). */
@@ -320,6 +324,12 @@ export const triageHarness = defineHarness<TriageInput, TriageCase, TriageState>
     };
   },
   manifest: (s) => ({ issue_id: s.input.issue.id, issue_hash: hash(s.input.issue) }),
+
+  // Platform (doc 16 §4): skills/triage/* drive the phases. The issue is attacker-controllable text, so notes
+  // this run proposes are untrusted. Agent phases are short; logs and repro output above 8k go to the blob store.
+  skills: { harness: "triage" },
+  memory: { untrustedInput: true },
+  context: { budgetTokens: 100_000, clearAfterTurns: 6, offloadChars: 8_000 },
 
   // P0 Intake, P1 Enrich, P2 Dedupe candidates (code).
   async setup(s) {
@@ -613,6 +623,7 @@ export async function runTriageAgent(cfg: TriageConfig): Promise<TriageOutcome> 
       driver: "embedded",
       manifest: { models: cfg.models },
       resources: { tracker, obs },
+      memoryMode: cfg.memoryMode ?? RECIPE_MEMORY_MODE,
       ...(cfg.sandbox ? { sandbox: cfg.sandbox } : {}),
       ...(cfg.crashAfterAppends !== undefined ? { crashAfterAppends: cfg.crashAfterAppends } : {}),
     });

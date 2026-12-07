@@ -34,9 +34,11 @@ import {
   type ProtectText,
   type SessionContext,
 } from "../../kernel/index.ts";
+import type { MemoryMode } from "../../memory/index.ts";
 import type { Redactor } from "../../runtime/redact.ts";
 import type { Sandbox } from "../../sandbox/sandbox.ts";
 import { codeTools, tail, type ReadTracker } from "../../tools/code.ts";
+import { RECIPE_MEMORY_MODE } from "../platform.ts";
 import * as P from "./prompts.ts";
 
 /**
@@ -58,7 +60,7 @@ import * as P from "./prompts.ts";
  * under an external agent through HarnessSession (service mode).
  */
 
-export const HARNESS_VERSION = "0.2.0";
+export const HARNESS_VERSION = "0.3.0";
 
 /** The recipe's input: pure data, stored with the run. */
 export type CodingInput = {
@@ -96,6 +98,8 @@ export type CodingConfig = {
   gitHooks?: "run" | "skip";
   /** Secret redaction for tool output and gate output. Default: `createRedactor()` over the host environment; `false` disables. */
   redact?: Redactor | false;
+  /** Default `RECIPE_MEMORY_MODE` (frozen: reads committed memory, writes none). */
+  memoryMode?: MemoryMode;
 };
 
 type Intake = {
@@ -410,6 +414,12 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
   }),
   manifest: (s) => ({ mode: s.input.mode ?? "autonomous", task_hash: hash(s.input.task), git_hooks: s.input.gitHooks ?? "run" }),
 
+  // Platform (doc 16 §4): skills/coding/* drive the phases; project notes and the playbook enter the context.
+  // Implement entries run long, so the full default budget; test logs above shell_run's cap go to the blob store.
+  skills: { harness: "coding" },
+  memory: {},
+  context: { budgetTokens: 150_000, clearAfterTurns: 8, offloadChars: 12_000 },
+
   // P1 Bootstrap (code): commands, baseline, repository map, the tests that exist before the run (kernel library).
   setup: phases.bootstrap<CodingInput, CodingCase, CodingState>({
     commands: (s) => s.input.commands,
@@ -700,6 +710,7 @@ export async function runCodingAgent(cfg: CodingConfig): Promise<CodingOutcome> 
       profile,
       driver: "embedded",
       manifest: { models: cfg.models },
+      memoryMode: cfg.memoryMode ?? RECIPE_MEMORY_MODE,
       ...(cfg.sandbox ? { sandbox: cfg.sandbox } : {}),
       ...(cfg.redact !== undefined ? { redaction: cfg.redact } : {}),
       ...(cfg.crashAfterAppends !== undefined ? { crashAfterAppends: cfg.crashAfterAppends } : {}),

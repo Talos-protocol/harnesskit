@@ -5,6 +5,8 @@ import { Crash, UnknownOutcome } from "../../durable/context.ts";
 import { defineHarness, DONE, HarnessSession, PhaseFailed, runEmbedded, type Gate, type Models, type Next, type Profile, type SessionContext } from "../../kernel/index.ts";
 import type { NodeState, Plan, PlanNode, PlanState, StepCatalog } from "../../orchestrate/index.ts";
 import { gates, tap, verifyEvidence, type Evidence } from "../../verify/index.ts";
+import type { MemoryMode } from "../../memory/index.ts";
+import { RECIPE_MEMORY_MODE } from "../platform.ts";
 import { sourceTools, type Document, type SourceProvider, type SourceType } from "./sources.ts";
 
 /** The quote and citation checks moved to verify (gates `research.quotes`, `research.citations`); re-exported for existing imports. */
@@ -35,7 +37,7 @@ export { citationProblems, contentTerms, normalizeForMatch, relevanceProblem, RE
  * -> write) for `renderPlan`.
  */
 
-export const HARNESS_VERSION = "0.4.0";
+export const HARNESS_VERSION = "0.5.0";
 
 const TIERS = {
   lookup: { researchers: 1, waves: 1, calls: 8 },
@@ -56,6 +58,8 @@ export type ResearchConfig = {
   runId?: string;
   today?: string;
   crashAfterAppends?: number;
+  /** Default `RECIPE_MEMORY_MODE` (frozen: reads committed memory, writes none). */
+  memoryMode?: MemoryMode;
 };
 
 /** The recipe's input: pure data, stored with the run. Resource: `sources` (SourceProvider). */
@@ -192,6 +196,13 @@ export const researchHarness = defineHarness<ResearchInput, ResearchCase, Resear
   case: (input) => ({ question: input.question }),
   state: () => ({ today: "", tier: "lookup", plan: [], wave: 0, sq: 0, fetched: new Map(), waves: [], gaps: [], claims: [], problems: [], cited: [] }),
   manifest: (s) => ({ question_hash: hash(s.input.question) }),
+
+  // Platform (doc 16 §4): skills/research/* drive the phases. Web pages are attacker-controllable text, so notes
+  // this run proposes are untrusted. Researchers quote verbatim from pages read many turns earlier, so old tool
+  // results stay in the context longer; web_fetch pages (4000-char windows) stay under the offload threshold.
+  skills: { harness: "research" },
+  memory: { untrustedInput: true },
+  context: { budgetTokens: 100_000, clearAfterTurns: 12, offloadChars: 6_000 },
 
   // The date every prompt states: given, or the journaled clock.
   async setup(s) {
@@ -410,6 +421,7 @@ export async function runResearchAgent(cfg: ResearchConfig): Promise<ResearchOut
       driver: "embedded",
       manifest: { models: cfg.models },
       resources: { sources: cfg.sources },
+      memoryMode: cfg.memoryMode ?? RECIPE_MEMORY_MODE,
       ...(cfg.crashAfterAppends !== undefined ? { crashAfterAppends: cfg.crashAfterAppends } : {}),
     });
     const end = await runEmbedded(session, {
