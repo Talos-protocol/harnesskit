@@ -1,7 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { HARNESS_MANAGED_PATHS } from "../../kernel/library/index.ts";
 import { execGrade } from "../graders.ts";
 import type { Benchmark, BenchTask, Grade, HarnessHint, Prediction } from "../lift/types.ts";
 import { loadSuite, type LoadedTask } from "../suites.ts";
@@ -18,6 +19,19 @@ import { loadSuite, type LoadedTask } from "../suites.ts";
  */
 
 type Oracle = { spec?: { files?: Record<string, string> }; create?: Record<string, string>; edits?: { path: string; old: string; new: string }[] };
+
+/** Write an inline file map into a fresh temp tree and return its path. */
+function materialize(files: Record<string, string>): string {
+  const tree = join(mkdtempSync(join(tmpdir(), "hk-suite-pred-")), "repo");
+  mkdirSync(tree, { recursive: true });
+  for (const [rel, content] of Object.entries(files)) {
+    const file = join(tree, rel);
+    if (!file.startsWith(`${tree}/`)) throw new Error(`prediction path escapes the tree: ${rel}`);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, content);
+  }
+  return tree;
+}
 
 export class SuiteBenchmark implements Benchmark {
   readonly id: string;
@@ -58,17 +72,34 @@ export class SuiteBenchmark implements Benchmark {
     return ws;
   }
 
-  /** The final work tree is the prediction; grading copies it, so later changes to the run dir cannot leak in. */
+  /**
+   * The prediction is the final work tree's files, inline. The runner deletes the
+   * checkout after collecting, so a path would grade nothing; inline files also
+   * make the committed trial record self-contained and re-gradable anywhere.
+   * Dependencies and host-installed harness files are not part of the answer.
+   */
   async collect(task: BenchTask, ws: string, _finalText = ""): Promise<Prediction | null> {
-    return { task: task.id, payload: { tree: ws } };
+    const listed = execFileSync("git", ["-C", ws, "ls-files", "-z", "--cached", "--others", "--exclude-standard"], { encoding: "utf8" });
+    const managed = (rel: string) => rel.split("/")[0] === "node_modules" || HARNESS_MANAGED_PATHS.some((p) => rel === p || rel.startsWith(`${p}/`));
+    const files: Record<string, string> = {};
+    for (const rel of new Set(listed.split("\0").filter(Boolean))) {
+      if (managed(rel) || !existsSync(join(ws, rel))) continue;
+      files[rel] = readFileSync(join(ws, rel), "utf8");
+    }
+    return { task: task.id, payload: { files } };
   }
 
   async grade(preds: Prediction[], _opts: { runId: string; outDir: string }): Promise<Grade[]> {
     const out: Grade[] = [];
     for (const p of preds) {
-      const tree = (p.payload as { tree: string }).tree;
-      const g = await execGrade({ tree, hiddenTests: join(this.task(p.task).hidden, "tests"), command: this.command });
-      out.push({ task: p.task, pass: g.pass, status: g.pass ? "resolved" : "unresolved", details: g.details });
+      const payload = p.payload as { tree?: string; files?: Record<string, string> };
+      const tree = payload.files ? materialize(payload.files) : String(payload.tree);
+      try {
+        const g = await execGrade({ tree, hiddenTests: join(this.task(p.task).hidden, "tests"), command: this.command });
+        out.push({ task: p.task, pass: g.pass, status: g.pass ? "resolved" : "unresolved", details: g.details });
+      } finally {
+        if (payload.files) rmSync(dirname(tree), { recursive: true, force: true });
+      }
     }
     return out;
   }

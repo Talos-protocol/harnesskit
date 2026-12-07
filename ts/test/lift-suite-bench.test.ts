@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execSync } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -38,4 +38,23 @@ test("suite benchmark: the oracle (known-good edits) passes the hidden tests for
   assert.equal(preds.length, 8);
   const grades = await bench.grade(preds, { runId: "oracle", outDir: mkdtempSync(join(tmpdir(), "hk-sb-out-")) });
   assert.deepEqual(grades.filter((g) => !g.pass).map((g) => `${g.task}: ${JSON.stringify(g.details).slice(0, 200)}`), []);
+});
+
+test("suite benchmark: the prediction carries the final files, so it still grades after the runner deletes the checkout", async () => {
+  const t = (await bench.tasks()).find((x) => x.id === "fix-add-sign")!;
+  const ws = await bench.prepare(t, mkdtempSync(join(tmpdir(), "hk-sb-")));
+  writeFileSync(join(ws, "src/math.js"), readFileSync(join(ws, "src/math.js"), "utf8").replace("return a - b", "return a + b"));
+  // Host-installed harness files and dependencies are not part of the answer.
+  mkdirSync(join(ws, ".claude"), { recursive: true });
+  writeFileSync(join(ws, ".claude/settings.json"), "{}");
+  mkdirSync(join(ws, "node_modules/x"), { recursive: true });
+  writeFileSync(join(ws, "node_modules/x/index.js"), "");
+  const pred = await bench.collect(t, ws, "");
+  const files = (pred!.payload as { files: Record<string, string> }).files;
+  assert.ok(files["src/math.js"]?.includes("return a + b"));
+  assert.equal(Object.keys(files).some((f) => f.startsWith(".claude/") || f.startsWith("node_modules/") || f.startsWith(".git/")), false);
+  rmSync(ws, { recursive: true, force: true });
+  const roundTripped = JSON.parse(JSON.stringify(pred));
+  const [g] = await bench.grade([roundTripped], { runId: "t", outDir: mkdtempSync(join(tmpdir(), "hk-sb-out-")) });
+  assert.equal(g!.pass, true, JSON.stringify(g!.details).slice(0, 400));
 });
