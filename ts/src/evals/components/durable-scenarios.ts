@@ -339,7 +339,9 @@ export const multi: Scenario = {
     return {
       tree: git(dir, ["rev-parse", `${branch}^{tree}`]),
       files: git(dir, ["ls-tree", "-r", "--name-only", branch]),
-      merges: git(dir, ["log", "--format=%s", branch]),
+      // First-parent order is deterministic; full-log order is not when commits share a timestamp second.
+      merges: git(dir, ["log", "--first-parent", "--format=%s", branch]),
+      subjects: (git(dir, ["log", "--format=%s", branch]) ?? "").split("\n").sort(),
       main_untouched: git(dir, ["rev-parse", "main^{tree}"]),
     };
   },
