@@ -1,0 +1,182 @@
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { isMissing, loadCliSpec, loadNotBuilt, loadRegistryNames, type CliSpec } from "../lib/inputs.ts";
+import type { Context, Finding } from "../lib/types.ts";
+import { htmlPages } from "../lib/types.ts";
+import { harnessDir, readJsonFile, truncate } from "../lib/util.ts";
+
+export interface Invocation {
+  line: string;
+  /** Positional tokens, placeholders removed. */
+  positional: string[];
+  flags: string[];
+}
+
+const PLACEHOLDER = /^(?:<.*>|\[.*\]|\{.*\}|…|\.\.\.|\$\w+|".*"|'.*')$/;
+
+/** Find `harnesskit …` invocations in a code block (`npx`, `pnpm dlx`, `uvx`, `$ ` prompts allowed). */
+export function parseInvocations(code: string): Invocation[] {
+  const out: Invocation[] = [];
+  for (const rawLine of code.split("\n")) {
+    const line = rawLine.trim();
+    for (const seg of line.split(/\s*(?:&&|\|\||;|\|)\s*/)) {
+      const m = seg.match(/(?:^|[\s($])(?:(?:npx|bunx|uvx|pnpm dlx|pnpm exec|yarn dlx|pipx run)(?:\s+-y)?\s+)?harnesskit(?=\s|$)(.*)$/);
+      if (!m) continue;
+      const tokens = (m[1].replace(/\s#.*$/, "").match(/"[^"]*"|'[^']*'|\S+/g) ?? []);
+      const positional: string[] = [];
+      const flags: string[] = [];
+      // Docs convention: positional arguments come before flags, so a bare
+      // token right after a flag is that flag's value (`--lang ts`).
+      let afterFlag = false;
+      for (const t of tokens) {
+        if (t.startsWith("-")) {
+          flags.push(t.split("=")[0]);
+          afterFlag = !t.includes("=");
+        } else if (afterFlag) {
+          afterFlag = false;
+        } else {
+          positional.push(PLACEHOLDER.test(t) ? "\u0000" : t); // \u0000 marks a placeholder's position
+        }
+      }
+      out.push({ line: seg.trim(), positional, flags });
+    }
+  }
+  return out;
+}
+
+function resolveCommand(spec: CliSpec, inv: Invocation): { path: string | null; consumed: number } {
+  let pathSoFar: string | null = null;
+  let consumed = 0;
+  for (const tok of inv.positional) {
+    if (tok === "\u0000") break;
+    const candidate: string = pathSoFar ? `${pathSoFar} ${tok}` : tok;
+    if (spec.commands.has(candidate)) {
+      pathSoFar = candidate;
+      consumed++;
+    } else break;
+  }
+  return { path: pathSoFar, consumed };
+}
+
+interface FeatureMap {
+  features: { id: string; readme: string; site: string; flags?: string }[];
+}
+
+export function docsCheck(ctx: Context): Finding[] {
+  const findings: Finding[] = [];
+  const pages = htmlPages(ctx.crawl!);
+
+  // Gather every invocation once, with where it appears.
+  const invocations: (Invocation & { page: string; selector: string; planned: boolean })[] = [];
+  for (const p of pages)
+    for (const cb of p.data.codeBlocks)
+      for (const inv of parseInvocations(cb.text)) invocations.push({ ...inv, page: p.path, selector: cb.selector, planned: cb.planned });
+  const uniqueInv = [...new Map(invocations.map((i) => [`${i.page}|${i.line}`, i])).values()];
+
+  // 1. Commands and flags against `help --json`.
+  const cli = loadCliSpec(ctx.repoRoot);
+  if (isMissing(cli)) {
+    findings.push({
+      level: "info",
+      rule: "skip:cli",
+      message: `${cli.missing}; ${uniqueInv.length} harnesskit invocation(s) not verified`,
+      text: [...new Set(uniqueInv.map((i) => i.line))].join(" | "),
+    });
+  } else {
+    for (const inv of uniqueInv) {
+      const base = { page: inv.page, selector: inv.selector, text: inv.line };
+      if (inv.positional.length === 0 || inv.positional[0] === "\u0000") continue; // bare `harnesskit` / placeholder
+      const { path: cmd } = resolveCommand(cli, inv);
+      if (!cmd) {
+        findings.push({ ...base, level: "error", rule: "cli-unknown-command", message: `"harnesskit ${inv.positional[0]}" is not a command in ${cli.source}` });
+        continue;
+      }
+      const allowed = new Set(cli.globalFlags);
+      const parts = cmd.split(" ");
+      for (let i = 1; i <= parts.length; i++) cli.commands.get(parts.slice(0, i).join(" "))?.flags.forEach((f) => allowed.add(f));
+      for (const f of inv.flags) {
+        if (!allowed.has(f)) findings.push({ ...base, level: "error", rule: "cli-unknown-flag", message: `flag ${f} is not accepted by "harnesskit ${cmd}"` });
+      }
+    }
+    findings.push({ level: "info", rule: "cli", message: `checked ${uniqueInv.length} invocation(s) against ${cli.source}` });
+  }
+
+  // 2. Repo paths mentioned anywhere (text, code, GitHub links) must exist.
+  const roots = ctx.config.repoPathRoots.map((r) => r.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+  const pathRe = new RegExp(`(?<![\\w./@:~-])((?:${roots})/[\\w.\\-/]*[\\w-])`, "g");
+  const seenPath = new Set<string>();
+  const reportPath = (rel: string, page: string, selector: string, context: string) => {
+    const clean = rel.replace(/\/+$/, "");
+    if (/[<>*{}]/.test(clean)) return;
+    const key = `${page}|${clean}|${selector}`;
+    if (seenPath.has(key)) return;
+    seenPath.add(key);
+    if (!existsSync(path.join(ctx.repoRoot, clean))) {
+      findings.push({ level: "error", rule: "repo-path-missing", message: `repo path ${clean} does not exist`, page, selector, text: truncate(context) });
+    }
+  };
+  for (const p of pages) {
+    for (const b of p.data.blocks) for (const m of b.text.matchAll(pathRe)) reportPath(m[1], p.path, b.selector, b.text);
+    for (const l of p.data.links) {
+      const m = l.abs.match(/^https:\/\/github\.com\/[^/]+\/[^/]+\/(?:blob|tree)\/[^/]+\/([^?#]+)/);
+      if (m) reportPath(decodeURIComponent(m[1]), p.path, l.selector, l.href);
+    }
+  }
+
+  // 3. Registry item names: `harnesskit add <name>` arguments and [data-registry-item].
+  const mentions: { name: string; page: string; selector: string }[] = [];
+  for (const inv of uniqueInv) {
+    if (inv.positional[0] !== "add") continue;
+    for (const n of inv.positional.slice(1)) if (n !== "\u0000") mentions.push({ name: n, page: inv.page, selector: inv.selector });
+  }
+  for (const p of pages) for (const r of p.data.registryItems) mentions.push({ name: r.name, page: p.path, selector: r.selector });
+  const registry = loadRegistryNames(ctx.repoRoot);
+  if (isMissing(registry)) {
+    findings.push({
+      level: "info",
+      rule: "skip:registry",
+      message: `${registry.missing}; ${mentions.length} registry item mention(s) not verified`,
+      text: [...new Set(mentions.map((m) => m.name))].join(", "),
+    });
+  } else {
+    for (const m of mentions) {
+      if (!registry.names.has(m.name))
+        findings.push({ level: "error", rule: "registry-item-missing", message: `registry item "${m.name}" is not in registry/registry.json`, page: m.page, selector: m.selector, text: m.name });
+    }
+  }
+
+  // 4. Features presented as built must not be on the README's "Not built yet" list.
+  const notBuilt = loadNotBuilt(ctx.repoRoot);
+  if (isMissing(notBuilt)) {
+    findings.push({ level: "info", rule: "skip:features", message: notBuilt.missing });
+  } else {
+    const readme = readFileSync(path.join(ctx.repoRoot, "README.md"), "utf8").toLowerCase();
+    const map = readJsonFile<FeatureMap>(path.join(harnessDir, "features.json"));
+    for (const f of map.features) {
+      const needle = f.readme.toLowerCase();
+      if (!notBuilt.text.toLowerCase().includes(needle)) {
+        if (!readme.includes(needle))
+          findings.push({ level: "warn", rule: "feature-map-stale", message: `features.json "${f.id}": "${f.readme}" no longer appears in README.md; update the mapping`, text: f.id });
+        continue; // built (or renamed): nothing to enforce
+      }
+      const re = new RegExp(f.site, "g" + (f.flags ?? "i"));
+      for (const p of pages) {
+        for (const b of p.data.blocks) {
+          if (b.planned) continue;
+          const hits = [...b.text.matchAll(re)].map((m) => m[0]);
+          if (hits.length === 0) continue;
+          findings.push({
+            level: "error",
+            rule: `not-built:${f.id}`,
+            message: `presents "${hits[0]}" as available, but README lists "${f.readme}" as not built (mark the element data-feature-status="planned" if it is roadmap copy)`,
+            page: p.path,
+            selector: b.selector,
+            text: truncate(b.text),
+          });
+        }
+      }
+    }
+  }
+
+  return findings;
+}

@@ -1,0 +1,55 @@
+{
+  "$comment": "Heuristic map from site copy to the root README's '**Not built yet**' list. If a feature's `readme` text still appears in that list, any page text matching `site` (outside an element marked data-feature-status=\"planned\") fails the docs check. When the README drops the item, the feature counts as built and the rule passes on its own.",
+  "features": [
+    {
+      "id": "registry-cli",
+      "readme": "registry and `npx harnesskit add`",
+      "site": "\\bharnesskit (?:init|add|list|diff|update)\\b"
+    },
+    {
+      "id": "eval-runner",
+      "readme": "eval runner and suites",
+      "site": "\\bharnesskit benchmark\\b"
+    },
+    {
+      "id": "repro-run",
+      "readme": "`harnesskit repro run`",
+      "site": "\\bharnesskit repro\\b"
+    },
+    {
+      "id": "checkpoints",
+      "readme": "checkpoints",
+      "site": "\\bcheckpoint(?:s|ing)?\\b"
+    },
+    {
+      "id": "memory-layer",
+      "readme": "memory layer",
+      "site": "\\b(?:episodic|semantic|shared)[ -]memory\\b|\\bsession, episodic\\b|\\bcommon memory layer\\b"
+    },
+    {
+      "id": "other-adapters",
+      "readme": "OpenAI / Google / OpenAI-compatible adapters",
+      "site": "\\bmodel[- ]agnostic\\b|\\b(?:OpenAI|Gemini|Google) (?:adapter|models?|support)\\b"
+    },
+    {
+      "id": "elite-profile",
+      "readme": "elite-profile machinery",
+      "site": "\\bparallel candidates\\b|\\bfork(?:/| and )backtrack\\b"
+    },
+    {
+      "id": "live-web-search",
+      "readme": "live web search for research",
+      "site": "\\b(?:live |real-time )?web search\\b|\\bsearch(?:es|ing)? the (?:web|internet)\\b"
+    },
+    {
+      "id": "harness-ports",
+      "readme": "harness ports to Python and Rust",
+      "site": "\\b(?:pip install|uvx|pipx run|cargo install) harnesskit\\b"
+    },
+    {
+      "id": "env-builder",
+      "readme": "EnvSpec / env.lock builder",
+      "site": "\\benv\\.lock\\b|\\bEnvSpec\\b"
+    }
+  ]
+}

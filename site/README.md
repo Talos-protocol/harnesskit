@@ -6,6 +6,7 @@ Public marketing page for HarnessKit. Next.js (App Router) + TypeScript + Tailwi
 pnpm install
 pnpm dev      # http://localhost:3000
 pnpm build
+pnpm verify   # build, crawl and check the site; see harness/README.md
 ```
 
 ## Structure

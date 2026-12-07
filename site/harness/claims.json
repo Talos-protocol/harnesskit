@@ -1,0 +1,83 @@
+{
+  "$comment": "Honesty rules for the site. Patterns are JavaScript regular expressions (case-insensitive unless flags say otherwise) matched against the rendered text of every page, block by block, plus each page's <title> and meta description. See harness/README.md.",
+  "banned": [
+    {
+      "id": "trusted-by",
+      "pattern": "\\btrusted by\\b",
+      "message": "\"Trusted by\" claims need real, named users; there are none yet."
+    },
+    {
+      "id": "used-by",
+      "pattern": "\\bused (?:by|at|in) (?:over |more than |\\d|teams at|companies|developers at|engineers at)",
+      "message": "Usage claims (\"used by N\") are fabricated until there is a public, sourced number."
+    },
+    {
+      "id": "n-plus-audience",
+      "pattern": "\\b\\d[\\d,.]*\\s?[km]?\\+?\\s?(?:developers|users|teams|companies|engineers|organi[sz]ations|customers|downloads|installs|contributors)\\b",
+      "message": "Audience counts (\"N+ developers\") are not allowed."
+    },
+    {
+      "id": "star-count",
+      "pattern": "(?:★|⭐)\\s?\\d|\\b\\d[\\d,.]*\\s?k?\\s?(?:github )?stars\\b",
+      "message": "Star counts are not allowed."
+    },
+    {
+      "id": "x-faster",
+      "pattern": "\\b\\d+(?:\\.\\d+)?\\s?[x×]\\s(?:faster|cheaper|better|more|fewer|less|quicker|smaller|higher|lower|more reliable|more accurate)\\b|\\b(?:faster|cheaper|better) by \\d",
+      "message": "Comparative multipliers (\"3x faster\") need a published, reproducible benchmark."
+    },
+    {
+      "id": "percent-comparative",
+      "pattern": "\\b\\d+(?:\\.\\d+)?\\s?%\\s(?:faster|cheaper|better|more|fewer|less|reduction|improvement|increase|decrease|higher|lower|savings|fewer errors)\\b",
+      "message": "Comparative percentages need a published, reproducible benchmark."
+    },
+    {
+      "id": "testimonial-copy",
+      "pattern": "\\b(?:testimonials?|what (?:our )?(?:users|customers|developers|engineers) (?:say|are saying)|loved by|as seen (?:in|on)|backed by)\\b",
+      "message": "Testimonials and endorsements are not allowed until they are real and attributable."
+    },
+    {
+      "id": "production-ready",
+      "pattern": "\\bproduction[- ](?:ready|grade)\\b|\\bbattle[- ]tested\\b",
+      "message": "Root README Status says \"Not ready for production use\"."
+    }
+  ],
+  "bannedMarkup": [
+    {
+      "id": "testimonial-markup",
+      "selector": "[class*='testimonial' i], [id*='testimonial' i], [data-testimonial], [itemprop='review'], [itemtype*='Review']",
+      "message": "Testimonial markup."
+    },
+    {
+      "id": "logo-wall",
+      "selector": "[class*='logo-cloud' i], [class*='logowall' i], [class*='logo-wall' i], [id*='customers' i], [data-logo-wall]",
+      "message": "Customer logo wall."
+    },
+    {
+      "id": "third-party-logo",
+      "selector": "img[alt*='logo' i]:not([data-own-logo])",
+      "message": "Image labelled as a logo. Only HarnessKit's own mark (data-own-logo) is allowed."
+    },
+    {
+      "id": "star-badge",
+      "selector": "img[src*='shields.io' i][src*='star' i], img[src*='badgen' i][src*='star' i], iframe[src*='ghbtns' i], iframe[src*='github-btn' i]",
+      "message": "GitHub star badge."
+    }
+  ],
+  "metrics": [
+    { "id": "percent", "pattern": "(?<![\\w.])[-+]?\\d+(?:[.,]\\d+)?\\s?%" },
+    { "id": "multiplier", "pattern": "(?<![\\w.])\\d+(?:\\.\\d+)?\\s?[x×](?![\\w×])" },
+    { "id": "milliseconds", "pattern": "(?<![\\w.])\\d[\\d,]*(?:\\.\\d+)?\\s?(?:ms|milliseconds)\\b" },
+    { "id": "currency", "pattern": "[$€£]\\d[\\d,]*(?:\\.\\d+)?(?:\\s?[kmb]\\b)?|\\b\\d[\\d,]*(?:\\.\\d+)?\\s?(?:usd|eur|dollars)\\b" },
+    {
+      "id": "score",
+      "pattern": "\\b(?:pass(?:@\\d+|\\^\\d+)?[ -]?rate|score|accuracy|success rate|completion rate|win rate|resolve rate)\\b[^.\\n\\d]{0,20}\\d+(?:\\.\\d+)?|\\b\\d+(?:\\.\\d+)?\\s?(?:/\\s?\\d+\\s)?(?:pass rate|score|accuracy)\\b"
+    }
+  ],
+  "allow": [],
+  "ignore": [],
+  "pending": {
+    "pattern": "\\bpending\\b",
+    "$comment": "Benchmark pages (config.json benchmarkPages) must show this word for every entry whose status is pending in evals/results/latest.json, and at all while that file does not exist."
+  }
+}

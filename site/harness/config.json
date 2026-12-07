@@ -1,0 +1,16 @@
+{
+  "$comment": "Harness configuration. seeds + expectedRoutes are crawled; an expected route that does not return 2xx fails the links check.",
+  "seeds": ["/"],
+  "expectedRoutes": ["/docs", "/registry", "/harnesses", "/benchmarks", "/pricing"],
+  "placeholderHrefs": ["#", "#github", "#docs", "#pricing", "#guides", "#changelog", "#examples", "#discussions", "#contributing", "#security"],
+  "widths": [360, 768, 1280, 1920],
+  "benchmarkPages": ["/", "/benchmarks", "/benchmarks/**"],
+  "repoPathRoots": ["ts", "python", "rust", "spec", "conformance", "docs", "evals", "registry", "cli", "capabilities", "site"],
+  "ignoreConsole": [],
+  "ignoreRequests": ["net::ERR_ABORTED.*[?&]_rsc="],
+  "axe": {
+    "tags": ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"],
+    "failImpacts": ["serious", "critical"],
+    "disableRules": []
+  }
+}
