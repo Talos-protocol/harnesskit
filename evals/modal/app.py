@@ -3,14 +3,15 @@
   serve           vLLM OpenAI-compatible server for MODEL on one GPU (scales to zero when idle).
                   HarnessKit's `modal` model profile calls it: MODAL_LLM_URL + MODAL_LLM_API_KEY.
   ping_model      one tool-calling request: proves the server and its tool-call parser work.
-  run_experiment  runs one pre-registered lift experiment (plan, run, grade, analyze) from the
-                  code baked into the image; results and trajectories go to the Volume
-                  `harnesskit-results`, so a rerun resumes and nothing is lost on a timeout.
+  run_shard       runs one shard of a pre-registered lift experiment from the code baked into
+                  the image; shards run in parallel against the one GPU. Results and
+                  trajectories go to the Volume `harnesskit-results`, so a rerun resumes.
+  merge           joins the shards, grades and analyzes.
 
 No model API keys: the only secret is a random key guarding our own endpoint
 (Modal secret `harnesskit-llm`, created by evals/modal/run.py).
 
-Deploy and drive with evals/modal/run.py (deploy, ping, launch, status, fetch).
+Deploy and drive with evals/modal/run.py (deploy, ping, launch, status, merge, fetch).
 """
 
 import os
@@ -110,31 +111,49 @@ def ping_model() -> dict:
     return {"model": d.get("model"), "finish_reason": d["choices"][0].get("finish_reason"), "tool_calls": m.get("tool_calls"), "content": (m.get("content") or "")[:200], "usage": d.get("usage")}
 
 
-@app.function(image=runner_image, volumes={"/results": results}, secrets=[llm_secret], timeout=24 * 3600, cpu=4, memory=8192)
-def run_experiment(experiment: str, limit: int = 0) -> dict:
-    """Run one lift experiment to completion (or `limit` new trials). Resumable: results live on the Volume."""
+def _lift(log: str, env: dict, *args: str) -> int:
+    with open(log, "a") as out:
+        out.write(f"\n$ lift {' '.join(args)}  (commit {os.environ.get('HK_COMMIT', '?')[:12]}, model {MODEL})\n")
+        out.flush()
+        return subprocess.run(["node", "ts/src/evals/cli.ts", "lift", *args], cwd="/repo", env=env, stdout=out, stderr=subprocess.STDOUT).returncode
+
+
+def _summary(experiment: str) -> dict:
+    import json
+
+    path = f"/results/{experiment}/results.json"
+    if not os.path.exists(path):
+        return {}
+    r = json.load(open(path))
+    keep = ("trials", "passed", "resolve_rate", "resolve_rate_ci95", "errors", "mean_tokens", "mean_wall_s")
+    return {"status": r.get("status"), "recorded": r["analysis"].get("recorded_trials"), "expected": r["analysis"].get("expected_trials"), "conditions": {k: {c: {x: v.get(x) for x in keep} for c, v in cs.items()} for k, cs in r["analysis"]["conditions"].items()}}
+
+
+@app.function(image=runner_image, volumes={"/results": results}, secrets=[llm_secret], timeout=24 * 3600, cpu=2, memory=4096)
+def run_shard(experiment: str, index: int = 0, count: int = 1, limit: int = 0) -> dict:
+    """Run shard `index` of `count` of one lift experiment (resumable: its results root is on the Volume)."""
     env = _llm_env()
     f = f"evals/experiments/{experiment}.json"
+    root = f"/results/shards/{experiment}/{index}-of-{count}"
+    os.makedirs(root, exist_ok=True)
+    log = f"{root}/run.log"
+    code = _lift(log, env, "run", f, "--results-root", root, "--shard", f"{index}/{count}", "--allow-partial", *(["--limit", str(limit)] if limit else []))
+    results.commit()
+    trials = f"{root}/{experiment}/trials.jsonl"
+    n = sum(1 for _ in open(trials)) if os.path.exists(trials) else 0
+    return {"experiment": experiment, "shard": f"{index}/{count}", "exit": code, "trials": n, "log_tail": open(log).read()[-1500:]}
+
+
+@app.function(image=runner_image, volumes={"/results": results}, secrets=[llm_secret], timeout=6 * 3600, cpu=2, memory=4096)
+def merge(experiment: str) -> dict:
+    """Join every shard of the experiment into /results/<experiment>, grade and analyze."""
+    results.reload()
+    base = f"/results/shards/{experiment}"
+    roots = sorted(os.path.join(base, d) for d in os.listdir(base)) if os.path.isdir(base) else []
     log = f"/results/{experiment}.log"
-    os.makedirs("/results", exist_ok=True)
-
-    def cli(*args: str) -> int:
-        with open(log, "a") as out:
-            out.write(f"\n$ lift {' '.join(args)}  (commit {os.environ.get('HK_COMMIT', '?')[:12]}, model {MODEL})\n")
-            out.flush()
-            return subprocess.run(["node", "ts/src/evals/cli.ts", "lift", *args], cwd="/repo", env=env, stdout=out, stderr=subprocess.STDOUT).returncode
-
-    codes = {"plan": cli("plan", f)}
-    codes["run"] = cli("run", f, "--results-root", "/results", *(["--limit", str(limit)] if limit else []))
+    args = ["merge", f"evals/experiments/{experiment}.json", "--results-root", "/results"]
+    for r in roots:
+        args += ["--from", r]
+    code = _lift(log, _llm_env(), *args)
     results.commit()
-    # grade and analyze read the results root through the run above; rerun analyze so the log ends with the report
-    summary_path = f"/results/{experiment}/results.json"
-    summary = {}
-    if os.path.exists(summary_path):
-        import json
-
-        r = json.load(open(summary_path))
-        summary = {"status": r.get("status"), "recorded": r["analysis"].get("recorded_trials"), "expected": r["analysis"].get("expected_trials"), "conditions": {k: {c: {x: v.get(x) for x in ("trials", "passed", "resolve_rate", "errors", "mean_tokens", "mean_wall_s")} for c, v in cs.items()} for k, cs in r["analysis"]["conditions"].items()}}
-    results.commit()
-    tail = open(log).read()[-3000:] if os.path.exists(log) else ""
-    return {"experiment": experiment, "exit": codes, "summary": summary, "log_tail": tail}
+    return {"experiment": experiment, "shards": len(roots), "exit": code, "summary": _summary(experiment), "log_tail": open(log).read()[-3500:]}

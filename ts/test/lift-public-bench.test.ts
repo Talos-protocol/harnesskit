@@ -174,3 +174,15 @@ test("classeval: a multi run's integration branch is the harnessed prediction; t
   const grades = await ce.grade(await ce.oracle(tasks.slice(0, 20)), out());
   assert.deepEqual(grades.filter((x) => !x.pass).map((x) => `${x.task}: ${JSON.stringify(x.details).slice(0, 300)}`), []);
 });
+
+test("musique: the registered 30-question sample is unchanged; musique-ans-200 serves 200 with those 30 first", async () => {
+  const small = await new MusiqueAns().tasks();
+  const big = await new MusiqueAns(200).tasks();
+  assert.equal(small.length, 30);
+  assert.equal(big.length, 200);
+  assert.deepEqual(big.slice(0, 30).map((t) => t.id), small.map((t) => t.id));
+  assert.equal(new MusiqueAns(200).id, "musique-ans-200");
+  assert.ok(BENCHMARKS["musique-ans-200"]);
+  const grades = await new MusiqueAns(200).grade(await new MusiqueAns(200).oracle(big), out());
+  assert.equal(grades.filter((g) => g.pass).length, 200);
+});

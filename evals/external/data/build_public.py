@@ -31,7 +31,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 MUSIQUE_SALT = "hk-lift-2026-12-08"
 # Python 3.10+ standard library module names, frozen here so the build does not depend on the builder's Python.
 STDLIB = sorted(sys.stdlib_module_names) if hasattr(sys, "stdlib_module_names") else []
-MUSIQUE_N = 30
+MUSIQUE_N = 200  # the first 30 are the sample the first experiments registered
 PINS = {
     "musique": ("https://huggingface.co/datasets/bdsaglam/musique/resolve/22873a405dd809893b22ada0b499299fb612d2df/musique_ans_v1.0_dev.jsonl", "15fa63794d18a94ce12411aca6e2327e65b6e83b0b1490efab3f1962e48abf3b"),
     "swebench_lite": ("princeton-nlp/SWE-bench_Lite", "6ec7bb89b9342f664a54a6e0a6ea6501d3437cc2"),

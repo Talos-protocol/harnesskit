@@ -1,13 +1,13 @@
 {
  "schema": "harnesskit-evals/experiment/0.1",
  "id": "lift-musique-ans-adaptive-modal",
- "title": "Harness lift on musique-ans (public), open model on Modal: plain loop vs. HarnessKit research:adaptive",
+ "title": "Harness lift on musique-ans-200 (public), open model on Modal: plain loop vs. HarnessKit research:adaptive",
  "status": "registered; not run",
  "registered_at": "2026-12-08",
  "registered_by": "HarnessKit maintainers",
  "benchmark": {
-  "id": "musique-ans",
-  "version": "musique_ans_v1.0_dev@bdsaglam/22873a40/sample30",
+  "id": "musique-ans-200",
+  "version": "musique_ans_v1.0_dev@bdsaglam/22873a40/sample200",
   "split": "test",
   "task_selection": {
    "method": "all",
@@ -28,10 +28,9 @@
  "models": [
   "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct"
  ],
- "trials": 2,
+ "trials": 1,
  "seeds": [
-  1,
-  2
+  1
  ],
  "hypotheses": [
   {
@@ -93,7 +92,7 @@
  ],
  "primary_metric": {
   "name": "resolve_rate_delta",
-  "definition": "(tasks resolved by harnessed - tasks resolved by bare) / (30 tasks x 2 trials). Resolved = exact match after MuSiQue's official answer normalization (lowercase, no punctuation or articles) against the gold answer or any alias. Harnessed: the run's recorded `answer` field (cleaned of citation markers and Markdown by the recipe); otherwise ANSWER.txt, as bare. A trial that crashed or timed out counts as not resolved; a trial the model provider refused is not recorded and is rerun later."
+  "definition": "(tasks resolved by harnessed - tasks resolved by bare) / (200 tasks x 1 trial). Resolved = exact match after MuSiQue's official answer normalization (lowercase, no punctuation or articles) against the gold answer or any alias. Harnessed: the run's recorded `answer` field (cleaned of citation markers and Markdown by the recipe); otherwise ANSWER.txt, as bare. A trial that crashed or timed out counts as not resolved; a trial the model provider refused is not recorded and is rerun later."
  },
  "secondary_metrics": [
   {
@@ -110,12 +109,12 @@
   }
  ],
  "sample_size": {
-  "tasks": 30,
-  "trials": 2,
-  "justification": "30 tasks x 2 trial(s), paired. Enough to see a large difference (McNemar needs at least 5 discordant pairs all one way for p < 0.05) and to measure time and tokens; not enough for small effects. No daily model quota on Modal, so the limit is wall time."
+  "tasks": 200,
+  "trials": 1,
+  "justification": "200 tasks x 1 trial(s), paired by task. With 200 pairs, McNemar's exact test reaches p < 0.05 from about 6 discordant pairs all one way (or e.g. 15 vs 5); smaller effects will not be clear. Sized to one round within a ~$30 Modal budget; runs as parallel shards against one GPU."
  },
  "analysis": {
-  "paired_unit": "task-trial",
+  "paired_unit": "task",
   "tests": [
    "McNemar's exact test on paired resolved/unresolved outcomes, one-sided (harnessed > bare)",
    "Paired bootstrap over tasks (B=10000, seed 20261208, percentile 95% CI) of the resolve-rate, cost and wall-time deltas"
@@ -131,7 +130,7 @@
   "max_wall_hours": 20
  },
  "notes": [
-  "MuSiQue-Ans v1.0 dev (CC BY 4.0), the 30 questions fixed by sha256('hk-lift-2026-12-08|' + id); both arms read the same 20 paragraphs offline.",
+  "MuSiQue-Ans v1.0 dev (CC BY 4.0): 200 answerable questions, the first 200 by sha256('hk-lift-2026-12-08|' + id) (the first 30 are the sample the earlier Kaggle experiments used); both arms read the same 20 paragraphs per question offline.",
   "Model: openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct: Qwen3-Coder-30B-A3B-Instruct (open weights, Apache-2.0) served by vLLM on one Modal GPU (evals/modal/app.py), the same endpoint and the same code and shell tools for both arms. Bare = HarnessKit's plain tool loop (max 60 steps) with the task prompt.",
   "Runs on Modal: evals/modal/run.py launch. Results and trajectories persist on the Modal Volume harnesskit-results; the run is resumable.",
   "Prediction rule, fixed before running: for the harnessed arm, the output recorded by the HarnessKit run when it recorded one, otherwise the same output files bare writes.",

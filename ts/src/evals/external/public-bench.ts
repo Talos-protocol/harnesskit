@@ -305,12 +305,22 @@ const ANSWER_LINE = /^\s*(?:[*_#>\s-]*)answer\s*[*_]*\s*[:：]\s*[*_]*\s*(.+?)\s
  * alias; F1 is reported.
  */
 export class MusiqueAns implements Benchmark {
-  readonly id = "musique-ans";
-  readonly version = "musique_ans_v1.0_dev@bdsaglam/22873a40/sample30";
+  readonly id: string;
+  readonly version: string;
   private readonly rows: Map<string, MqRow>;
 
-  constructor() {
-    this.rows = new Map(readJsonl<MqRow>(join(PUBLIC_DATA, "musique-ans", "tasks.jsonl")).map((r) => [r.id, r]));
+  /**
+   * `n` questions from the vendored sample (ordered by a salted hash fixed in
+   * build_public.py): 30 is the sample the first experiments registered
+   * ("musique-ans"); larger sizes are their own benchmark id ("musique-ans-200")
+   * and always start with those same 30.
+   */
+  constructor(n = 30) {
+    const all = readJsonl<MqRow>(join(PUBLIC_DATA, "musique-ans", "tasks.jsonl"));
+    if (n > all.length) throw new Error(`musique-ans: ${n} questions asked, ${all.length} vendored (raise MUSIQUE_N in build_public.py)`);
+    this.id = n === 30 ? "musique-ans" : `musique-ans-${n}`;
+    this.version = `musique_ans_v1.0_dev@bdsaglam/22873a40/sample${n}`;
+    this.rows = new Map(all.slice(0, n).map((r) => [r.id, r]));
   }
 
   private row(id: string): MqRow {

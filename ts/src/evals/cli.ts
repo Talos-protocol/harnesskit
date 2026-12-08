@@ -7,7 +7,7 @@ import { FrozenFixtureError } from "./components/types.ts";
 import { exportLatest, writeComponentsRun } from "./export.ts";
 import { BENCHMARKS } from "./external/index.ts";
 import { loadExperiment, preregHash, PreregistrationError, readLock } from "./lift/preregistration.ts";
-import { analyzeExperiment, gradePending, RESULTS_ROOT, runExperiment, selectTasks } from "./lift/runner.ts";
+import { analyzeExperiment, gradePending, mergeShards, RESULTS_ROOT, runExperiment, selectTasks } from "./lift/runner.ts";
 import { NotBuiltError } from "./lift/types.ts";
 import { LATEST_PATH, REPO_ROOT, repoRel } from "./paths.ts";
 import { checkAgainstBaseline, renderCheck } from "./regression.ts";
@@ -44,7 +44,8 @@ const USAGE = `usage:
                    (exit 3 on a regression against the committed latest.json)
   evals lift validate <experiment.json>     check the pre-registration; print its locked-field sha256
   evals lift plan <experiment.json>         + resolve the task selection and pre-flight every agent/condition
-  evals lift run <experiment.json> [--allow-partial] [--limit N] [--results-root DIR]
+  evals lift run <experiment.json> [--allow-partial] [--limit N] [--results-root DIR] [--shard I/N]
+  evals lift merge <experiment.json> --from <shard root> [--from ...] [--results-root DIR]
   evals optimize <config.json> [--iterations N]      harness optimize loop: propose one change, score on dev, promote above the margin
   evals lift grade <experiment.json>        grade recorded trials with the official grader
   evals lift analyze <experiment.json>      re-run the registered analysis on recorded trials
@@ -70,9 +71,19 @@ const OPTIONS = {
   "allow-partial": { type: "boolean", default: false },
   limit: { type: "string" },
   "results-root": { type: "string" },
+  shard: { type: "string" },
+  from: { type: "string", multiple: true },
   iterations: { type: "string" },
   help: { type: "boolean", short: "h", default: false },
 } as const;
+
+/** "2/8" → the third of eight shards (0-based index 2). */
+function shardOf(v: string | undefined): { index: number; count: number } | undefined {
+  if (!v) return undefined;
+  const m = /^(\d+)\/(\d+)$/.exec(v);
+  if (!m || Number(m[1]) >= Number(m[2])) throw new Error(`--shard takes INDEX/COUNT with 0 <= INDEX < COUNT, got ${v}`);
+  return { index: Number(m[1]), count: Number(m[2]) };
+}
 
 const progress = (msg: string) => process.stderr.write(`${msg}\n`);
 const emit = (json: boolean, data: unknown, text: string) => process.stdout.write(json ? `${JSON.stringify(data, null, 2)}\n` : `${text}\n`);
@@ -208,16 +219,23 @@ async function main(argv: string[]): Promise<number> {
       }
       if (sub === "run") {
         const limit = v.limit !== undefined ? Number(v.limit) : undefined;
-        const res = await runExperiment({ file, allowPartial: v["allow-partial"], ...(limit !== undefined ? { limit } : {}), ...(v["results-root"] ? { resultsRoot: resolve(v["results-root"]) } : {}), onProgress: progress });
+        const res = await runExperiment({ file, allowPartial: v["allow-partial"], ...(limit !== undefined ? { limit } : {}), ...(v["results-root"] ? { resultsRoot: resolve(v["results-root"]) } : {}), ...(shardOf(v.shard) ? { shard: shardOf(v.shard)! } : {}), onProgress: progress });
+        emit(v.json, res, renderReport(res));
+        return 0;
+      }
+      const root = v["results-root"] ? resolve(v["results-root"]) : RESULTS_ROOT;
+      if (sub === "merge") {
+        // lift merge <experiment.json> --from <shard root> [--from ...] [--results-root DIR]
+        const res = await mergeShards({ file, shardRoots: (v.from ?? []).map((d) => resolve(d)), resultsRoot: root, onProgress: progress });
         emit(v.json, res, renderReport(res));
         return 0;
       }
       if (sub === "grade") {
         const bench = BENCHMARKS[e.benchmark.id]!();
-        const n = await gradePending(e, bench, join(RESULTS_ROOT, e.id), progress);
+        const n = await gradePending(e, bench, join(root, e.id), progress);
         progress(`graded ${n} trials`);
       }
-      const res = await analyzeExperiment(file);
+      const res = await analyzeExperiment(file, root);
       emit(v.json, res, renderReport(res));
       return 0;
     }

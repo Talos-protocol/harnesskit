@@ -288,3 +288,27 @@ test("runExperiment: a trial the model provider refused for quota or rate limits
   assert.ok(res.analysis.notes.some((n) => n.startsWith("INCOMPLETE")));
   rmSync(dir, { recursive: true, force: true });
 });
+
+test("shards: each shard runs a disjoint slice of the tasks into its own results root; merging them gives the same analysis as one run", async () => {
+  const { mergeShards } = await import("../src/evals/lift/runner.ts");
+  const dir = mkdtempSync(join(tmpdir(), "hk-lift-"));
+  const file = tinyExperiment(dir, 10);
+  const whole = await runExperiment({ file, resultsRoot: join(dir, "whole"), benchmark: fakeBench(12), agentFactory: (s) => fakeAgent(s.id) });
+  const roots = [0, 1, 2].map((i) => join(dir, `s${i}`));
+  const seen: string[][] = [];
+  for (const [i, root] of roots.entries()) {
+    const r = await runExperiment({ file, resultsRoot: root, shard: { index: i, count: 3 }, benchmark: fakeBench(12), agentFactory: (s) => fakeAgent(s.id) });
+    seen.push(readFileSync(join(root, "lift-test-fake", "trials.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l).task));
+    assert.equal(r.status, "running", "a shard alone is incomplete");
+  }
+  const all = seen.flat();
+  assert.equal(new Set(all).size, 10);
+  assert.equal(all.length, 20, "every task once per condition, no overlap");
+  const merged = await mergeShards({ file, shardRoots: roots, resultsRoot: join(dir, "merged"), benchmark: fakeBench(12), agentFactory: (s) => fakeAgent(s.id) });
+  assert.equal(merged.status, "complete");
+  assert.deepEqual(merged.analysis.comparisons[0]!.table, whole.analysis.comparisons[0]!.table);
+  // merging twice (a resumed shard added nothing) does not duplicate trials
+  const again = await mergeShards({ file, shardRoots: roots, resultsRoot: join(dir, "merged"), benchmark: fakeBench(12), agentFactory: (s) => fakeAgent(s.id) });
+  assert.equal(again.analysis.recorded_trials, 20);
+  rmSync(dir, { recursive: true, force: true });
+});

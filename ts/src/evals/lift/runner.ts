@@ -10,7 +10,7 @@ import { sha256 } from "../components/types.ts";
 import { CliAgent } from "./agents/cli.ts";
 import { EmbeddedAgent } from "./agents/embedded.ts";
 import { analyze, type Analysis } from "./analysis.ts";
-import { assertUnchanged, ensureLock, EXPERIMENTS_DIR, loadExperiment, preregHash, readLock, type Lock } from "./preregistration.ts";
+import { assertUnchanged, ensureLock, EXPERIMENTS_DIR, loadExperiment, preregHash, PreregistrationError, readLock, type Lock } from "./preregistration.ts";
 import { NotBuiltError, type AgentRunner, type AgentSpec, type Benchmark, type BenchTask, type ConditionId, type Experiment, type Grade, type TrialRecord } from "./types.ts";
 
 /**
@@ -118,6 +118,12 @@ export type LiftRunOptions = {
   allowPartial?: boolean;
   /** Stop after this many new trials (smoke runs). The analysis then says INCOMPLETE. */
   limit?: number;
+  /**
+   * Run only the tasks whose position in the selected list is `index` modulo `count`
+   * (0-based), into this results root. Shards of one experiment run in parallel, each
+   * with its own root; `mergeShards` joins them. A shard alone reports INCOMPLETE.
+   */
+  shard?: { index: number; count: number };
   timeoutMs?: number;
   keepWorkspaces?: boolean;
   benchmark?: Benchmark;
@@ -169,7 +175,8 @@ export async function runExperiment(opts: LiftRunOptions): Promise<LiftResults> 
   const capUsd = e.budget?.max_cost_usd;
   const capMs = e.budget?.max_wall_hours !== undefined ? e.budget.max_wall_hours * 3600_000 : undefined;
 
-  outer: for (const task of tasks)
+  const mine = opts.shard ? tasks.filter((_, i) => i % opts.shard!.count === opts.shard!.index) : tasks;
+  outer: for (const task of mine)
     for (const cell of cells)
       for (let trial = 1; trial <= e.trials; trial++) {
         const rec0 = { task: task.id, agent: cell.agent.id, condition: cell.condition, model: cell.model, trial };
@@ -224,6 +231,42 @@ export async function runExperiment(opts: LiftRunOptions): Promise<LiftResults> 
 
 /** Errors that mean the model provider refused service (quota, rate limit, billing), not that the agent failed. */
 export const PROVIDER_REFUSAL = /HTTP 429|quota|rate.?limit|insufficient.?(credit|balance|funds)|billing/i;
+
+/**
+ * Join the trials and grades of shard results roots into one results root, then
+ * grade anything ungraded and analyze. Idempotent: a trial already merged is not
+ * added twice, so shards can be merged while some are still resuming.
+ */
+export async function mergeShards(opts: { file: string; shardRoots: string[]; resultsRoot?: string; benchmark?: Benchmark; agentFactory?: (spec: AgentSpec) => AgentRunner; onProgress?: (msg: string) => void }): Promise<LiftResults> {
+  const file = resolve(opts.file);
+  const e = loadExperiment(file);
+  const root = opts.resultsRoot ?? RESULTS_ROOT;
+  assertUnchanged(e, file, root);
+  const bench = opts.benchmark ?? BENCHMARKS[e.benchmark.id]?.();
+  if (!bench) throw new NotBuiltError(`no adapter for benchmark ${e.benchmark.id}`);
+  const dir = join(root, e.id);
+  mkdirSync(dir, { recursive: true });
+  const have = new Set(readJsonl<TrialRecord>(join(dir, "trials.jsonl")).map(trialKey));
+  const graded = new Set(readJsonl<{ key: string }>(join(dir, "grades.jsonl")).map((g) => g.key));
+  for (const sr of opts.shardRoots) {
+    const sd = join(sr, e.id);
+    for (const r of readJsonl<TrialRecord>(join(sd, "trials.jsonl"))) {
+      if (r.prereg_sha256 !== preregHash(e)) throw new PreregistrationError(`${sd}: a trial was recorded under a different pre-registration`);
+      if (have.has(trialKey(r))) continue;
+      have.add(trialKey(r));
+      appendFileSync(join(dir, "trials.jsonl"), JSON.stringify(r) + "\n");
+    }
+    for (const g of readJsonl<{ key: string; grade: Grade }>(join(sd, "grades.jsonl"))) {
+      if (graded.has(g.key)) continue;
+      graded.add(g.key);
+      appendFileSync(join(dir, "grades.jsonl"), JSON.stringify(g) + "\n");
+    }
+  }
+  if (have.size > 0) ensureLock(e, file, root);
+  await gradePending(e, bench, dir, opts.onProgress ?? (() => {}));
+  const agents = e.agents.map((spec) => (opts.agentFactory ?? makeAgent)(spec));
+  return writeResults(e, file, bench, agents, root, `node ts/src/evals/cli.ts lift merge ${repoRel(file)}`);
+}
 
 /** Grade every recorded-but-ungraded prediction with the official grader, one batch per (agent, condition, model, trial). */
 export async function gradePending(e: Experiment, bench: Benchmark, dir: string, say: (m: string) => void = () => {}): Promise<number> {

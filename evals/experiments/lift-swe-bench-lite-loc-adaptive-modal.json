@@ -12,7 +12,7 @@
   "task_selection": {
    "method": "sha256-salted",
    "salt": "hk-lift-2026-12-08",
-   "n": 30,
+   "n": 100,
    "exclude": []
   }
  },
@@ -94,7 +94,7 @@
  ],
  "primary_metric": {
   "name": "resolve_rate_delta",
-  "definition": "(tasks resolved by harnessed - tasks resolved by bare) / (30 tasks x 1 trial). Resolved = Acc@1: the top-ranked file is one the gold patch changes. Harnessed: files from the run's root-cause hypotheses, in rank order; otherwise localization.json, as bare. Acc@3 and Acc@5 are reported. A trial that crashed or timed out counts as not resolved; a trial the model provider refused (quota, rate limit) is not recorded and is rerun later."
+  "definition": "(tasks resolved by harnessed - tasks resolved by bare) / (100 tasks x 1 trial). Resolved = Acc@1: the top-ranked file is one the gold patch changes. Harnessed: files from the run's root-cause hypotheses, in rank order; otherwise localization.json, as bare. Acc@3 and Acc@5 are reported. A trial that crashed or timed out counts as not resolved; a trial the model provider refused (quota, rate limit) is not recorded and is rerun later."
  },
  "secondary_metrics": [
   {
@@ -111,9 +111,9 @@
   }
  ],
  "sample_size": {
-  "tasks": 30,
+  "tasks": 100,
   "trials": 1,
-  "justification": "30 tasks x 1 trial(s), paired. Enough to see a large difference (McNemar needs at least 5 discordant pairs all one way for p < 0.05) and to measure time and tokens; not enough for small effects. No daily model quota on Modal, so the limit is wall time."
+  "justification": "100 tasks x 1 trial(s), paired by task. With 100 pairs, McNemar's exact test reaches p < 0.05 from about 6 discordant pairs all one way (or e.g. 15 vs 5); smaller effects will not be clear. Sized to one round within a ~$30 Modal budget; runs as parallel shards against one GPU."
  },
  "analysis": {
   "paired_unit": "task",
@@ -132,7 +132,7 @@
   "max_wall_hours": 20
  },
  "notes": [
-  "SWE-bench Lite test split (MIT), file-level localization; 30 issues by salted sha256 over all 300. Both arms get the repository at its base commit (GitHub tarball, no history, no Docker) and the issue in .harnesskit/issues/issues.json.",
+  "SWE-bench Lite test split (MIT), file-level localization; 100 of the 300 issues by salted sha256 (a superset of the 30 registered for the Kaggle run). Both arms get the repository at its base commit (GitHub tarball, no history, no Docker) and the issue in .harnesskit/issues/issues.json.",
   "Model: openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct: Qwen3-Coder-30B-A3B-Instruct (open weights, Apache-2.0) served by vLLM on one Modal GPU (evals/modal/app.py), the same endpoint and the same code and shell tools for both arms. Bare = HarnessKit's plain tool loop (max 60 steps) with the task prompt.",
   "Runs on Modal: evals/modal/run.py launch. Results and trajectories persist on the Modal Volume harnesskit-results; the run is resumable.",
   "Prediction rule, fixed before running: for the harnessed arm, the output recorded by the HarnessKit run when it recorded one, otherwise the same output files bare writes.",

@@ -4,7 +4,8 @@
   uvx --from modal python evals/modal/run.py setup                 # create the endpoint-key secret (once)
   uvx --from modal python evals/modal/run.py deploy                # build images, deploy the app
   uvx --from modal python evals/modal/run.py ping                  # load the model, one tool-calling request
-  uvx --from modal python evals/modal/run.py launch EXP [EXP ...] [--limit N]
+  uvx --from modal python evals/modal/run.py launch EXP [EXP ...] [--shards N] [--limit N]   # --limit is per shard
+  uvx --from modal python evals/modal/run.py merge EXP [EXP ...]   # join shards, grade, analyze
   uvx --from modal python evals/modal/run.py status                # state and summary of launched runs
   uvx --from modal python evals/modal/run.py fetch EXP [EXP ...]   # results into evals/experiments/results/ (trajectories into .harness/modal/)
   uvx --from modal python evals/modal/run.py stop                  # stop the app (GPU scales to zero by itself after 15 idle minutes)
@@ -49,18 +50,18 @@ def setup():
         print("secret harnesskit-llm created")
 
 
-def launch(experiments, limit):
+def launch(experiments, limit, shards):
     import modal
 
     for e in experiments:
         if not os.path.exists(os.path.join(ROOT, "evals", "experiments", f"{e}.json")):
             sys.exit(f"no pre-registration evals/experiments/{e}.json")
-    fn = modal.Function.from_name(APP, "run_experiment")
+    fn = modal.Function.from_name(APP, "run_shard")
     calls = load_calls()
     for e in experiments:
-        call = fn.spawn(e, limit)
-        calls[e] = {"call_id": call.object_id, "limit": limit}
-        print(f"launched {e}: {call.object_id}")
+        ids = [fn.spawn(e, i, shards, limit).object_id for i in range(shards)]
+        calls[e] = {"call_ids": ids, "shards": shards, "limit": limit}
+        print(f"launched {e}: {shards} shard(s)")
     save_calls(calls)
 
 
@@ -68,14 +69,32 @@ def status():
     import modal
 
     for e, c in load_calls().items():
-        try:
-            r = modal.FunctionCall.from_id(c["call_id"]).get(timeout=0)
-            print(f"== {e}: finished exit={r['exit']}")
-            print(json.dumps(r["summary"], indent=1))
-        except TimeoutError:
-            print(f"== {e}: running ({c['call_id']})")
-        except Exception as ex:
-            print(f"== {e}: {type(ex).__name__}: {str(ex)[:300]}")
+        done, running, failed, trials = 0, 0, [], 0
+        for cid in c["call_ids"]:
+            try:
+                r = modal.FunctionCall.from_id(cid).get(timeout=0)
+                done += 1
+                trials += r.get("trials", 0)
+                if r.get("exit") != 0:
+                    failed.append(f"shard {r.get('shard')} exit {r.get('exit')}: {r.get('log_tail', '')[-300:]}")
+            except TimeoutError:
+                running += 1
+            except Exception as ex:
+                failed.append(f"{type(ex).__name__}: {str(ex)[:200]}")
+        print(f"== {e}: {done}/{c['shards']} shards finished, {running} running, {trials} trials recorded by finished shards")
+        for f in failed:
+            print("   !", f)
+
+
+def merge(experiments):
+    import modal
+
+    fn = modal.Function.from_name(APP, "merge")
+    for e in experiments:
+        r = fn.remote(e)
+        print(f"== {e}: merged {r['shards']} shard(s), exit {r['exit']}")
+        print(json.dumps(r["summary"], indent=1))
+        print(r["log_tail"][-2500:])
 
 
 def fetch(experiments):
@@ -110,8 +129,11 @@ if __name__ == "__main__":
 
         print(json.dumps(modal.Function.from_name(APP, "ping_model").remote(), indent=1))
     elif cmd == "launch" and len(a) > 1:
-        limit = int(a[a.index("--limit") + 1]) if "--limit" in a else 0
-        launch([x for i, x in enumerate(a[1:]) if not x.startswith("--") and a[i] != "--limit"], limit)
+        opt = lambda k, d: int(a[a.index(k) + 1]) if k in a else d  # noqa: E731
+        names = [x for i, x in enumerate(a[1:], start=1) if not x.startswith("--") and a[i - 1] not in ("--limit", "--shards")]
+        launch(names, opt("--limit", 0), opt("--shards", 1))
+    elif cmd == "merge" and len(a) > 1:
+        merge(a[1:])
     elif cmd == "status":
         status()
     elif cmd == "fetch" and len(a) > 1:

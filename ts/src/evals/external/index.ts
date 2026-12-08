@@ -22,6 +22,7 @@ export const BENCHMARKS: Record<string, () => Benchmark> = {
   "aider-polyglot-python": () => new AiderPolyglotPython(),
   "swe-bench-lite-loc": () => new SweBenchLiteLoc(),
   "musique-ans": () => new MusiqueAns(),
+  "musique-ans-200": () => new MusiqueAns(200),
   classeval: () => new ClassEval(),
 };
 

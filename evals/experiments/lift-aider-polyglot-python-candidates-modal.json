@@ -111,7 +111,7 @@
  "sample_size": {
   "tasks": 34,
   "trials": 1,
-  "justification": "34 tasks x 1 trial(s), paired. Enough to see a large difference (McNemar needs at least 5 discordant pairs all one way for p < 0.05) and to measure time and tokens; not enough for small effects. No daily model quota on Modal, so the limit is wall time."
+  "justification": "34 tasks x 1 trial(s), paired by task. With 34 pairs, McNemar's exact test reaches p < 0.05 from about 6 discordant pairs all one way (or e.g. 15 vs 5); smaller effects will not be clear. Sized to one round within a ~$30 Modal budget; runs as parallel shards against one GPU."
  },
  "analysis": {
   "paired_unit": "task",
