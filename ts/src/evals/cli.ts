@@ -9,7 +9,7 @@ import { BENCHMARKS } from "./external/index.ts";
 import { loadExperiment, preregHash, PreregistrationError, readLock } from "./lift/preregistration.ts";
 import { analyzeExperiment, gradePending, RESULTS_ROOT, runExperiment, selectTasks } from "./lift/runner.ts";
 import { NotBuiltError } from "./lift/types.ts";
-import { LATEST_PATH, repoRel } from "./paths.ts";
+import { LATEST_PATH, REPO_ROOT, repoRel } from "./paths.ts";
 import { checkAgainstBaseline, renderCheck } from "./regression.ts";
 import { renderReport } from "./report.ts";
 import { runSuite, UsageError } from "./runner.ts";
@@ -44,7 +44,8 @@ const USAGE = `usage:
                    (exit 3 on a regression against the committed latest.json)
   evals lift validate <experiment.json>     check the pre-registration; print its locked-field sha256
   evals lift plan <experiment.json>         + resolve the task selection and pre-flight every agent/condition
-  evals lift run <experiment.json> [--allow-partial] [--limit N]
+  evals lift run <experiment.json> [--allow-partial] [--limit N] [--results-root DIR]
+  evals optimize <config.json> [--iterations N]      harness optimize loop: propose one change, score on dev, promote above the margin
   evals lift grade <experiment.json>        grade recorded trials with the official grader
   evals lift analyze <experiment.json>      re-run the registered analysis on recorded trials
   evals report [<results.json>]          (default: evals/results/latest.json)
@@ -68,6 +69,8 @@ const OPTIONS = {
   baseline: { type: "string" },
   "allow-partial": { type: "boolean", default: false },
   limit: { type: "string" },
+  "results-root": { type: "string" },
+  iterations: { type: "string" },
   help: { type: "boolean", short: "h", default: false },
 } as const;
 
@@ -89,6 +92,18 @@ async function main(argv: string[]): Promise<number> {
   }
 
   switch (cmd) {
+    case "optimize": {
+      // evals optimize <config.json> [--iterations N]: the harness optimize loop (evals/optimize/index.ts).
+      const cfgFile = rest[0];
+      if (!cfgFile) throw new Error("usage: evals optimize <config.json> [--iterations N]");
+      const { loadOptimizeConfig, optimizeFromConfig } = await import("./optimize/commands.ts");
+      const { historyDigest } = await import("./optimize/index.ts");
+      const cfg = loadOptimizeConfig(resolve(cfgFile));
+      if (v.iterations !== undefined) cfg.iterations = Number(v.iterations);
+      const state = await optimizeFromConfig(REPO_ROOT, cfg, progress);
+      emit(v.json, state, historyDigest(state, cfg.weights));
+      return 0;
+    }
     case "list": {
       const suites = listSuites();
       const components = COMPONENT_EVALS.map((c) => ({ id: c.id, title: c.title, component: c.component, splits: c.splits }));
@@ -193,7 +208,7 @@ async function main(argv: string[]): Promise<number> {
       }
       if (sub === "run") {
         const limit = v.limit !== undefined ? Number(v.limit) : undefined;
-        const res = await runExperiment({ file, allowPartial: v["allow-partial"], ...(limit !== undefined ? { limit } : {}), onProgress: progress });
+        const res = await runExperiment({ file, allowPartial: v["allow-partial"], ...(limit !== undefined ? { limit } : {}), ...(v["results-root"] ? { resultsRoot: resolve(v["results-root"]) } : {}), onProgress: progress });
         emit(v.json, res, renderReport(res));
         return 0;
       }

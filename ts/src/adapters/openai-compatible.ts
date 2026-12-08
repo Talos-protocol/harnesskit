@@ -454,8 +454,64 @@ function parseArguments(args: string): unknown {
   try {
     return JSON.parse(args);
   } catch {
-    return args; // runtime turns this into an is_error tool result (rule 6)
+    const repaired = repairToolArguments(args);
+    return repaired === undefined ? args : repaired; // unrepaired text: the runtime turns it into an is_error tool result (rule 6)
   }
+}
+
+/**
+ * Repair tool-call arguments a provider or gateway corrupted, when the intent
+ * is unambiguous: Markdown fences or prose around one JSON object, trailing
+ * commas, an object cut off before its closing brackets, or the same object
+ * sent twice. Anything else returns undefined, and the model is told its
+ * arguments were not valid JSON. Deterministic; no model call.
+ */
+export function repairToolArguments(raw: string): unknown | undefined {
+  const tryParse = (t: string): unknown | undefined => {
+    try {
+      const v = JSON.parse(t) as unknown;
+      return v !== null && typeof v === "object" ? v : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  let text = raw.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+  const start = text.indexOf("{");
+  if (start < 0) return undefined;
+  text = text.slice(start);
+  // Split into top-level objects by scanning brackets outside strings.
+  const stack: string[] = [];
+  const objects: string[] = [];
+  let inString = false;
+  let from = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (inString) {
+      if (ch === "\\") i++;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === "{" || ch === "[") {
+      if (stack.length === 0) from = i;
+      stack.push(ch === "{" ? "}" : "]");
+    } else if (ch === "}" || ch === "]") {
+      if (stack.pop() !== ch) return undefined;
+      if (stack.length === 0) objects.push(text.slice(from, i + 1));
+    }
+  }
+  const fixCommas = (t: string) => t.replace(/,\s*([}\]])/g, "$1");
+  if (stack.length > 0 && objects.length === 0) {
+    // Cut off mid-object: close an open string, drop a dangling comma or key, close the brackets.
+    let t = text.slice(from) + (inString ? '"' : "");
+    t = t.replace(/,\s*$/, "").replace(/,?\s*"[^"]*"\s*:\s*$/, "");
+    return tryParse(fixCommas(t + stack.reverse().join("")));
+  }
+  if (stack.length > 0 || objects.length === 0) return undefined;
+  const parsed = objects.map((o) => tryParse(fixCommas(o)));
+  if (parsed.some((v) => v === undefined)) return undefined;
+  const first = JSON.stringify(parsed[0]);
+  return parsed.every((v) => JSON.stringify(v) === first) ? parsed[0] : undefined;
 }
 
 function usageOf(u: ChatCompletion["usage"]): Usage {

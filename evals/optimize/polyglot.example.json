@@ -1,0 +1,67 @@
+{
+ "_comment": "Harness optimize loop on Aider Polyglot Python. Split by sha256('hk-opt-2026-12-08|' + id): first 12 are dev, the other 22 are held out for the final report only. See ts/src/evals/optimize/ and docs/design/17-adaptive-harness.md.",
+ "experiment": "evals/experiments/lift-aider-polyglot-python-adaptive-kaggle.json",
+ "dev": [
+  "book-store",
+  "grade-school",
+  "rest-api",
+  "bowling",
+  "zipper",
+  "grep",
+  "paasio",
+  "tree-building",
+  "pig-latin",
+  "poker",
+  "proverb",
+  "go-counting"
+ ],
+ "holdout": [
+  "hangman",
+  "simple-linked-list",
+  "food-chain",
+  "wordy",
+  "dot-dsl",
+  "variable-length-quantity",
+  "dominoes",
+  "list-ops",
+  "zebra-puzzle",
+  "connect",
+  "robot-name",
+  "scale-generator",
+  "sgf-parsing",
+  "bottle-song",
+  "react",
+  "transpose",
+  "forth",
+  "pov",
+  "affine-cipher",
+  "two-bucket",
+  "phone-number",
+  "beer-song"
+ ],
+ "allowed": [
+  "ts/src/recipes/**",
+  "ts/src/kernel/**",
+  "ts/src/runtime/loop.ts",
+  "ts/src/verify/**",
+  "ts/src/tools/**",
+  "ts/test/**",
+  "skills/**"
+ ],
+ "trials": 3,
+ "iterations": 20,
+ "min_delta": 1,
+ "weights": {
+  "tokens": 0.25,
+  "time": 0.2
+ },
+ "proposer": {
+  "command": "claude -p \"$(cat {prompt})\" --permission-mode acceptEdits --model claude-opus-5-5",
+  "timeout_min": 180
+ },
+ "validate": "cd ts && npx tsc --noEmit -p . && node --test --test-concurrency=4 test/*.test.ts",
+ "evaluate": {
+  "command": "node ts/src/evals/cli.ts lift run {experiment} --results-root {out}",
+  "timeout_min": 720
+ }
+}

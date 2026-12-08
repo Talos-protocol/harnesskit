@@ -296,3 +296,14 @@ test("kaggle profile: reasoning effort is sent; if the endpoint rejects it (400)
   await b.step(req(m, [{ role: "user", parts: [{ type: "text", text: "hi" }] }], { tools: [], reasoning: { effort: "max", clamp: true } }));
   assert.equal(s2[0]!.body["reasoning_effort"], "high");
 });
+
+test("tool-call JSON repair: fenced, trailing-comma, truncated-brace and doubled arguments are repaired; unrecoverable text stays an error for the model", async () => {
+  const { repairToolArguments } = await import("../src/adapters/openai-compatible.ts");
+  assert.deepEqual(repairToolArguments('```json\n{"path": "a.py"}\n```'), { path: "a.py" });
+  assert.deepEqual(repairToolArguments('{"path": "a.py", "n": 2,}'), { path: "a.py", n: 2 });
+  assert.deepEqual(repairToolArguments('{"path": "a.py", "opts": {"deep": [1, 2'), { path: "a.py", opts: { deep: [1, 2] } });
+  assert.deepEqual(repairToolArguments('{"q": "x"}{"q": "x"}'), { q: "x" }, "a provider that concatenated the same call twice");
+  assert.deepEqual(repairToolArguments('Sure! {"q": "say \\"hi\\""} hope that helps'), { q: 'say "hi"' });
+  assert.equal(repairToolArguments("not json at all"), undefined);
+  assert.equal(repairToolArguments('{"a": 1}{"b": 2}'), undefined, "two different objects are ambiguous: not guessed");
+});
