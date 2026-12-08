@@ -1,0 +1,1 @@
+Invalidated (Kaggle run 9107583, 2026-12-08): same two bugs as invalid-lift-musique-ans-kaggle-run1. Bare: HTTP 400 duplicate shell_run on every trial. Harnessed: 32/34 ended in intake with budget_exhausted after calling host-mode hk_* tools. Fixed in b4d97ea before the rerun; not a measurement.

@@ -1,0 +1,286 @@
+{
+  "schema": "harnesskit-evals/lift-results/0.1",
+  "kind": "lift",
+  "experiment": "lift-aider-polyglot-python-kaggle",
+  "title": "Harness lift on aider-polyglot-python (public), Kaggle model proxy: embedded loop, bare vs. HarnessKit coding",
+  "file": "evals/experiments/lift-aider-polyglot-python-kaggle.json",
+  "prereg_sha256": "921679df3ecf2411d65d33c81d7b553f9b41fae50174112e95b510d18a421e58",
+  "lock": {
+    "experiment": "lift-aider-polyglot-python-kaggle",
+    "prereg_sha256": "921679df3ecf2411d65d33c81d7b553f9b41fae50174112e95b510d18a421e58",
+    "locked_at": "2026-12-08T05:46:58.979Z",
+    "git_sha": "02e8a0fe3292a6c9700131f4f73f959f2e9e6639",
+    "file": "evals/experiments/lift-aider-polyglot-python-kaggle.json"
+  },
+  "status": "complete",
+  "provenance": {
+    "git_sha": "02e8a0fe3292a6c9700131f4f73f959f2e9e6639",
+    "git_dirty": true,
+    "spec_version": "harnesskit/0.1",
+    "harness": {
+      "coding_recipe": "0.3.0"
+    },
+    "agents": {
+      "hk-embedded": "harnesskit-ts/coding@0.3.0"
+    },
+    "models": [
+      "openai-compatible:kaggle/google/gemini-3-flash-preview"
+    ],
+    "benchmark": {
+      "id": "aider-polyglot-python",
+      "version": "polyglot-benchmark@7e0611e/python",
+      "split": "test"
+    },
+    "hardware": {
+      "platform": "linux",
+      "arch": "x64",
+      "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+      "cpus": 4,
+      "mem_gb": 31
+    },
+    "node_version": "v22.23.5",
+    "docker_version": null,
+    "date": "2026-12-08T05:58:41.685Z",
+    "command": "node ts/src/evals/cli.ts lift analyze evals/experiments/lift-aider-polyglot-python-kaggle.json"
+  },
+  "tasks": [
+    "affine-cipher",
+    "beer-song",
+    "book-store",
+    "bottle-song",
+    "bowling",
+    "connect",
+    "dominoes",
+    "dot-dsl",
+    "food-chain",
+    "forth",
+    "go-counting",
+    "grade-school",
+    "grep",
+    "hangman",
+    "list-ops",
+    "paasio",
+    "phone-number",
+    "pig-latin",
+    "poker",
+    "pov",
+    "proverb",
+    "react",
+    "rest-api",
+    "robot-name",
+    "scale-generator",
+    "sgf-parsing",
+    "simple-linked-list",
+    "transpose",
+    "tree-building",
+    "two-bucket",
+    "variable-length-quantity",
+    "wordy",
+    "zebra-puzzle",
+    "zipper"
+  ],
+  "trials_file": "evals/experiments/results/lift-aider-polyglot-python-kaggle/trials.jsonl",
+  "grades_file": "evals/experiments/results/lift-aider-polyglot-python-kaggle/grades.jsonl",
+  "analysis": {
+    "complete": true,
+    "expected_trials": 68,
+    "recorded_trials": 68,
+    "graded_trials": 68,
+    "conditions": {
+      "hk-embedded@openai-compatible:kaggle/google/gemini-3-flash-preview": {
+        "bare": {
+          "condition": "bare",
+          "trials": 34,
+          "graded": 34,
+          "passed": 0,
+          "resolve_rate": 0,
+          "resolve_rate_ci95": [
+            0,
+            0.1015
+          ],
+          "errors": 34,
+          "mean_cost_usd": 0,
+          "mean_tokens": 0,
+          "mean_wall_s": 0.121118,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          }
+        },
+        "harnessed": {
+          "condition": "harnessed",
+          "trials": 34,
+          "graded": 34,
+          "passed": 1,
+          "resolve_rate": 0.0294,
+          "resolve_rate_ci95": [
+            0.0052,
+            0.1492
+          ],
+          "errors": 0,
+          "mean_cost_usd": 0.02476,
+          "mean_tokens": 34843.676471,
+          "mean_wall_s": 20.252588,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          }
+        }
+      }
+    },
+    "comparisons": [
+      {
+        "agent": "hk-embedded",
+        "model": "openai-compatible:kaggle/google/gemini-3-flash-preview",
+        "a": "bare",
+        "b": "harnessed",
+        "tasks_paired": 34,
+        "excluded_tasks": [],
+        "table": {
+          "both": 0,
+          "only_a": 0,
+          "only_b": 1,
+          "neither": 33
+        },
+        "mcnemar": {
+          "b": 0,
+          "c": 1,
+          "discordant": 1,
+          "p_value": 1,
+          "mid_p_value": 0.5
+        },
+        "resolve_rate_delta": {
+          "n": 34,
+          "mean": 0.029412,
+          "ci": [
+            0,
+            0.088235
+          ],
+          "B": 10000,
+          "seed": 20261208,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 34,
+          "mean": 0.02476,
+          "ci": [
+            0.016439,
+            0.038724
+          ],
+          "B": 10000,
+          "seed": 20261208,
+          "level": 0.95,
+          "mean_a": 0,
+          "mean_b": 0.02476,
+          "unknown_tasks": 0
+        },
+        "tokens_delta": {
+          "n": 34,
+          "mean": 34843.676471,
+          "ci": [
+            24989.078676,
+            51053.591912
+          ],
+          "B": 10000,
+          "seed": 20261208,
+          "level": 0.95,
+          "mean_a": 0,
+          "mean_b": 34843.676471,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 34,
+          "mean": 20.131471,
+          "ci": [
+            12.927167,
+            32.469498
+          ],
+          "B": 10000,
+          "seed": 20261208,
+          "level": 0.95,
+          "mean_a": 0.121118,
+          "mean_b": 20.252588,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": null,
+          "latency_ratio": 167.2137,
+          "cost_per_extra_resolve_usd": 0.8418
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        }
+      }
+    ],
+    "hypotheses": [
+      {
+        "id": "H1-coding",
+        "statement": "HarnessKit's coding harness (spec test, localize, implement, review, gated by real test runs) solves more Aider Polyglot Python exercises than the same model in a plain tool loop.",
+        "confirmatory": true,
+        "metric": "resolve_rate",
+        "test": "mcnemar-exact",
+        "p_value": 0.5,
+        "p_adjusted": 0.5,
+        "ci": [
+          0,
+          0.088235
+        ],
+        "estimate": 0.029412,
+        "alpha": 0.05,
+        "verdict": "not supported"
+      },
+      {
+        "id": "H2-coding-cost",
+        "statement": "HarnessKit increases mean cost per task on aider-polyglot-python; the paired 95% bootstrap CI of the cost delta is reported whatever its sign.",
+        "confirmatory": false,
+        "metric": "cost_usd",
+        "test": "paired-bootstrap",
+        "p_value": null,
+        "p_adjusted": null,
+        "ci": [
+          0.016439,
+          0.038724
+        ],
+        "estimate": 0.02476,
+        "alpha": 0.05,
+        "verdict": "supported"
+      },
+      {
+        "id": "H3-coding-wall",
+        "statement": "HarnessKit increases wall time per task on aider-polyglot-python.",
+        "confirmatory": false,
+        "metric": "wall_s",
+        "test": "paired-bootstrap",
+        "p_value": null,
+        "p_adjusted": null,
+        "ci": [
+          12.927167,
+          32.469498
+        ],
+        "estimate": 20.131471,
+        "alpha": 0.05,
+        "verdict": "supported"
+      }
+    ],
+    "notes": []
+  }
+}
