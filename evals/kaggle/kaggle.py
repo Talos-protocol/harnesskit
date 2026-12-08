@@ -13,6 +13,7 @@ once in the Kaggle editor (Add-ons -> Secrets).
 
 import json
 import os
+import ssl
 import subprocess
 import sys
 import tempfile
@@ -25,6 +26,11 @@ DATASET = "harnesskit-code"
 KERNEL = "harnesskit-lift"
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+
+
+# python.org builds on macOS ship without a CA bundle; fall back to the system's.
+_CA = os.environ.get("SSL_CERT_FILE") or ("/etc/ssl/cert.pem" if os.path.exists("/etc/ssl/cert.pem") else None)
+urllib.request.install_opener(urllib.request.build_opener(urllib.request.HTTPSHandler(context=ssl.create_default_context(cafile=_CA))))
 
 
 def token():
