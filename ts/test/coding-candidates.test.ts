@@ -50,6 +50,7 @@ test("candidates: the wrong solution that passes only its own weak test loses to
   assert.ok(!existsSync(join(repo, "test/c1.test.js")), "but not a test the winner fails");
   assert.equal(execSync("git worktree list", { cwd: repo, encoding: "utf8" }).trim().split("\n").length, 1, "candidate worktrees are removed");
   assert.equal(JSON.parse(readFileSync(join(repo, ".harness/runs/cand/candidates.json"), "utf8")).winner, "c2");
+  for (const id of ["c1", "c2", "c3"]) assert.ok(existsSync(join(repo, `.harness/runs/cand-${id}/journal.jsonl`)), "each candidate's journal is kept for trajectories and token accounting");
 });
 
 test("candidates: failed candidates are ignored; if every candidate fails the run fails; one candidate is just an adaptive run", async () => {

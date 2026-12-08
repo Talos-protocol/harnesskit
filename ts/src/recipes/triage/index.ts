@@ -141,6 +141,8 @@ export type TriageState = {
   log: Map<string, QueryRecord>;
   observeSummary: string;
   hypotheses: Hypothesis[];
+  /** Adaptive strategy: the claimed reproduction failed when the harness ran it. */
+  reproVerified?: boolean;
   /** The last grounding failures (for the exhausted message). */
   failures: string[];
   /** What `act` decides on: the decision and the comment kind. */
@@ -313,8 +315,9 @@ const issueRef = (v: unknown) => String(v ?? "").trim().replace(/^#/, "");
 /**
  * The adaptive strategy's checks, all in code: a duplicate names an issue in
  * the tracker; without a duplicate there is a root-cause hypothesis and every
- * location exists; a claimed reproduction is run and must fail; impact numbers
- * trace to queries recorded in this conversation.
+ * location exists; impact numbers trace to queries recorded in this conversation.
+ * A claimed reproduction is run: if it does not fail, the case records "not
+ * reproduced" (a soft verdict), and the triage still stands.
  */
 const investigationGate: Gate<TriageInput, TriageCase, TriageState, Investigation> = {
   id: "investigation",
@@ -329,15 +332,16 @@ const investigationGate: Gate<TriageInput, TriageCase, TriageState, Investigatio
       const g = await rootCauseGrounded.check(s, { hypotheses: out.hypotheses });
       if (!g.pass) problems.push(out.hypotheses.length === 0 ? "No root-cause hypothesis: give at least one with the file it lives in (path or path:line)." : String(g.feedback));
     }
+    // A reproduction claim is checked by running it. A claim that does not hold is recorded as "not
+    // reproduced" (which keeps the issue away from ready-for-agent); it never blocks the triage itself.
     let reproExit: number | null = null;
-    if (out.reproduced) {
-      const cmd = (out.repro_command ?? "").trim();
-      if (!cmd) problems.push("reproduced is true but repro_command is empty: give the command that shows the failure, or set reproduced to false.");
-      else {
-        reproExit = (await s.step("gate.repro", { cmd, attempt: s.attempt }, async () => (await s.sandbox.exec(cmd, { timeoutMs: 60_000 })).exit_code, { effect: "sandbox" })) as number;
-        if (reproExit === 0) problems.push(`repro_command exited 0, so it does not show the failure. Give a command that fails the way the issue describes, or set reproduced to false.`);
-      }
+    st.reproVerified = false;
+    if (out.reproduced && (out.repro_command ?? "").trim()) {
+      const cmd = out.repro_command!.trim();
+      reproExit = (await s.step("gate.repro", { cmd, attempt: s.attempt }, async () => (await s.sandbox.exec(cmd, { timeoutMs: 60_000 })).exit_code, { effect: "sandbox" })) as number;
+      st.reproVerified = reproExit !== 0;
     }
+    s.verdict("investigation.repro", !out.reproduced || st.reproVerified, { claimed: out.reproduced, exit_code: reproExit });
     st.log = queryLog(s.toolCalls.map((c) => c.content));
     const grounded = await groundingGate.check(s, out);
     if (!grounded.pass) problems.push(String(grounded.feedback));
@@ -471,7 +475,7 @@ export const triageHarness = defineHarness<TriageInput, TriageCase, TriageState>
       accept(s, out: Investigation) {
         const st = s.state;
         st.hypotheses = out.hypotheses.slice(0, 3).map((h) => ({ ...h, mechanism: h.mechanism ?? "", prediction: h.prediction ?? "", evidence: h.evidence ?? [] }));
-        st.repro = out.reproduced ? { status: "yes", capsule: capsuleDir(s), notes: out.repro_command ?? "" } : { status: "no" };
+        st.repro = out.reproduced && st.reproVerified ? { status: "yes", capsule: capsuleDir(s), notes: out.repro_command ?? "" } : { status: "no", ...(out.reproduced ? { notes: "claimed, but the command did not fail when the harness ran it" } : {}) };
         s.case.set("root_cause", st.hypotheses);
         s.case.set("repro", st.repro);
         s.case.set("dedupe", { candidates: st.pool.map((c) => ({ issue_id: c.issue.id, score: c.score })), verdicts: [] });

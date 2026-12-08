@@ -1,0 +1,12 @@
+Smoke test on Modal, 2026-12-08 (commit 2f4b6e1 era, Qwen3-Coder-30B via vLLM), 14 trials. Not results.
+Kept as the record of what the smoke test found; these trials were removed from the Modal volume
+and the experiments restarted from zero after the fixes:
+- research adaptive: both harnessed trials crashed (TypeError). The model sent `claims` as a quoted
+  Python list; embedded mode did not validate the submit schema. Fixed in the kernel (repair + validate).
+- triage adaptive: 1 of 2 harnessed trials failed after the gate blocked a reproduction claim three
+  times. A reproduction that does not fail is now recorded as "not reproduced" and never blocks.
+- coding adaptive: correct outcome mechanics, but 43 steps and ~4x the plain loop's time on the one
+  task seen (tests run one at a time; debugging its own wrong expectations). Prompt tightened.
+- candidates: token use was not counted (child journals were deleted with the worktrees). Fixed.
+The fixes were informed by these tasks: affine-cipher; MuSiQue 3hop1__28841_547811_80702 and
+3hop1__813285_774554_124169; sympy__sympy-18189 and django__django-15781.

@@ -46,7 +46,7 @@ test("adaptive triage: one investigate phase; root-cause locations are checked; 
   assert.ok(JSON.parse(readFileSync(trackerPath, "utf8")).comments.length === 1, "the triage comment is posted");
 });
 
-test("adaptive triage: a duplicate must name an issue in the tracker; a claimed reproduction must actually fail", async () => {
+test("adaptive triage: a duplicate must name an issue in the tracker; a reproduction claim is checked but never blocks", async () => {
   const { ws, trackerPath, issue } = await setup("duplicate-empty-report");
   const dup = (id: string) => call("submit_triage", { ...decision({ state: "wontfix", duplicate_of: id, confidence: { severity: 0.5, component: 0.5, duplicate: 0.95 } }), hypotheses: [], reproduced: false, repro_command: null });
   const adapter = new PhaseScriptAdapter({ investigate: [dup("9999"), (req) => (assert.match(JSON.stringify(req.messages.at(-1)), /9999[\s\S]*not an issue in the tracker/), dup("#101"))] });
@@ -56,9 +56,14 @@ test("adaptive triage: a duplicate must name an issue in the tracker; a claimed 
 
   const b = await setup("empty-report-crash");
   const claim = (cmd: string) => call("submit_triage", { ...decision({ state: "ready-for-agent" }), hypotheses: [hyp("src/export/report.js:2")], reproduced: true, repro_command: cmd });
-  const adapter2 = new PhaseScriptAdapter({ investigate: [claim("true"), (req) => (assert.match(JSON.stringify(req.messages.at(-1)), /exited 0/), claim("node -e \"process.exit(3)\""))] });
-  const out2 = await runTriageAgent({ repo: b.ws, issue: b.issue, trackerPath: b.trackerPath, models: { main: "scripted:oracle" }, adapter: adapter2, runId: "ta3", strategy: "adaptive" });
-  assert.equal(out2.outcome, "success", out2.reason);
-  assert.equal(out2.case.repro?.status, "yes");
-  assert.equal(out2.decision?.state, "ready-for-agent", "reproduced with a confident root cause");
+  // A reproduction that does not fail is not believed, but it does not block the triage: the localization still stands.
+  const soft = await runTriageAgent({ repo: b.ws, issue: b.issue, trackerPath: b.trackerPath, models: { main: "scripted:oracle" }, adapter: new PhaseScriptAdapter({ investigate: [claim("true")] }), runId: "ta3", strategy: "adaptive" });
+  assert.equal(soft.outcome, "success", soft.reason);
+  assert.equal(soft.case.repro?.status, "no");
+  assert.equal(soft.decision?.state, "ready-for-human", "an unverified reproduction never reaches ready-for-agent");
+  assert.equal(soft.case.root_cause?.[0]?.locations[0], "src/export/report.js:2");
+  const c = await setup("empty-report-crash");
+  const real = await runTriageAgent({ repo: c.ws, issue: c.issue, trackerPath: c.trackerPath, models: { main: "scripted:oracle" }, adapter: new PhaseScriptAdapter({ investigate: [claim("node -e \"process.exit(3)\"")] }), runId: "ta4", strategy: "adaptive" });
+  assert.equal(real.case.repro?.status, "yes");
+  assert.equal(real.decision?.state, "ready-for-agent", "reproduced with a confident root cause");
 });

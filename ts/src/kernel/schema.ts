@@ -92,3 +92,61 @@ function typeName(v: unknown): string {
 function same(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
+
+/**
+ * Repair a payload whose field has the right content in the wrong wrapper, as
+ * models other than the one a harness was tuned on send: a list or object given
+ * as a JSON string (or a Python literal), a number or boolean given as a string.
+ * Only unambiguous cases; anything else is returned as it came, for
+ * `validatePayload` to report to the model.
+ */
+export function coercePayload(schema: JsonSchema, value: unknown): unknown {
+  const types = schema["type"] === undefined ? [] : Array.isArray(schema["type"]) ? (schema["type"] as string[]) : [schema["type"] as string];
+  const wants = (t: string) => types.includes(t) || (t === "object" && types.length === 0 && schema["properties"] !== undefined);
+  let v = value;
+  if (typeof v === "string" && !wants("string")) {
+    const text = v.trim();
+    if ((wants("array") && text.startsWith("[")) || (wants("object") && text.startsWith("{"))) v = parseLoose(text) ?? v;
+    else if ((wants("number") || wants("integer")) && /^-?\d+(\.\d+)?$/.test(text)) v = Number(text);
+    else if (wants("boolean") && /^(true|false)$/i.test(text)) v = text.toLowerCase() === "true";
+    else if (wants("null") && /^(null|none)$/i.test(text)) v = null;
+  }
+  if (Array.isArray(v) && schema["items"] && typeof schema["items"] === "object") return v.map((x) => coercePayload(schema["items"] as JsonSchema, x));
+  if (v && typeof v === "object" && !Array.isArray(v)) {
+    const props = (schema["properties"] ?? {}) as Record<string, JsonSchema>;
+    return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) => [k, props[k] ? coercePayload(props[k]!, x) : x]));
+  }
+  return v;
+}
+
+/** JSON, or a Python literal (single-quoted strings, True/False/None) converted to JSON. Undefined when neither parses. */
+function parseLoose(text: string): unknown | undefined {
+  try {
+    return JSON.parse(text);
+  } catch {
+    /* try the Python spelling */
+  }
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (ch === "'" || ch === '"') {
+      let j = i + 1;
+      let body = "";
+      for (; j < text.length && text[j] !== ch; j++) {
+        if (text[j] === "\\" && j + 1 < text.length) {
+          body += text[j + 1] === "'" ? "'" : text[j]! + text[j + 1]!;
+          j++;
+        } else body += text[j] === '"' ? '\\"' : text[j];
+      }
+      if (j >= text.length) return undefined;
+      out += `"${body}"`;
+      i = j;
+    } else out += ch;
+  }
+  out = out.replace(/\bTrue\b(?=(?:[^"]*"[^"]*")*[^"]*$)/g, "true").replace(/\bFalse\b(?=(?:[^"]*"[^"]*")*[^"]*$)/g, "false").replace(/\bNone\b(?=(?:[^"]*"[^"]*")*[^"]*$)/g, "null");
+  try {
+    return JSON.parse(out);
+  } catch {
+    return undefined;
+  }
+}

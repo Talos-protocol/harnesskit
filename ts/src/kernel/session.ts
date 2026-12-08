@@ -29,7 +29,7 @@ import {
   type SessionContext,
   type ToolCallRecord,
 } from "./harness.ts";
-import { validatePayload } from "./schema.ts";
+import { coercePayload, validatePayload } from "./schema.ts";
 
 /**
  * HarnessSession (design doc 15 §3): one run of one harness over one
@@ -485,14 +485,16 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
     if (!id) throw new Error("no active phase");
     const s = this.agentPhase(id).submit;
     const base = submitTool(s.name, s.description, s.schema, s.validate);
-    if (this.driver === "embedded") return base;
-    // Service mode: the payload comes from an arbitrary client, so the whole schema is checked here.
+    // The whole schema is checked for both drivers: a service client is arbitrary, and a model the harness
+    // was not tuned on sends wrong shapes too (a list as a quoted string). Unambiguous shapes are repaired
+    // first (coercePayload; `settle` applies the same repair to the payload the gates see).
     return {
       ...base,
       async run(input, c) {
-        const problem = validatePayload(base.spec.input_schema, input);
-        if (problem) return { content: `Not accepted: ${problem}`, is_error: true };
-        return base.run(input, c);
+        const fixed = coercePayload(base.spec.input_schema, input);
+        const problem = validatePayload(base.spec.input_schema, fixed);
+        if (problem) return { content: `Not accepted: ${problem}. Send the fields exactly as the tool's schema describes, then call ${s.name} again.`, is_error: true };
+        return base.run(fixed, c);
       },
     };
   }
@@ -628,7 +630,7 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
     if (attempt.messages) cur.log = toolCallsOf(attempt.messages);
     this.ctx.emit("phase.finished", { phase: cur.label, outcome: attempt.outcome, steps: attempt.steps });
     if (attempt.payload === undefined) throw new PhaseFailed(cur.label, `ended with ${attempt.outcome} without calling ${phase.submit.name}`);
-    const payload = attempt.payload;
+    const payload = coercePayload(submitTool(phase.submit.name, phase.submit.description, phase.submit.schema).spec.input_schema, attempt.payload);
     for (const gate of phase.gates ?? []) {
       const r = await gate.check(this.sctx, payload);
       this.recordVerdict(cur.label, gate.id, r.pass, r.evidence);

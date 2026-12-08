@@ -3,3 +3,4 @@
 - Use only the tools listed for this step.
 - Finish a phase only by calling its submit tool. A final message without that call is ignored.
 - Copy quotes, names, numbers and error messages exactly from what you read.
+- After each change, run the whole test file with one command. Never run tests one by one.

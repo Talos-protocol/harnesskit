@@ -99,3 +99,23 @@ test("a harness's `loop` assists reach the model loop: effort schedule, budget w
   assert.match(JSON.stringify(seen[1]!.messages.at(-1)), /1 step left[\s\S]*submit_answer/);
   rmSync(repo, { recursive: true, force: true });
 });
+
+test("embedded submit: a payload that breaks the schema is refused with the reason (no crash in a gate); a JSON- or Python-quoted list is repaired", async () => {
+  const { coercePayload } = await import("../src/kernel/schema.ts");
+  const schema = { type: "object", properties: { items: { type: "array", items: { type: "object", properties: { t: { type: "string" } } } }, n: { type: "number" } }, required: ["items"] };
+  assert.deepEqual(coercePayload(schema, { items: '[{"t": "a"}]', n: "3" }), { items: [{ t: "a" }], n: 3 });
+  assert.deepEqual(coercePayload(schema, { items: "[{'t': 'it\\'s', 'ok': True, 'x': None}]" }), { items: [{ t: "it's", ok: true, x: null }] });
+  assert.deepEqual(coercePayload(schema, { items: "not a list" }), { items: "not a list" }, "unrepairable values are left for validation to report");
+
+  const repo = tmp();
+  const h = defineHarness<object, { got?: unknown }, object>({
+    name: "strict", version: "1", case: () => ({}), state: () => ({}), start: "only",
+    phases: { only: { instructions: "x", brief: () => "go", submit: { name: "submit_list", description: "s", schema: { properties: { items: { type: "array", items: { type: "string" } } }, required: ["items"] } }, budgets: { maxSteps: 4 }, next: (s, p: { items: string[] }) => (s.case.set("got", p.items.map((x) => x.toUpperCase())), DONE) } },
+  });
+  const { seen, adapter } = scripted([() => turn.call("a", "submit_list", { items: 42 }), () => turn.call("b", "submit_list", { items: '["x", "y"]' })]);
+  const s = await HarnessSession.open(h, { repo, input: {}, driver: "embedded", redaction: false });
+  assert.equal((await runEmbedded(s, { roles: { main: { model: "scripted:test", adapter } } })).state, "succeeded");
+  assert.match(JSON.stringify(seen[1]!.messages.at(-1)), /items must be array, got number/);
+  assert.deepEqual(s.status().case["got"], ["X", "Y"]);
+  rmSync(repo, { recursive: true, force: true });
+});

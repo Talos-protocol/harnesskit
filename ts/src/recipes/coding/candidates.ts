@@ -157,6 +157,11 @@ export async function runCodingCandidates(cfg: CandidatesConfig): Promise<Candid
     const w = runs[ids.indexOf(winner)]!;
     return { ...w, runId, runDir, commits: [], selection };
   } finally {
+    // Keep each candidate's run (journal, case) in the repository, so trajectories and token use survive the worktrees.
+    for (const [id, wt] of wts) {
+      const src = join(wt, ".harness", "runs", `${runId}-${id}`);
+      if (existsSync(src)) cpSync(src, join(cfg.repo, ".harness", "runs", `${runId}-${id}`), { recursive: true });
+    }
     for (const wt of wts.values()) {
       try {
         git(cfg.repo, "worktree", "remove", "--force", wt);

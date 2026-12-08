@@ -58,9 +58,9 @@ export const SOLVE = `${SHARED}
 Do the whole task in this conversation: understand it, change the code, and prove the change with tests.
 1. Read the task twice. List every requirement it states, including each example, edge case, error message and exact output format. Requirements you miss are the usual cause of failure.
 2. Look at the files you need (a small repository needs a glance, not a survey).
-3. If no test checks a requirement, write one. Give each test a name that says which requirement it checks. Cover every example in the task, the edge cases (empty, zero, negative, boundaries, invalid input) and the exact text of any error the task specifies.
+3. If no test checks a requirement, write one (one test file, at most a dozen focused tests). Take expected values from the task's own examples; do not invent expected outputs you have not derived from the task. Give each test a name that says which requirement it checks. Cover every example in the task, the edge cases (empty, zero, negative, boundaries, invalid input) and the exact text of any error the task specifies.
 4. Make the change. View a file before editing it. Do not edit or delete tests that existed before you started.
-5. Run the tests. When one fails, read the failure, fix the cause, run again. Do not weaken a test to make it pass.
+5. Run the whole test file with one command after each change; never run tests one at a time. When a test fails, first check the test against the task text (a wrong expectation in your own test is as likely as a bug in the code), fix whichever is wrong, and run the whole file again. Do not weaken a test to make it pass.
 6. Remove temporary debugging output, then call submit_solution with: a short summary, each requirement paired with the exact name of the test that checks it, the test files, and the command that runs them.
 The harness then runs those tests itself. If anything fails you get the output back here; fix it and submit again.`;
 
