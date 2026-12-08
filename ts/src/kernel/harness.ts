@@ -8,6 +8,7 @@ import type { Tool } from "../runtime/tool.ts";
 import type { Sandbox } from "../sandbox/sandbox.ts";
 import type { Skill } from "../skills/index.ts";
 import type { JsonSchema } from "./schema.ts";
+import type { Decider, DecisionPoint, DecisionPoints } from "./decisions.ts";
 
 /**
  * The harness definition (design doc 15 §2). A harness is everything around
@@ -147,6 +148,13 @@ export type ContextSpec = {
   /** Tool outputs longer than this many characters are offloaded to the blob store. Default 8000. */
   offloadChars?: number;
   /**
+   * Stub old tool results in batches of this many turns instead of one turn at a time, so the
+   * message prefix stays byte-identical between batches (provider prompt caches). Default 1.
+   */
+  clearBatch?: number;
+  /** Per-input overrides of the settings above (a recipe strategy with its own context policy). */
+  forInput?: (input: any) => Partial<Pick<ContextSpec, "budgetTokens" | "clearAfterTurns" | "offloadChars" | "clearBatch">> | undefined;
+  /**
    * The case fields the model sees in its context (default: the whole case file).
    * Leave out what the model doesn't need and what varies between identical runs
    * (raw command output with timings): it would break prompt caching and cassettes.
@@ -198,6 +206,11 @@ export type HarnessSpec<I, C extends Record<string, unknown>, S> = {
   loop?: LoopAssist | ((input: I) => LoopAssist | undefined);
   /** Append the model family's notes (skills/models/<family>.md) to each phase's instructions in the embedded driver. */
   modelNotes?: boolean | ((input: I) => boolean);
+  /**
+   * Who answers the run's decision points (kernel/decisions.ts): step nudges, retry-or-accept
+   * after a failed gate, fresh attempts. Default: none (the kernel's fixed behaviour).
+   */
+  decisions?: (input: I) => Decider | undefined;
 };
 
 /** A validated harness definition. */
@@ -249,6 +262,8 @@ export interface SessionContext<I = any, C extends Record<string, unknown> = any
   verdict(gate: string, pass: boolean, evidence?: Record<string, unknown>, phase?: string): void;
   /** Journal a domain event (approvals, delegation, memory). Lifecycle events (run, phase, tool, activity, verify, case) belong to the kernel. */
   event(type: DomainEvent, data: Record<string, unknown>): void;
+  /** Ask the run's decider (`spec.decisions`) at a decision point, journaled. Undefined: no decider or no answer (use the default). */
+  decide<P extends DecisionPoint>(point: P, obs: DecisionPoints[P][0]): Promise<DecisionPoints[P][1] | undefined>;
 }
 
 export type ToolCallRecord = { name: string; input: unknown; content: string; is_error: boolean };

@@ -12,7 +12,7 @@ import { toolSpec, type Tool } from "../runtime/tool.ts";
 
 const VIEW_WINDOW = 100;
 const SEARCH_LIMIT = 50;
-const IGNORED_DIRS = new Set([".git", "node_modules", ".harness", "dist", "target", ".venv", "__pycache__"]);
+const IGNORED_DIRS = new Set([".git", "node_modules", ".harness", ".harnesskit", "dist", "target", ".venv", "__pycache__"]);
 
 export type ReadTracker = Map<string, string>; // path -> content hash at last view
 

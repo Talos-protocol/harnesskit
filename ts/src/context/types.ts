@@ -45,6 +45,8 @@ export type ProcessorEnv = {
   budgetTokens: number;
   countTokens: (text: string) => number;
   clearAfterTurns: number;
+  /** Stub in batches of this many turns (default 1: a rolling window). */
+  clearBatch?: number;
   offloadChars: number;
   keepRecentTurns: number;
   redact: Redactor;

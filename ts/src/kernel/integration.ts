@@ -27,7 +27,7 @@ export const ALWAYS_LOADED = ["artifact_read", "memory_*"];
 export const PLAYBOOK_TOP_K = 5;
 
 /** Context settings as recorded in `run.started.context`. */
-export type ContextSettings = { budget_tokens: number; clear_after_turns: number; offload_chars: number };
+export type ContextSettings = { budget_tokens: number; clear_after_turns: number; offload_chars: number; clear_batch?: number };
 
 /** The skills a harness serves: its own section, then `shared/`. */
 export function servedSkills(pack: SkillPack, harness: string): Skill[] {

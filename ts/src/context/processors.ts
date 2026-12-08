@@ -118,7 +118,10 @@ export function clear(): Processor {
         if (m.role === "assistant") turns++;
         turnOf.push(turns);
       }
-      const cutoff = turns - env.clearAfterTurns; // results of turns <= cutoff are cleared
+      // Results of turns <= cutoff are cleared. In batches, the cutoff moves only every `clearBatch` turns,
+      // so the messages before it stay byte-identical between batches (prompt caches keep hitting).
+      const batch = Math.max(1, env.clearBatch ?? 1);
+      const cutoff = Math.floor((turns - env.clearAfterTurns) / batch) * batch;
       if (cutoff <= 0) return s;
       const names = new Map<string, string>();
       let n = 0;

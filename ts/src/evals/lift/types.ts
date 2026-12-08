@@ -53,6 +53,11 @@ export type Experiment = {
   title: string;
   /** Free-form; NOT locked. */
   status?: string;
+  /**
+   * Lab runs: only these conditions are run (e.g. ["harnessed"] when the bare arm is reused from an
+   * earlier round on the same model and tasks). The analysis then reports the missing cells as incomplete.
+   */
+  run_conditions?: string[];
   registered_at: string;
   registered_by?: string;
   benchmark: {

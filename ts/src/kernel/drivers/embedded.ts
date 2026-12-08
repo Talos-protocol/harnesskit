@@ -5,6 +5,7 @@ import { DEFAULT_MAX_RESULT_CHARS, type Tool } from "../../runtime/tool.ts";
 import { artifactReadTool, SEARCH_TOOL, ToolRouter, withOffload } from "../../tools/index.ts";
 import { ALWAYS_LOADED, caseSummaryText, embeddedSkillText, modelFamily, modelNotes, integrationProcessors, memoryItems, PLAYBOOK_TOP_K, SUBMIT_NUDGES, submitNudge, transcriptText } from "../integration.ts";
 import type { HarnessSession, Integration, PhaseView, SessionOutcome } from "../session.ts";
+import { decide, type StepObservation } from "../decisions.ts";
 
 /**
  * The embedded driver (design doc 15 §3.4): HarnessKit's own model loop
@@ -151,6 +152,7 @@ async function runIntegratedEntry(session: HarnessSession, view: PhaseView, role
     const engine = new ContextEngine({
       budgetTokens: integ.context.budgetTokens,
       clearAfterTurns: integ.context.clearAfterTurns,
+      clearBatch: integ.context.clearBatch,
       offloadChars: integ.context.offloadChars,
       redact: session.redactor,
       processors: integrationProcessors(view.id),
@@ -218,8 +220,10 @@ function notesFor(session: HarnessSession, model: string): string {
 function assistFor(session: HarnessSession, submitName: string): LoopAssist | undefined {
   const spec = session.harness.spec.loop;
   const a = typeof spec === "function" ? spec(session.input) : spec;
-  if (!a) return undefined;
-  return { ...a, ...(a.budgetWarning ? { budgetWarning: { ...a.budgetWarning, submit: a.budgetWarning.submit ?? submitName } } : {}) };
+  const decider = session.decider;
+  const step = decider ? { step: (o: StepObservation) => decide(session.context, decider, "step", o) } : {};
+  if (!a) return decider ? step : undefined;
+  return { ...a, ...(a.budgetWarning ? { budgetWarning: { ...a.budgetWarning, submit: a.budgetWarning.submit ?? submitName } } : {}), ...step };
 }
 
 /** Append a user text turn, merged into a trailing user message (tool results) so roles keep alternating. */

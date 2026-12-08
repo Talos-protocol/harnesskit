@@ -22,6 +22,8 @@ export type ContextEngineOptions = {
   countTokens?: (text: string) => number;
   /** Tool results of turns older than this many assistant turns are stubbed. Default 6. */
   clearAfterTurns?: number;
+  /** Stub old tool results in batches of this many turns. Default 1 (rolling). */
+  clearBatch?: number;
   /** Tool results longer than this many characters are offloaded (when `blobs` is given). Default 8000. */
   offloadChars?: number;
   /** Compaction never summarises the last this-many turns. Default 4. */
@@ -42,6 +44,7 @@ export class ContextEngine {
       budgetTokens: opts.budgetTokens,
       countTokens: opts.countTokens ?? charsOver4,
       clearAfterTurns: opts.clearAfterTurns ?? 6,
+      clearBatch: opts.clearBatch ?? 1,
       offloadChars: opts.offloadChars ?? 8000,
       keepRecentTurns: opts.keepRecentTurns ?? 4,
       redact: opts.redact ?? createRedactor(),
