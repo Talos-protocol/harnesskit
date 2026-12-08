@@ -22,7 +22,7 @@ import modal
 MODEL = os.environ.get("HK_MODAL_MODEL", "Qwen/Qwen3-Coder-30B-A3B-Instruct")
 # ~61 GB of weights in bf16: an 80 GB card. Override with HK_MODAL_GPU (e.g. H100).
 GPU = os.environ.get("HK_MODAL_GPU", "A100-80GB")
-TOOL_PARSER = os.environ.get("HK_MODAL_TOOL_PARSER", "hermes")
+TOOL_PARSER = os.environ.get("HK_MODAL_TOOL_PARSER", "qwen3_coder")  # Qwen3-Coder emits <tool_call><function=...> XML, not hermes JSON
 MAX_MODEL_LEN = int(os.environ.get("HK_MODAL_MAX_MODEL_LEN", "100000"))
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
@@ -40,8 +40,11 @@ results = modal.Volume.from_name("harnesskit-results", create_if_missing=True)
 llm_secret = modal.Secret.from_name("harnesskit-llm")
 CONFIG = {"HK_MODAL_MODEL": MODEL, "HK_MODAL_GPU": GPU, "HK_MODAL_TOOL_PARSER": TOOL_PARSER, "HK_MODAL_MAX_MODEL_LEN": str(MAX_MODEL_LEN)}
 
+# A CUDA "devel" base, as in Modal's own vLLM example: vLLM compiles some GPU ops at start
+# (flashinfer) and needs nvcc and headers that match its wheels. A plain debian image crashed there.
 vllm_image = (
-    modal.Image.debian_slim(python_version="3.12")
+    modal.Image.from_registry(os.environ.get("HK_MODAL_CUDA_IMAGE", "nvidia/cuda:12.8.0-devel-ubuntu22.04"), add_python="3.12")
+    .entrypoint([])
     .uv_pip_install("vllm", "huggingface_hub[hf_transfer]")
     .env({"HF_HUB_ENABLE_HF_TRANSFER": "1", **CONFIG})
 )
@@ -84,11 +87,45 @@ def serve():
         "--gpu-memory-utilization", "0.95",
     ]  # fmt: skip
     print("starting:", " ".join(c if "API" not in c and c != os.environ["MODAL_LLM_API_KEY"] else "<key>" for c in cmd), flush=True)
-    subprocess.Popen(cmd)
+    proc = subprocess.Popen(cmd)
+
+    # If the server dies (bad flag, out of memory), end the container so callers see a failure instead of waiting on a dead port.
+    import threading
+
+    def watch():
+        code = proc.wait()
+        print(f"vllm exited with code {code}; stopping the container", flush=True)
+        os._exit(1)
+
+    threading.Thread(target=watch, daemon=True).start()
+
+
+def _wait_ready(max_minutes: int = 50) -> str:
+    """Block until the model server answers its health check. Modal's web endpoints
+    redirect (303) any request that waits more than 150 s, which a cold start does,
+    so poll with short requests instead of holding one open."""
+    import time
+    import urllib.error
+    import urllib.request
+
+    url = serve.get_web_url().rstrip("/")
+    deadline = time.time() + max_minutes * 60
+    last = ""
+    while time.time() < deadline:
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url + "/health"), timeout=120) as r:
+                if r.status == 200:
+                    return url
+        except urllib.error.HTTPError as e:
+            last = f"HTTP {e.code}"
+        except Exception as e:
+            last = type(e).__name__
+        time.sleep(10)
+    raise RuntimeError(f"model server not ready after {max_minutes} min (last: {last})")
 
 
 def _llm_env() -> dict:
-    return {**os.environ, "MODAL_LLM_URL": serve.get_web_url()}
+    return {**os.environ, "MODAL_LLM_URL": _wait_ready()}
 
 
 @app.function(image=runner_image, secrets=[llm_secret], timeout=60 * 60)
@@ -97,7 +134,11 @@ def ping_model() -> dict:
     import json
     import urllib.request
 
-    url = serve.get_web_url().rstrip("/") + "/v1/chat/completions"
+    import time
+
+    t0 = time.time()
+    url = _wait_ready() + "/v1/chat/completions"
+    ready_s = round(time.time() - t0)
     body = {
         "model": MODEL,
         "max_tokens": 200,
@@ -105,10 +146,11 @@ def ping_model() -> dict:
         "tools": [{"type": "function", "function": {"name": "add", "description": "Add two numbers", "parameters": {"type": "object", "properties": {"a": {"type": "number"}, "b": {"type": "number"}}, "required": ["a", "b"]}}}],
     }
     req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={"Authorization": f"Bearer {os.environ['MODAL_LLM_API_KEY']}", "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=50 * 60) as r:  # the first call waits for the model to load
+    t1 = time.time()
+    with urllib.request.urlopen(req, timeout=140) as r:
         d = json.loads(r.read())
     m = d["choices"][0]["message"]
-    return {"model": d.get("model"), "finish_reason": d["choices"][0].get("finish_reason"), "tool_calls": m.get("tool_calls"), "content": (m.get("content") or "")[:200], "usage": d.get("usage")}
+    return {"ready_after_s": ready_s, "request_s": round(time.time() - t1, 1), "model": d.get("model"), "finish_reason": d["choices"][0].get("finish_reason"), "tool_calls": m.get("tool_calls"), "content": (m.get("content") or "")[:200], "usage": d.get("usage")}
 
 
 def _lift(log: str, env: dict, *args: str) -> int:
