@@ -488,12 +488,13 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
     // The whole schema is checked for both drivers: a service client is arbitrary, and a model the harness
     // was not tuned on sends wrong shapes too (a list as a quoted string). Unambiguous shapes are repaired
     // first (coercePayload; `settle` applies the same repair to the payload the gates see).
+    const embedded = this.driver === "embedded";
     return {
       ...base,
       async run(input, c) {
         const fixed = coercePayload(base.spec.input_schema, input);
         const problem = validatePayload(base.spec.input_schema, fixed);
-        if (problem) return { content: `Not accepted: ${problem}. Send the fields exactly as the tool's schema describes, then call ${s.name} again.`, is_error: true };
+        if (problem) return { content: `Not accepted: ${problem}${embedded ? `. Send the fields exactly as the tool's schema describes, then call ${s.name} again.` : ""}`, is_error: true };
         return base.run(fixed, c);
       },
     };
