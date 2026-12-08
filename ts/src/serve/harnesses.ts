@@ -82,6 +82,7 @@ registerHarness("coding", {
       reviewRounds: { type: "integer", minimum: 0 },
       commit: { type: "boolean", description: "Commit the result (default true)." },
       gitHooks: { enum: ["run", "skip"] },
+      strategy: { enum: ["pipeline", "adaptive"], description: "adaptive: one continuous solve phase checked by outcome (tests mapped to requirements); pipeline (default): intake, specify, localize, implement, review." },
       stopAfter: { enum: ["specify"], description: "Stop once the failing spec test is accepted: reproduce only, no fix or commit." },
     },
     required: ["task"],

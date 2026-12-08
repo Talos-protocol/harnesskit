@@ -101,3 +101,17 @@ test("embedded harnessed multi: the recipe decomposes, runs task agents in workt
   const branches = execSync("git for-each-ref --format='%(refname:short)' 'refs/heads/hk/*/integration'", { cwd: ws, encoding: "utf8" }).trim();
   assert.match(branches, /^hk\/.+\/integration$/);
 });
+
+test("embedded agent: recipe 'coding:adaptive' runs the coding recipe with the adaptive strategy", async () => {
+  const { AiderPolyglotPython } = await import("../src/evals/external/public-bench.ts");
+  const bench = new AiderPolyglotPython();
+  const task = (await bench.tasks()).find((t) => t.id === "bottle-song")!;
+  const ws = await bench.prepare(task, tmp("poly"));
+  const seen: string[] = [];
+  const adapter: ModelAdapter = { provider: "scripted", async step(req) { seen.push(/^\[phase:([\w.-]+)\]/.exec(req.system)?.[1] ?? "?"); return say("stop"); } };
+  const agent = runWith(adapter, "coding:adaptive");
+  await agent.check("harnessed", "scripted:oracle");
+  assert.match((await agent.version())!, /coding:adaptive@/);
+  await agent.run({ task, workspace: ws, condition: "harnessed", model: "scripted:oracle", seed: 1, runDir: tmp("run"), timeoutMs: 60_000, harness: bench.harnessFor(task) });
+  assert.equal(seen[0], "solve");
+});

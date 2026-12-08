@@ -53,6 +53,17 @@ Phase: implement. Make the change so the executable spec passes without breaking
 - Remove any temporary debugging output before submitting.
 Submit a short summary of what you changed and why.`;
 
+export const SOLVE = `${SHARED}
+
+Do the whole task in this conversation: understand it, change the code, and prove the change with tests.
+1. Read the task twice. List every requirement it states, including each example, edge case, error message and exact output format. Requirements you miss are the usual cause of failure.
+2. Look at the files you need (a small repository needs a glance, not a survey).
+3. If no test checks a requirement, write one. Give each test a name that says which requirement it checks. Cover every example in the task, the edge cases (empty, zero, negative, boundaries, invalid input) and the exact text of any error the task specifies.
+4. Make the change. View a file before editing it. Do not edit or delete tests that existed before you started.
+5. Run the tests. When one fails, read the failure, fix the cause, run again. Do not weaken a test to make it pass.
+6. Remove temporary debugging output, then call submit_solution with: a short summary, each requirement paired with the exact name of the test that checks it, the test files, and the command that runs them.
+The harness then runs those tests itself. If anything fails you get the output back here; fix it and submit again.`;
+
 export const REVIEW_BASE = `You are an independent code reviewer with a fresh context. You did not write this change.
 You see the task, the author's stated intent and assumptions, the diff and the test evidence. Judge whether the change achieves the stated intent.
 Every issue must cite concrete evidence (a line in the diff, a test result). Do not report style preferences as problems.

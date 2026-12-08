@@ -117,6 +117,7 @@ export function researchEntry(deps: ServeDeps = {}): HarnessEntry {
       properties: {
         question: { type: "string", minLength: 3, description: "The research question, as the user asked it." },
         today: { type: "string", pattern: "^\\d{4}-\\d{2}-\\d{2}$", description: "Today's date (YYYY-MM-DD). Default: the server's clock." },
+        strategy: { enum: ["pipeline", "adaptive"], description: "adaptive: search, read and answer in one phase, with a short `answer` field and code-verified quotes; pipeline (default): scope, plan, research waves, write." },
       },
       required: ["question"],
       additionalProperties: false,

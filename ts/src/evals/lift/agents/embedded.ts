@@ -77,13 +77,16 @@ export type EmbeddedOptions = { id: string; recipe: string; maxSteps?: number; a
 export class EmbeddedAgent implements AgentRunner {
   readonly kind = "embedded" as const;
   readonly id: string;
-  private readonly recipe: string;
+  private recipe: string;
   private readonly maxSteps: number;
   private readonly adapterFor: (model: string) => Promise<ModelAdapter>;
 
+  /** `<recipe>:<variant>`, e.g. "coding:adaptive": the recipe's strategy for the harnessed condition. */
+  private readonly variant: string | undefined;
+
   constructor(opts: EmbeddedOptions) {
     this.id = opts.id;
-    this.recipe = opts.recipe;
+    [this.recipe, this.variant] = opts.recipe.split(":") as [string, string | undefined];
     this.maxSteps = opts.maxSteps ?? 60;
     this.adapterFor = opts.adapterFor ?? resolveAdapter;
   }
@@ -95,7 +98,7 @@ export class EmbeddedAgent implements AgentRunner {
   }
 
   async version(): Promise<string | null> {
-    return `harnesskit-ts/${this.recipe}@${VERSIONS[this.recipe] ?? "?"}`;
+    return `harnesskit-ts/${this.recipe}${this.variant ? `:${this.variant}` : ""}@${VERSIONS[this.recipe] ?? "?"}`;
   }
 
   async run(opts: Parameters<AgentRunner["run"]>[0]) {
@@ -139,7 +142,7 @@ export class EmbeddedAgent implements AgentRunner {
           const input = (opts.harness?.input ?? {}) as { question?: string; today?: string };
           const corpus = join(ws, LOCAL_CORPUS);
           if (!existsSync(corpus)) throw new Error(`research: no recorded corpus at ${LOCAL_CORPUS}`);
-          const out = await runResearchAgent({ workdir: ws, question: String(input.question ?? opts.task.prompt), sources: new FixtureSources(corpus), models: { main: opts.model, worker: opts.model }, adapter, runId, ...(input.today ? { today: input.today } : {}) });
+          const out = await runResearchAgent({ workdir: ws, question: String(input.question ?? opts.task.prompt), sources: new FixtureSources(corpus), models: { main: opts.model, worker: opts.model }, adapter, runId, ...(input.today ? { today: input.today } : {}), ...(this.variant === "adaptive" ? { strategy: "adaptive" as const } : {}) });
           exit = out.outcome;
           finalText = out.report ?? out.reason ?? "";
         } else if (recipe === "multi") {
@@ -148,7 +151,7 @@ export class EmbeddedAgent implements AgentRunner {
           exit = out.outcome;
           finalText = out.reason ?? `merged into ${out.integrationBranch ?? `hk/${runId}/integration`}`;
         } else {
-          const out = await runCodingAgent({ repo: ws, task: opts.task.prompt, models: { main: opts.model, reviewer: opts.model }, adapter, runId, commit: false });
+          const out = await runCodingAgent({ repo: ws, task: opts.task.prompt, models: { main: opts.model, reviewer: opts.model }, adapter, runId, commit: false, ...(this.variant === "adaptive" ? { strategy: "adaptive" as const } : {}) });
           exit = out.outcome;
           finalText = out.case.implementation?.summary ?? out.reason ?? "";
         }

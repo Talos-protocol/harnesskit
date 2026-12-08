@@ -353,6 +353,9 @@ export class MusiqueAns implements Benchmark {
   }
 
   async collect(task: BenchTask, ws: string, finalText = ""): Promise<Prediction | null> {
+    // A run that recorded its short answer as a field (research adaptive strategy) is read from that field.
+    const answered = latestCase(ws, ["answer"]);
+    if (answered && String(answered["answer"]).trim()) return { task: task.id, payload: { source: "harness", answer: String(answered["answer"]).trim() } };
     const kase = latestCase(ws, ["report"]);
     const fromReport = kase ? ANSWER_LINE.exec(String(kase["report"]))?.[1] : undefined;
     if (fromReport) return { task: task.id, payload: { source: "harness", answer: fromReport.trim() } };

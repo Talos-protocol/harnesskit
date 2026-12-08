@@ -235,3 +235,54 @@ test("host-installed HarnessKit files (skills, hooks, AGENTS.md) never reach the
   const events = new FileJournalStore(join(repo, ".harness/runs/host-files/journal.jsonl")).load();
   assert.ok(events.some((e) => e.type === "verify.result" && e.data["gate"] === "finalize.probes" && e.data["pass"] === true));
 });
+
+/* ------------------------------ adaptive strategy ------------------------------ */
+
+const solveCalls = (opts: { mapTest?: string; brokenFix?: boolean } = {}) => [
+  turn.call("s1", "code_view", { path: "src/math.js" }),
+  turn.call("s2", "code_create", { path: "test/add.test.js", content: ADD_TEST }),
+  turn.call("s3", "code_edit", { path: "src/math.js", old: ADD_OLD, new: `export function add(a, b) {\n  return ${opts.brokenFix ? "a * b" : "a + b"};` }),
+  turn.call("s4", "submit_solution", { summary: "add: return the sum", requirements: [{ requirement: "add(2, 3) returns 5", test: opts.mapTest ?? "add returns the sum" }], test_files: ["test/add.test.js"], command: "node --test test/add.test.js" }),
+];
+
+test("adaptive strategy: one solve phase (no intake, localize, specify or review); the gate runs the tests and the requirement map", async () => {
+  const repo = fixtureRepo();
+  const adapter = new PhaseScriptAdapter({ solve: solveCalls() });
+  const out = await runCodingAgent({ repo, task: TASK, models, adapter, runId: "adaptive", strategy: "adaptive", commit: false });
+  assert.equal(out.outcome, "success", out.reason);
+  assert.match(readFileSync(join(repo, "src/math.js"), "utf8"), /return a \+ b;/);
+  const events = new FileJournalStore(join(repo, ".harness/runs/adaptive/journal.jsonl")).load();
+  assert.deepEqual([...new Set(events.filter((e) => e.type === "phase.started").map((e) => e.data["phase"]))], ["solve"], "the only model phase");
+  assert.ok(events.some((e) => e.type === "verify.result" && e.data["gate"] === "finalize.tests" && e.data["pass"] === true), "finalize still runs the full suite");
+  assert.ok(events.some((e) => e.type === "verify.result" && e.data["gate"] === "solution" && e.data["pass"] === true));
+  assert.equal(out.case.implementation?.summary, "add: return the sum");
+  // One conversation with write tools from the first step.
+  assert.ok(adapter.seen[0]!.tools.some((t) => t.name === "code_edit") && adapter.seen[0]!.tools.some((t) => t.name === "submit_solution"));
+});
+
+test("adaptive strategy: failing tests, an unmapped requirement or an empty diff go back as feedback in the same conversation", async () => {
+  const repo = fixtureRepo();
+  const broken = solveCalls({ brokenFix: true });
+  const adapter = new PhaseScriptAdapter({
+    solve: [
+      ...broken,
+      (req: StepRequest) => {
+        assert.match(JSON.stringify(req.messages.at(-1)), /tests fail|exit 1/i);
+        return turn.call("s5", "code_edit", { path: "src/math.js", old: "return a * b;", new: "return a + b;" });
+      },
+      turn.call("s6", "submit_solution", { summary: "fix", requirements: [{ requirement: "sum", test: "no such test" }], test_files: ["test/add.test.js"], command: "node --test test/add.test.js" }),
+      (req: StepRequest) => {
+        assert.match(JSON.stringify(req.messages.at(-1)), /no such test/);
+        return turn.call("s7", "submit_solution", { summary: "fix", requirements: [{ requirement: "sum", test: "add returns the sum" }], test_files: ["test/add.test.js"], command: "node --test test/add.test.js" });
+      },
+    ],
+  });
+  const out = await runCodingAgent({ repo, task: TASK, models, adapter, runId: "adaptive-fb", strategy: "adaptive", commit: false });
+  assert.equal(out.outcome, "success", out.reason);
+  assert.equal(out.case.implementation?.attempts, 3);
+
+  const repo2 = fixtureRepo();
+  const nothing = new PhaseScriptAdapter({ solve: Array.from({ length: 4 }, (_, i) => turn.call(`n${i}`, "submit_solution", { summary: "done", requirements: [{ requirement: "x", test: "y" }], test_files: [], command: "true" })) });
+  const out2 = await runCodingAgent({ repo: repo2, task: TASK, models, adapter: nothing, runId: "adaptive-empty", strategy: "adaptive", commit: false });
+  assert.equal(out2.outcome, "failed");
+});

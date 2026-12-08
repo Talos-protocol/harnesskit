@@ -14,9 +14,9 @@ import { HARNESS_VERSION as TRIAGE_VERSION, triageHarness } from "../src/recipes
 /* Wave R1: every recipe runs on the integrated platform path (skills, memory, context). */
 
 const RECIPES: Array<[string, Harness, string, boolean, string]> = [
-  ["coding", codingHarness, CODING_VERSION, false, "0.3.0"],
+  ["coding", codingHarness, CODING_VERSION, false, "0.4.0"],
   ["triage", triageHarness, TRIAGE_VERSION, true, "0.5.0"],
-  ["research", researchHarness, RESEARCH_VERSION, true, "0.5.0"],
+  ["research", researchHarness, RESEARCH_VERSION, true, "0.6.0"],
   ["multi", multiHarness, MULTI_VERSION, false, "0.5.0"],
 ];
 

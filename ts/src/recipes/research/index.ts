@@ -37,7 +37,7 @@ export { citationProblems, contentTerms, normalizeForMatch, relevanceProblem, RE
  * -> write) for `renderPlan`.
  */
 
-export const HARNESS_VERSION = "0.5.0";
+export const HARNESS_VERSION = "0.6.0";
 
 const TIERS = {
   lookup: { researchers: 1, waves: 1, calls: 8 },
@@ -57,13 +57,15 @@ export type ResearchConfig = {
   profile?: Profile;
   runId?: string;
   today?: string;
+  /** See ResearchStrategy. Default "pipeline". */
+  strategy?: ResearchStrategy;
   crashAfterAppends?: number;
   /** Default `RECIPE_MEMORY_MODE` (frozen: reads committed memory, writes none). */
   memoryMode?: MemoryMode;
 };
 
 /** The recipe's input: pure data, stored with the run. Resource: `sources` (SourceProvider). */
-export type ResearchInput = { question: string; today?: string };
+export type ResearchInput = { question: string; today?: string; strategy?: ResearchStrategy };
 
 type Finding = { text: string; evidence: Evidence[]; confidence: number };
 type SubQuestion = { id: string; question: string; boundaries: string; angle: string };
@@ -88,7 +90,20 @@ export type ResearchCase = {
   open_questions?: string[];
   citation?: { attempts: number; cited: string[]; problems: string[] };
   report?: string;
+  /** Adaptive strategy: the short final answer, without citation markers. */
+  answer?: string;
+  /** Adaptive strategy: whether verified quotes back the answer ("unverified": answered, but no quote re-verified). */
+  answer_support?: "verified" | "partial" | "unverified";
+  confidence?: number;
 };
+
+/**
+ * `"pipeline"` (default): scope → plan → research waves → gaps → write.
+ * `"adaptive"`: one conversation that searches, reads and answers. Quotes are
+ * still verified in code; an unverified claim is dropped and reported, never a
+ * reason to withhold the answer.
+ */
+export type ResearchStrategy = "pipeline" | "adaptive";
 
 export type ResearchOutcome = { outcome: "success" | "failed" | "crashed" | "suspended"; reason?: string; runId: string; runDir: string; case: ResearchCase; report?: string };
 
@@ -107,6 +122,8 @@ export type ResearchState = {
   waves: Wave[];
   gaps: NonNullable<ResearchCase["gaps"]>;
   claims: Claim[];
+  /** Adaptive strategy: the last quote verification of a submitted answer. */
+  answerCheck?: { claims: Omit<Claim, "id">[]; rejected: { text: string; reason: string }[] };
   /** The last citation problems (for the exhausted message). */
   problems: string[];
   cited: string[];
@@ -203,6 +220,53 @@ function toWrite(s: S): Next {
   return "write";
 }
 
+type AnswerOut = { answer: string; confidence: number; claims: { text: string; evidence: Evidence[] }[]; explanation: string };
+
+/** The landing step for a short answer: no citation markers, Markdown emphasis, "Answer:" prefix or trailing full stop. */
+export function cleanAnswer(raw: string): string {
+  return raw
+    .replace(/\[c\d+\]/g, "")
+    .replace(/^\s*(?:\*\*|__)?answer(?:\*\*|__)?\s*[:：]\s*/i, "")
+    .replace(/[*_`]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/(?<![A-Z]|\b[A-Za-z]{1,3})\.$/, "");
+}
+
+/**
+ * The adaptive strategy's check: there is an answer, and its quotes are
+ * verified in code. Unverified quotes go back to the model once with the
+ * reasons; after that the answer is accepted with what did verify, and the
+ * case says how well it is supported. An answer is never withheld.
+ */
+const answerGate: Gate<ResearchInput, ResearchCase, ResearchState, AnswerOut> = {
+  id: "answer.supported",
+  async check(s, out) {
+    if (!cleanAnswer(out.answer)) return { pass: false, evidence: { empty: true }, feedback: "The answer is empty. Give your best-supported answer in the shortest form, then call submit_answer again." };
+    const res = await s.step(
+      "claims.verify",
+      { attempt: s.attempt, claims: out.claims },
+      async () => {
+        const claims: Omit<Claim, "id">[] = [];
+        const rejected: { text: string; reason: string }[] = [];
+        for (const c of out.claims) {
+          const { problem, sources: found } = await verifyEvidence(sources(s), c.evidence);
+          if (problem) rejected.push({ text: c.text, reason: problem });
+          else claims.push({ text: c.text, sub_question: "answer", evidence: c.evidence, sources: found, confidence: out.confidence });
+        }
+        return { claims, rejected };
+      },
+      { effect: "pure" },
+    );
+    s.state.answerCheck = res;
+    const evidence = { verified: res.claims.length, rejected: res.rejected.map((r) => r.reason) };
+    const allGood = res.rejected.length === 0 && res.claims.length > 0;
+    if (allGood || s.attempt >= 2) return { pass: true, evidence };
+    const why = res.rejected.length ? res.rejected.map((r) => `- "${r.text}": ${r.reason}`).join("\n") : "- no claims were given";
+    return { pass: false, evidence, feedback: `Some quotes did not verify against the sources:\n${why}\nCopy each quote exactly from a source you fetched (fetch it again if needed), keep your answer if you still believe it, then call submit_answer again.` };
+  },
+};
+
 /* --------------------------------- recipe --------------------------------- */
 
 export const researchHarness = defineHarness<ResearchInput, ResearchCase, ResearchState>({
@@ -226,9 +290,51 @@ export const researchHarness = defineHarness<ResearchInput, ResearchCase, Resear
     s.state.today = s.input.today ?? (await s.step("clock.now", null, async () => new Date().toISOString(), { effect: "pure" })).slice(0, 10);
   },
 
-  start: "scope",
+  start: (s) => (s.input.strategy === "adaptive" ? "answer" : "scope"),
 
   phases: {
+    // Adaptive strategy: search, read and answer in one conversation; code verifies the quotes afterwards.
+    answer: {
+      instructions: (s) =>
+        `${SHARED}\nAnswer the question in this conversation. Search, then read the sources you need with web_fetch; follow the chain when one fact leads to the next (find the entity, then look up what the question asks about it). Stop reading when you have the answer.\n` +
+        `Then call submit_answer with: answer = the final answer in the shortest form that fully answers the question (a name, date, number or short phrase exactly as the source writes it; no sentence, no qualifiers such as "approximately", no added context such as the state or country unless asked); claims = the facts the answer rests on, each with 1-3 VERBATIM quotes (copied exactly, 10-300 characters) from sources you fetched and their URLs; explanation = two or three sentences linking the claims, citing them as [c1], [c2] in the order you listed them; confidence 0-1.\n` +
+        `Always give your best-supported answer. If the sources do not fully settle it, answer with the most likely candidate and a lower confidence; never answer that the information is unavailable when a candidate exists.` +
+        (takesHostResults(s) ? ` If you have your own web search tool, hand each useful result to sources_add (url, title, snippet).` : ""),
+      brief: (s) => `Today's date: ${s.state.today}\nQuestion: ${s.input.question}`,
+      tools: (s) => researchTools(sources(s), { get: (url) => s.state.fetched.get(url), set: (url, d) => s.state.fetched.set(url, d) }),
+      submit: {
+        name: "submit_answer",
+        description: "Submit the short final answer with the claims and verbatim quotes it rests on.",
+        schema: {
+          properties: {
+            answer: { type: "string" },
+            confidence: { type: "number" },
+            claims: { type: "array", items: { type: "object", properties: { text: { type: "string" }, evidence: { type: "array", items: { type: "object", properties: { url: { type: "string" }, quote: { type: "string" } }, required: ["url", "quote"] } } }, required: ["text", "evidence"] } },
+            explanation: { type: "string" },
+          },
+          required: ["answer", "confidence", "claims", "explanation"],
+        },
+      },
+      gates: [answerGate],
+      budgets: { maxSteps: 30, maxAttempts: 3 },
+      exhausted: () => "no answer was given",
+      accept(s, out: AnswerOut) {
+        const st = s.state;
+        const v = st.answerCheck ?? { claims: [], rejected: [] };
+        st.claims = v.claims.map((c, i) => ({ ...c, id: `c${i + 1}` }));
+        const answer = cleanAnswer(out.answer);
+        const support = v.claims.length === 0 ? "unverified" : v.rejected.length ? "partial" : "verified";
+        s.case.set("claims", [...st.claims]);
+        s.case.set("answer", answer);
+        s.case.set("answer_support", support);
+        s.case.set("confidence", out.confidence);
+        st.cited = st.claims.map((c) => c.id);
+        const body = `Answer: ${answer}\n\n${out.explanation.trim()}${support === "verified" ? "" : `\n\nSupport: ${support}. ${v.rejected.length} claim(s) could not be verified against the sources: ${v.rejected.map((r) => r.reason).join("; ") || "no claims given"}.`}`;
+        s.case.set("report", renderReport(s.input.question, body, st.claims, []));
+      },
+      next: () => DONE,
+    },
+
     // P0 Scope + effort tier (E7, E15 autonomous: record assumptions)
     scope: {
       instructions: `${SHARED}\nPhase: scope. Interpret the question, record assumptions and boundaries, and pick an effort tier: lookup (a single fact), comparison (2-4 things), survey (state of a field), investigation (contested or multi-part).`,
@@ -425,7 +531,7 @@ export async function runResearchAgent(cfg: ResearchConfig): Promise<ResearchOut
   const profile = cfg.profile ?? "standard";
   const runId = cfg.runId ?? defaultRunId(cfg);
   const runDir = join(cfg.workdir, ".harness", "runs", runId);
-  const input: ResearchInput = { question: cfg.question, ...(cfg.today !== undefined ? { today: cfg.today } : {}) };
+  const input: ResearchInput = { question: cfg.question, ...(cfg.today !== undefined ? { today: cfg.today } : {}), ...(cfg.strategy !== undefined ? { strategy: cfg.strategy } : {}) };
   let session: HarnessSession<ResearchInput, ResearchCase, ResearchState> | undefined;
   const result = (outcome: ResearchOutcome["outcome"], reason?: string): ResearchOutcome => {
     const kase = session?.status().case ?? researchHarness.spec.case(input, profile);

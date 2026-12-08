@@ -63,7 +63,7 @@ import * as P from "./prompts.ts";
  * under an external agent through HarnessSession (service mode).
  */
 
-export const HARNESS_VERSION = "0.3.0";
+export const HARNESS_VERSION = "0.4.0";
 
 /** The recipe's input: pure data, stored with the run. */
 export type CodingInput = {
@@ -77,7 +77,17 @@ export type CodingInput = {
   gitHooks?: "run" | "skip";
   /** See CodingConfig.stopAfter. */
   stopAfter?: "specify";
+  /** See CodingConfig.strategy. */
+  strategy?: Strategy;
 };
+
+/**
+ * `"pipeline"` (default): intake → specify → localize → implement → review, each its own phase.
+ * `"adaptive"`: one continuous solve conversation with every tool, checked by outcome (the tests
+ * the change is mapped to pass, the suite and lint pass, the diff is real). Gate failures go
+ * back into the same conversation; no separate intake, localization or model review.
+ */
+export type Strategy = "pipeline" | "adaptive";
 
 export type CodingConfig = {
   repo: string;
@@ -101,6 +111,8 @@ export type CodingConfig = {
    * test that reproduces an issue), e.g. SWT-bench.
    */
   stopAfter?: "specify";
+  /** How the work is organised (see Strategy). Default "pipeline". */
+  strategy?: Strategy;
   /**
    * The repository's git hooks on the harness's own commits. `"run"` (default)
    * runs them like a developer's commit would; a failing hook goes back to the
@@ -314,6 +326,64 @@ const implementationGate: Gate<CodingInput, CodingCase, CodingState, { summary: 
   },
 };
 
+type Solution = { summary: string; requirements: { requirement: string; test: string }[]; test_files: string[]; command: string };
+
+/**
+ * The adaptive strategy's outcome check. The change is real (a non-empty diff
+ * outside harness files); every requirement the model lists names a test that
+ * exists in the test files it lists; the mapped tests, the full suite (when it
+ * passed at baseline) and lint pass. Process is not checked, only results.
+ */
+const solutionGate: Gate<CodingInput, CodingCase, CodingState, Solution> = {
+  id: "solution",
+  async check(s, out) {
+    const st = s.state;
+    st.attempts++;
+    const g = await s.step(
+      "gate.solution",
+      { attempt: st.attempts, command: out.command, test_files: out.test_files },
+      async () => {
+        const diff = await s.sandbox.exec(`git add -A -N -- . && ${unstageManaged()} && git diff --name-only ${taskPathspec()}`);
+        const tests: Record<string, string> = {};
+        for (const f of out.test_files) {
+          try {
+            tests[f] = s.sandbox.readText(workspacePath(f));
+          } catch {
+            tests[f] = "";
+          }
+        }
+        const none = { exit_code: 0, stdout: "", stderr: "" };
+        const mapped = out.command.trim() ? await s.sandbox.exec(out.command) : { exit_code: 1, stdout: "", stderr: "no test command given" };
+        const full = st.commands.test && st.commands.test !== out.command ? await s.sandbox.exec(st.commands.test) : none;
+        const lint = st.commands.lint ? await s.sandbox.exec(st.commands.lint) : none;
+        return {
+          changed: diff.stdout.split("\n").filter(Boolean),
+          tests,
+          mapped: mapped.exit_code,
+          full: full.exit_code,
+          lint: lint.exit_code,
+          output: s.redact(tail([mapped.stdout, mapped.stderr, full.stdout, full.stderr, lint.stdout, lint.stderr].join("\n"), 3000)),
+        };
+      },
+      { effect: "sandbox" },
+    );
+    const problems: string[] = [];
+    if (g.changed.length === 0) problems.push("Nothing changed: the work tree has no diff. Make the change, then submit.");
+    const missingFiles = out.test_files.filter((f) => !g.tests[f]);
+    if (out.test_files.length === 0) problems.push("test_files is empty: list the test files that check this change (write them if none exist).");
+    if (missingFiles.length) problems.push(`These test files do not exist or are empty: ${missingFiles.join(", ")}.`);
+    const allTests = Object.values(g.tests).join("\n");
+    if (out.requirements.length === 0) problems.push("requirements is empty: list each requirement of the task with the test that checks it.");
+    const unmapped = out.requirements.filter((r) => !r.test.trim() || !allTests.includes(r.test.trim()));
+    if (unmapped.length) problems.push(`These requirements name a test that is not in the listed test files (give the test's exact name as written there, or write the test): ${unmapped.map((r) => `"${r.requirement}" → "${r.test}"`).join("; ")}.`);
+    const testsOk = g.mapped === 0 && (st.baseline.exit_code !== 0 || g.full === 0) && g.lint === 0;
+    if (!testsOk) problems.push(`Tests fail (mapped tests exit ${g.mapped}, full suite exit ${g.full}, lint exit ${g.lint}).\nOutput:\n${g.output}`);
+    const evidence = { exit_codes: { mapped: g.mapped, full: g.full, lint: g.lint }, changed: g.changed.length, requirements: out.requirements.length, unmapped: unmapped.length };
+    if (problems.length === 0) return { pass: true, evidence };
+    return { pass: false, evidence, feedback: `${problems.join("\n")}\nFix this, then call submit_solution again.` };
+  },
+};
+
 /* --------------------------------- phases ---------------------------------- */
 
 const reviewSubmit = {
@@ -475,9 +545,42 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
     },
   }).setup,
 
-  start: "intake",
+  start: (s) => (s.input.strategy === "adaptive" ? "solve" : "intake"),
 
   phases: {
+    // Adaptive strategy: the whole task in one conversation, checked by outcome.
+    solve: {
+      instructions: P.SOLVE,
+      brief: (s) =>
+        [`Task:\n${s.input.task}`, `Test command: ${s.state.commands.test ?? "(none detected)"}; baseline exit code ${s.state.baseline.exit_code}`, `Repository map:\n${s.state.map}`].join("\n\n"),
+      tools: tools(false),
+      guards: [guards.noGitInternals(), guards.noBypass(), guards.protect((s) => new Set(s.state.preexisting.map(workspacePath)), PROTECT_TEXT)],
+      submit: {
+        name: "submit_solution",
+        description: "Submit the finished change: what you did, each requirement with the test that checks it, the test files and the command that runs them.",
+        schema: {
+          properties: {
+            summary: { type: "string" },
+            requirements: { type: "array", items: { type: "object", properties: { requirement: { type: "string" }, test: { type: "string", description: "The test's name exactly as written in a listed test file." } }, required: ["requirement", "test"] } },
+            test_files: strArr,
+            command: { type: "string", description: "Runs the listed tests; must exit 0." },
+          },
+          required: ["summary", "requirements", "test_files", "command"],
+        },
+      },
+      gates: [solutionGate],
+      budgets: (_profile, s) => ({ maxSteps: 60, maxAttempts: Math.max(4, maxVerify(s)) }),
+      exhausted: (s) => `the solution still fails its checks after ${Math.max(4, maxVerify(s))} attempts`,
+      accept(s, out: Solution) {
+        const st = s.state;
+        const summary = out.summary.trim().split("\n")[0]!.slice(0, 120) || "change";
+        st.intake = { task_type: "other", summary, requirements: out.requirements.map((r) => r.requirement), mentioned_files: [], difficulty: "medium", intent: out.summary, assumptions: [] };
+        st.implSummary = out.summary;
+        s.case.set("implementation", { summary: out.summary, attempts: st.attempts });
+      },
+      next: () => "finalize",
+    },
+
     // P0 Intake & align (E7, E15, E16)
     intake: {
       instructions: P.INTAKE,
@@ -770,6 +873,7 @@ export async function runCodingAgent(cfg: CodingConfig): Promise<CodingOutcome> 
     ...(cfg.commit !== undefined ? { commit: cfg.commit } : {}),
     ...(cfg.gitHooks !== undefined ? { gitHooks: cfg.gitHooks } : {}),
     ...(cfg.stopAfter !== undefined ? { stopAfter: cfg.stopAfter } : {}),
+    ...(cfg.strategy !== undefined ? { strategy: cfg.strategy } : {}),
   };
   let session: HarnessSession<CodingInput, CodingCase, CodingState> | undefined;
   const result = (outcome: CodingOutcome["outcome"], reason?: string): CodingOutcome => {
