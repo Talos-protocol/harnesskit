@@ -9,7 +9,7 @@ test-py:
 	cd python && uv run -q pytest -q
 
 test-rs:
-	cd rust && cargo test -q
+	cd rust && cargo test -q --workspace
 
 test-cli:
 	cd cli && pnpm -s typecheck && pnpm -s test
