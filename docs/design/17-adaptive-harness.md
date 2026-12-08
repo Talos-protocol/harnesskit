@@ -1,6 +1,6 @@
 # 17 — Adaptive harness: outcome checks, a fast path, and a loop that improves the harness
 
-Status: **Built, not yet measured** (evals are the last step) · Owner: platform · Depends on: 15 (kernel), 16 (platform packages)
+Status: **Built; first measurements in doc 18** · Owner: platform · Depends on: 15 (kernel), 16 (platform packages)
 
 ## 1. Why
 
