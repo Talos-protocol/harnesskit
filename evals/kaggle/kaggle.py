@@ -3,8 +3,9 @@
 
   python3 evals/kaggle/kaggle.py snapshot              # git archive HEAD -> private dataset <user>/harnesskit-code
   python3 evals/kaggle/kaggle.py push EXP [EXP ...]    # push private kernel <user>/harnesskit-lift running those experiments
-  python3 evals/kaggle/kaggle.py status
-  python3 evals/kaggle/kaggle.py output DIR            # download the kernel's outputs
+  python3 evals/kaggle/kaggle.py probe                 # push <user>/harnesskit-probe: what model access a kernel has
+  python3 evals/kaggle/kaggle.py status [KERNEL]
+  python3 evals/kaggle/kaggle.py output DIR [KERNEL]   # download a kernel's outputs
 
 Credentials: KAGGLE_API_TOKEN, or ~/.kaggle/credential (a KGAT_ token). Never printed.
 The kernel reads the Kaggle secret CLAUDE_CODE_OAUTH_TOKEN; attach it to the kernel
@@ -86,16 +87,20 @@ def snapshot():
 
 
 def push(experiments):
-    u = user()
     for e in experiments:
         if not os.path.exists(os.path.join(ROOT, "evals", "experiments", f"{e}.json")):
             sys.exit(f"no pre-registration evals/experiments/{e}.json")
     text = open(os.path.join(HERE, "kernel.py")).read().replace("__EXPERIMENTS__", json.dumps(experiments))
+    save(KERNEL, text, [DATASET])
+
+
+def save(kernel, text, datasets):
+    u = user()
     r = rpc(
         "kernels.KernelsApiService/SaveKernel",
         {
-            "slug": f"{u}/{KERNEL}",
-            "newTitle": KERNEL,
+            "slug": f"{u}/{kernel}",
+            "newTitle": kernel,
             "text": text,
             "language": "python",
             "kernelType": "script",
@@ -103,7 +108,7 @@ def push(experiments):
             "enableGpu": False,
             "enableTpu": False,
             "enableInternet": True,
-            "datasetDataSources": [f"{u}/{DATASET}"],
+            "datasetDataSources": [f"{u}/{d}" for d in datasets],
             "competitionDataSources": [],
             "kernelDataSources": [],
             "modelDataSources": [],
@@ -115,16 +120,16 @@ def push(experiments):
     print(f"pushed {r.get('ref')} version {r.get('versionNumber')} {r.get('url')}")
 
 
-def status():
+def status(kernel=KERNEL):
     u = user()
-    r = rpc("kernels.KernelsApiService/GetKernelSessionStatus", {"userName": u, "kernelSlug": KERNEL})
+    r = rpc("kernels.KernelsApiService/GetKernelSessionStatus", {"userName": u, "kernelSlug": kernel})
     print(r.get("status"), r.get("failureMessage") or "")
 
 
-def output(dest):
+def output(dest, kernel=KERNEL):
     u = user()
     os.makedirs(dest, exist_ok=True)
-    r = rpc("kernels.KernelsApiService/ListKernelSessionOutput", {"userName": u, "kernelSlug": KERNEL})
+    r = rpc("kernels.KernelsApiService/ListKernelSessionOutput", {"userName": u, "kernelSlug": kernel})
     for f in r.get("files", []):
         p = os.path.join(dest, f["fileName"])
         os.makedirs(os.path.dirname(p), exist_ok=True)
@@ -142,9 +147,11 @@ if __name__ == "__main__":
         snapshot()
     elif cmd == "push" and args:
         push(args)
+    elif cmd == "probe":
+        save("harnesskit-probe", open(os.path.join(HERE, "probe.py")).read(), [])
     elif cmd == "status":
-        status()
+        status(*args[:1])
     elif cmd == "output" and args:
-        output(args[0])
+        output(*args[:2])
     else:
         sys.exit(__doc__)

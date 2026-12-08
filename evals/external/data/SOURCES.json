@@ -1,0 +1,27 @@
+{
+ "aider-polyglot-python": {
+  "license": "MIT (Exercism)",
+  "source": "github.com/Aider-AI/polyglot-benchmark@7e0611e77b54e2dea774cdc0aa00cf9f7ed6144f python/exercises/practice"
+ },
+ "classeval": {
+  "license": "MIT (Du et al., 2023)",
+  "source": "huggingface.co/datasets/FudanSELab/ClassEval@fef204b34e221f207f47904ee660bb920d4c5d1d (test split)"
+ },
+ "musique-ans": {
+  "license": "CC BY 4.0 (Trivedi et al., TACL 2022)",
+  "selection": "answerable dev questions ordered by sha256('hk-lift-2026-12-08|' + id), first 30",
+  "sha256": "15fa63794d18a94ce12411aca6e2327e65b6e83b0b1490efab3f1962e48abf3b",
+  "source": "https://huggingface.co/datasets/bdsaglam/musique/resolve/22873a405dd809893b22ada0b499299fb612d2df/musique_ans_v1.0_dev.jsonl"
+ },
+ "outputs_sha256": {
+  "aider-polyglot-python/": "63b05dbb479cfd02c48ddc481819cc2e36018390233dcfe0c810955f545ca765",
+  "classeval/tasks.jsonl": "e50e504f4595439ccb2b38408a931d01c723348233a62f1176e199718e0dbb87",
+  "musique-ans/tasks.jsonl": "31cbe4a98e6bcfd4b3622355f437f390de759651e428ed2529664a63392c0e05",
+  "swe-bench-lite-loc/tasks.jsonl": "13415a416fd850de7dab22e835e1f461878e0e563918d3e889fa9a9648384895"
+ },
+ "swe-bench-lite-loc": {
+  "derived": "gold_files = files touched by the gold patch; the patch itself is not vendored",
+  "license": "MIT (Jimenez et al., ICLR 2024)",
+  "source": "huggingface.co/datasets/princeton-nlp/SWE-bench_Lite@6ec7bb89b9342f664a54a6e0a6ea6501d3437cc2 (test split)"
+ }
+}

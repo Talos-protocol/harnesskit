@@ -4,6 +4,7 @@ import { EVALS_DIR, repoRel } from "../paths.ts";
 import type { Benchmark } from "../lift/types.ts";
 import { BrowseCompPlus } from "./browsecomp.ts";
 import { ResearchBenchmark, TriageBenchmark } from "./process-bench.ts";
+import { AiderPolyglotPython, ClassEval, MusiqueAns, SweBenchLiteLoc } from "./public-bench.ts";
 import { SuiteBenchmark } from "./suite-bench.ts";
 import { SwtBenchLite } from "./swtbench.ts";
 
@@ -18,6 +19,10 @@ export const BENCHMARKS: Record<string, () => Benchmark> = {
   "hk-coding-tasks": () => new SuiteBenchmark("coding-tasks"),
   "hk-triage-labelled": () => new TriageBenchmark("triage-labelled"),
   "hk-research-qa": () => new ResearchBenchmark("research-qa"),
+  "aider-polyglot-python": () => new AiderPolyglotPython(),
+  "swe-bench-lite-loc": () => new SweBenchLiteLoc(),
+  "musique-ans": () => new MusiqueAns(),
+  classeval: () => new ClassEval(),
 };
 
 export const EXTERNAL_DIR = join(EVALS_DIR, "external");

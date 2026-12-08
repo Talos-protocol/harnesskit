@@ -1,14 +1,21 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ModelAdapter } from "../../../core/types.ts";
 import { DurableContext } from "../../../durable/context.ts";
 import { FileJournalStore } from "../../../durable/journal.ts";
 import { HARNESS_VERSION as CODING_VERSION, runCodingAgent } from "../../../harnesses/coding/index.ts";
+import { HARNESS_VERSION as MULTI_VERSION, runMultiAgent } from "../../../recipes/multi/index.ts";
+import { HARNESS_VERSION as RESEARCH_VERSION, runResearchAgent } from "../../../recipes/research/index.ts";
+import { FixtureSources } from "../../../recipes/research/sources.ts";
+import { HARNESS_VERSION as TRIAGE_VERSION, runTriageAgent } from "../../../recipes/triage/index.ts";
+import { LocalIssueTracker } from "../../../recipes/triage/tracker.ts";
+import { LOCAL_CORPUS, LOCAL_ISSUES, LOCAL_OBSERVABILITY } from "../../../serve/resources.ts";
 import { runLoop } from "../../../runtime/loop.ts";
 import { LocalSandbox } from "../../../sandbox/sandbox.ts";
 import { codeTools, shellTool } from "../../../tools/code.ts";
 import { findJournals, metricsOf } from "../../trajectory.ts";
 import { repoRel } from "../../paths.ts";
+import { PROVIDER_REFUSAL } from "../runner.ts";
 import { NotBuiltError, type AgentRunner, type ConditionId, type GateEvent } from "../types.ts";
 
 /**
@@ -17,8 +24,9 @@ import { NotBuiltError, type AgentRunner, type ConditionId, type GateEvent } fro
  *   bare       runLoop with the SAME tools the recipe gives the model (code_view /
  *              code_edit / code_create / shell_run) and one plain instruction, no
  *              phases, gates or guards. Ends when the model stops calling tools.
- *   harnessed  the HarnessKit recipe (today the Coding Agent, imported through its
- *              existing export path while the kernel/recipes refactor lands).
+ *   harnessed  the HarnessKit recipe the benchmark names (`harnessFor`): coding,
+ *              triage (on the workspace's tracker and recorded observability) or
+ *              research (on the workspace's recorded corpus, no web).
  *   ablation:* needs per-component switches in the recipe API; the current recipe
  *              exposes none, so these conditions fail fast with NotBuiltError.
  *
@@ -32,8 +40,20 @@ const BARE_SYSTEM = [
   "Use the tools to inspect files, edit them and run commands. When the task is done, reply with a short summary and stop calling tools.",
 ].join("\n");
 
+const VERSIONS: Record<string, string> = { coding: CODING_VERSION, triage: TRIAGE_VERSION, research: RESEARCH_VERSION, multi: MULTI_VERSION };
+
 export async function resolveAdapter(model: string): Promise<ModelAdapter> {
   const provider = model.split(":")[0];
+  if (provider === "openai-compatible" || provider === "oai-compat") {
+    // Any OpenAI-compatible endpoint, including the Kaggle model proxy (`openai-compatible:kaggle/<provider>/<model>`).
+    const { adapterFor, MissingApiKeyError } = await import("../../../adapters/index.ts");
+    try {
+      return await adapterFor(model);
+    } catch (e) {
+      if (e instanceof MissingApiKeyError || /is not set/.test(String((e as Error).message))) throw new NotBuiltError((e as Error).message);
+      throw e;
+    }
+  }
   if (provider === "anthropic") {
     if (!process.env["ANTHROPIC_API_KEY"]) throw new NotBuiltError("anthropic models need ANTHROPIC_API_KEY");
     const { AnthropicAdapter } = await import("../../../adapters/anthropic.ts");
@@ -69,13 +89,13 @@ export class EmbeddedAgent implements AgentRunner {
   }
 
   async check(condition: ConditionId, model: string): Promise<void> {
-    if (this.recipe !== "coding") throw new NotBuiltError(`embedded recipe "${this.recipe}" has no lift driver yet (supported: coding)`);
-    if (condition.startsWith("ablation:")) throw new NotBuiltError(`${condition}: the ${this.recipe} recipe (v${CODING_VERSION}) exposes no per-component switches yet; ablations need the kernel/recipes API`);
+    if (!VERSIONS[this.recipe]) throw new NotBuiltError(`embedded recipe "${this.recipe}" has no lift driver yet (supported: ${Object.keys(VERSIONS).join(", ")})`);
+    if (condition.startsWith("ablation:")) throw new NotBuiltError(`${condition}: the ${this.recipe} recipe (v${VERSIONS[this.recipe]}) exposes no per-component switches yet; ablations need the kernel/recipes API`);
     await this.adapterFor(model);
   }
 
   async version(): Promise<string | null> {
-    return `harnesskit-ts/${this.recipe}@${CODING_VERSION}`;
+    return `harnesskit-ts/${this.recipe}@${VERSIONS[this.recipe] ?? "?"}`;
   }
 
   async run(opts: Parameters<AgentRunner["run"]>[0]) {
@@ -104,9 +124,34 @@ export class EmbeddedAgent implements AgentRunner {
         finalText = res.final_text;
         exit = res.outcome;
       } else if (opts.condition === "harnessed") {
-        const out = await runCodingAgent({ repo: opts.workspace, task: opts.task.prompt, models: { main: opts.model, reviewer: opts.model }, adapter, runId, commit: false });
-        exit = out.outcome;
-        finalText = out.case.implementation?.summary ?? out.reason ?? "";
+        const recipe = opts.harness?.name ?? this.recipe;
+        const ws = opts.workspace;
+        if (recipe === "triage") {
+          const tracker = join(ws, LOCAL_ISSUES);
+          const id = String((opts.harness?.input as { issue?: unknown } | undefined)?.issue ?? "");
+          const issue = new LocalIssueTracker(tracker).get(id);
+          if (!issue) throw new Error(`triage: issue ${id} is not in ${LOCAL_ISSUES}`);
+          const obs = join(ws, LOCAL_OBSERVABILITY);
+          const out = await runTriageAgent({ repo: ws, issue, trackerPath: tracker, ...(existsSync(obs) ? { observabilityFixture: obs } : {}), models: { main: opts.model, worker: opts.model }, adapter, runId });
+          exit = out.outcome;
+          finalText = out.decision ? JSON.stringify(out.decision) : (out.reason ?? "");
+        } else if (recipe === "research") {
+          const input = (opts.harness?.input ?? {}) as { question?: string; today?: string };
+          const corpus = join(ws, LOCAL_CORPUS);
+          if (!existsSync(corpus)) throw new Error(`research: no recorded corpus at ${LOCAL_CORPUS}`);
+          const out = await runResearchAgent({ workdir: ws, question: String(input.question ?? opts.task.prompt), sources: new FixtureSources(corpus), models: { main: opts.model, worker: opts.model }, adapter, runId, ...(input.today ? { today: input.today } : {}) });
+          exit = out.outcome;
+          finalText = out.report ?? out.reason ?? "";
+        } else if (recipe === "multi") {
+          const goal = String((opts.harness?.input as { goal?: unknown } | undefined)?.goal ?? opts.task.prompt);
+          const out = await runMultiAgent({ repo: ws, goal, models: { main: opts.model, reviewer: opts.model, worker: opts.model }, adapter, runId });
+          exit = out.outcome;
+          finalText = out.reason ?? `merged into ${out.integrationBranch ?? `hk/${runId}/integration`}`;
+        } else {
+          const out = await runCodingAgent({ repo: ws, task: opts.task.prompt, models: { main: opts.model, reviewer: opts.model }, adapter, runId, commit: false });
+          exit = out.outcome;
+          finalText = out.case.implementation?.summary ?? out.reason ?? "";
+        }
       } else {
         throw new NotBuiltError(`${opts.condition} is not supported by the embedded agent yet`);
       }
@@ -114,6 +159,8 @@ export class EmbeddedAgent implements AgentRunner {
       error = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
       exit = "error";
     }
+    // A recipe that caught the provider's refusal reports it as its failure reason; surface it so the runner does not record the trial.
+    if (!error && exit !== "success" && PROVIDER_REFUSAL.test(finalText)) error = finalText;
     const journals = findJournals(opts.workspace);
     const m = metricsOf(journals, { real_usage: true });
     for (const j of journals) gate_events.push(...gateEventsOf(j));

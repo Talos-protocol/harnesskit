@@ -265,3 +265,26 @@ test("runExperiment stops at the registered budget cap and reports INCOMPLETE", 
   assert.ok(res.analysis.notes.some((n) => n.startsWith("INCOMPLETE")));
   rmSync(dir, { recursive: true, force: true });
 });
+
+test("runExperiment: a trial the model provider refused for quota or rate limits is not recorded; the run stops so it can resume later", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hk-lift-"));
+  const file = tinyExperiment(dir, 4);
+  let calls = 0;
+  const quotaAfter3 = (id: string): AgentRunner => {
+    const inner = fakeAgent(id);
+    return {
+      ...inner,
+      async run(o) {
+        calls++;
+        const r = await inner.run(o);
+        return calls > 3 ? { ...r, exit: "error", error: "Error: openai-compatible:kaggle google/gemini-3-flash-preview: HTTP 429: daily model proxy quota exceeded" } : r;
+      },
+    };
+  };
+  const res = await runExperiment({ file, resultsRoot: join(dir, "results"), benchmark: fakeBench(4), agentFactory: (s) => quotaAfter3(s.id) });
+  assert.equal(res.analysis.recorded_trials, 3, "the refused trial is not a result");
+  assert.equal(calls, 4, "and nothing more is attempted");
+  assert.equal(res.status, "running");
+  assert.ok(res.analysis.notes.some((n) => n.startsWith("INCOMPLETE")));
+  rmSync(dir, { recursive: true, force: true });
+});

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { Effort, Message, ModelAdapter, OpaqueSidecar, Part, StepRequest, StepResult, Stop, Usage } from "../core/types.ts";
 
 /**
@@ -23,6 +24,20 @@ export type ReasoningField = "reasoning_content" | "reasoning_details" | "reason
 export type CompatProfile = {
   /** Base URL including the version path, e.g. "http://localhost:11434/v1". */
   baseURL: string;
+  /**
+   * Env var holding the base URL, for endpoints whose URL is issued with the key
+   * (the Kaggle model proxy). Required when set; wins over `baseURL`.
+   */
+  baseURLEnv?: string;
+  /** Appended to the `baseURLEnv` value after stripping any of `baseURLStrip` from its end. */
+  baseURLSuffix?: string;
+  baseURLStrip?: string[];
+  /**
+   * Env var naming a JSON file `{baseUri, token}` re-read on every request, for
+   * short-lived keys renewed while a run is going (the Kaggle model proxy issues
+   * 2-hour keys). When the file is named, it wins over `baseURLEnv` and `apiKeyEnv`.
+   */
+  credentialsFileEnv?: string;
   /** Env var holding the API key. null: the endpoint takes no key. */
   apiKeyEnv: string | null;
   /** True when a missing key is fine (e.g. a local vLLM started without --api-key). */
@@ -125,6 +140,22 @@ export const BUILTIN_PROFILES: Record<string, CompatProfile> = {
     effortLevels: null,
     source: "docs.vllm.ai tool_calling: needs --enable-auto-tool-choice --tool-call-parser; parallel calls parser-dependent; reasoning_content via --reasoning-parser, not echoed.",
   },
+  kaggle: {
+    baseURL: "",
+    baseURLEnv: "MODEL_PROXY_URL",
+    baseURLSuffix: "/openapi",
+    baseURLStrip: ["/openapi", "/genai"],
+    credentialsFileEnv: "MODEL_PROXY_CREDENTIALS_FILE",
+    apiKeyEnv: "MODEL_PROXY_API_KEY",
+    tools: true,
+    parallelToolCalls: false,
+    streamingUsage: false,
+    reasoningField: null,
+    reasoningEcho: false,
+    effortLevels: null,
+    source:
+      "Kaggle model proxy (Kaggle Benchmarks): MODEL_PROXY_URL + MODEL_PROXY_API_KEY from `kaggle benchmarks auth` (models.ModelProxyApiService/CreateDefaultModelProxyToken); kaggle-benchmarks 0.6.3 calls <url>/openapi with the OpenAI client and never sends temperature. Models are provider/name, e.g. anthropic/claude-sonnet-5-5. Parallel calls and streaming usage not checked.",
+  },
   lmstudio: {
     baseURL: "http://localhost:1234/v1",
     apiKeyEnv: null,
@@ -177,6 +208,13 @@ export function profileFor(profile: CompatProfile, model: string): CompatProfile
   return o ? { ...profile, ...o } : profile;
 }
 
+/** An issued base URL (from env or a credentials file) normalized with the profile's strip and suffix. */
+function issuedBase(raw: string, p: CompatProfile): string {
+  let base = raw.trim().replace(/\/+$/, "");
+  for (const s of p.baseURLStrip ?? []) if (base.endsWith(s)) base = base.slice(0, -s.length);
+  return base + (p.baseURLSuffix ?? "");
+}
+
 export type CompatAdapterOptions = {
   profile: string;
   /** The resolved profile (see resolveProfile). */
@@ -184,6 +222,8 @@ export type CompatAdapterOptions = {
   /** API key; default from `config.apiKeyEnv`. */
   apiKey?: string;
   fetch?: typeof globalThis.fetch;
+  /** Where `apiKeyEnv` / `baseURLEnv` are read. Default `process.env`. */
+  env?: Record<string, string | undefined>;
 };
 
 export class OpenAICompatibleAdapter implements ModelAdapter {
@@ -191,13 +231,26 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
   private readonly profileName: string;
   private readonly profile: CompatProfile;
   private readonly apiKey: string | undefined;
+  private readonly credentialsFile: string | undefined;
   private readonly fetchFn: typeof globalThis.fetch;
 
   constructor(opts: CompatAdapterOptions) {
+    const env = opts.env ?? process.env;
     this.profileName = opts.profile;
     this.profile = opts.config;
     this.provider = `${COMPAT_PROVIDER}:${opts.profile}`;
-    this.apiKey = opts.apiKey ?? (opts.config.apiKeyEnv ? process.env[opts.config.apiKeyEnv] || undefined : undefined);
+    this.credentialsFile = opts.config.credentialsFileEnv ? env[opts.config.credentialsFileEnv] || undefined : undefined;
+    this.fetchFn = opts.fetch ?? globalThis.fetch;
+    if (this.credentialsFile) {
+      this.apiKey = undefined;
+      return;
+    }
+    if (opts.config.baseURLEnv) {
+      const raw = env[opts.config.baseURLEnv] ?? "";
+      if (!raw.trim()) throw new Error(`${opts.config.baseURLEnv} is not set (needed for the "${opts.profile}" OpenAI-compatible profile${opts.profile === "kaggle" ? "; run `kaggle benchmarks auth` or set it from the Kaggle model proxy token" : ""})`);
+      this.profile = { ...opts.config, baseURL: issuedBase(raw, opts.config) };
+    }
+    this.apiKey = opts.apiKey ?? (opts.config.apiKeyEnv ? env[opts.config.apiKeyEnv] || undefined : undefined);
     if (!this.apiKey && opts.config.apiKeyEnv && !opts.config.apiKeyOptional) {
       throw new Error(`${opts.config.apiKeyEnv} is not set (needed for the "${opts.profile}" OpenAI-compatible profile)`);
     }
@@ -207,12 +260,20 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
   async step(req: StepRequest): Promise<StepResult> {
     const { profile, model } = parseCompatRef(req.model);
     if (profile !== this.profileName) throw new Error(`OpenAICompatibleAdapter(${this.profileName}) got a request for profile "${profile}"`);
-    const flags = profileFor(this.profile, model);
+    let conf = this.profile;
+    let apiKey = this.apiKey;
+    if (this.credentialsFile) {
+      const c = JSON.parse(readFileSync(this.credentialsFile, "utf8")) as { baseUri?: string; token?: string };
+      if (!c.baseUri || !c.token) throw new Error(`${this.credentialsFile}: expected {"baseUri", "token"}`);
+      conf = { ...conf, baseURL: issuedBase(c.baseUri, conf) };
+      apiKey = c.token;
+    }
+    const flags = profileFor(conf, model);
     const body = toChatRequest(req, model, this.provider, flags);
     const url = `${flags.baseURL.replace(/\/+$/, "")}/chat/completions`;
     const res = await this.fetchFn(url, {
       method: "POST",
-      headers: { "content-type": "application/json", ...(flags.headers ?? {}), ...(this.apiKey ? { authorization: `Bearer ${this.apiKey}` } : {}) },
+      headers: { "content-type": "application/json", ...(flags.headers ?? {}), ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) },
       body: JSON.stringify(body),
     });
     if (!res.ok) {
@@ -383,11 +444,15 @@ function usageOf(u: ChatCompletion["usage"]): Usage {
   if (!u) return { input_tokens: 0, output_tokens: 0 };
   const cached = u.prompt_tokens_details?.cached_tokens ?? u.prompt_cache_hit_tokens ?? 0;
   const reasoning = u.completion_tokens_details?.reasoning_tokens;
+  // Gateways that bill per call report it (the Kaggle model proxy: nanodollars per direction).
+  const c = (u as { cost?: Record<string, unknown> }).cost;
+  const nanos = c && typeof c === "object" ? Object.entries(c).filter(([k, v]) => /nanodollars$/.test(k) && typeof v === "number").reduce((a, [, v]) => a + (v as number), 0) : 0;
   return {
     input_tokens: Math.max(0, (u.prompt_tokens ?? 0) - cached),
     output_tokens: u.completion_tokens ?? 0,
     cache_read_tokens: cached,
     ...(reasoning !== undefined ? { reasoning_tokens: reasoning } : {}),
+    ...(nanos > 0 ? { cost_usd: Math.round(nanos) / 1e9 } : {}),
   };
 }
 

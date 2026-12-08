@@ -81,6 +81,8 @@ export type Credential = {
   envVars: string[];
   /** A missing key is acceptable (local endpoints). */
   optional: boolean;
+  /** Env vars naming a credentials file that also satisfies the check (short-lived keys renewed during a run). */
+  fileEnvVars?: string[];
 };
 
 /** Which env var(s) a live call for this ref needs. Never reads the values. */
@@ -96,14 +98,14 @@ export async function credentialFor(ref: ModelRef, opts: AdapterOptions = {}): P
     case "openai-compatible": {
       const { resolveProfile } = await import("./openai-compatible.ts");
       const prof = resolveProfile(p.profile!, opts.openaiCompatible);
-      return { key: `openai-compatible:${p.profile}`, envVars: prof.apiKeyEnv ? [prof.apiKeyEnv] : [], optional: prof.apiKeyEnv === null || prof.apiKeyOptional === true };
+      return { key: `openai-compatible:${p.profile}`, envVars: prof.apiKeyEnv ? [prof.apiKeyEnv] : [], optional: prof.apiKeyEnv === null || prof.apiKeyOptional === true, ...(prof.credentialsFileEnv ? { fileEnvVars: [prof.credentialsFileEnv] } : {}) };
     }
   }
 }
 
 /** True when the env holds a usable key for this credential (or none is needed). */
 export function hasCredential(c: Credential, env: Record<string, string | undefined> = process.env): boolean {
-  return c.optional || c.envVars.some((v) => !!env[v]);
+  return c.optional || c.envVars.some((v) => !!env[v]) || (c.fileEnvVars ?? []).some((v) => !!env[v]);
 }
 
 /**

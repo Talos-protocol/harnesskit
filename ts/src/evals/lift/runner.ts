@@ -191,6 +191,12 @@ export async function runExperiment(opts: LiftRunOptions): Promise<LiftResults> 
         say(`${task.id} · ${cell.agent.id}/${cell.condition} · ${cell.model} · trial ${trial}`);
         const ws = await bench.prepare(task, runDir);
         const run = await cell.runner.run({ task, workspace: ws, condition: cell.condition, model: cell.model, seed, runDir: join(runDir, "agent"), timeoutMs: opts.timeoutMs ?? 60 * 60 * 1000, ...(bench.harnessFor ? { harness: bench.harnessFor(task) } : {}) });
+        if (run.error && PROVIDER_REFUSAL.test(run.error)) {
+          // The provider refused the call (quota, rate limit): an infrastructure failure, not a result.
+          say(`model provider refused (${run.error.slice(0, 160)}); trial not recorded, stopping. Resume later with the same command.`);
+          if (!opts.keepWorkspaces) rmSync(runDir, { recursive: true, force: true });
+          break outer;
+        }
         const prediction = await bench.collect(task, ws, run.final_text).catch(() => null);
         const violations = bench.guarantees?.(task, ws, prediction, run.final_text) ?? [];
         // Keep the trajectories next to the run (durable journals in <ws>/.harness, benchmark
@@ -215,6 +221,9 @@ export async function runExperiment(opts: LiftRunOptions): Promise<LiftResults> 
   await gradePending(e, bench, dir, say);
   return writeResults(e, file, bench, cells.map((c) => c.runner), root, `node ts/src/evals/cli.ts lift run ${repoRel(file)}`);
 }
+
+/** Errors that mean the model provider refused service (quota, rate limit, billing), not that the agent failed. */
+export const PROVIDER_REFUSAL = /HTTP 429|quota|rate.?limit|insufficient.?(credit|balance|funds)|billing/i;
 
 /** Grade every recorded-but-ungraded prediction with the official grader, one batch per (agent, condition, model, trial). */
 export async function gradePending(e: Experiment, bench: Benchmark, dir: string, say: (m: string) => void = () => {}): Promise<number> {

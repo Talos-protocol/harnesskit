@@ -42,6 +42,8 @@ const zero = (): TokenUsage => ({ input_tokens: 0, output_tokens: 0, cache_read_
 
 export function metricsOf(journals: string[], opts: { real_usage: boolean }): TrajectoryMetrics {
   const m: TrajectoryMetrics = { journals, steps: 0, tool_calls: 0, tool_errors: 0, denied: 0, gate_failures: 0, usage: zero(), usage_by_model: {}, cost_usd: null, cost_notes: [] };
+  // Per-call cost reported by a gateway that bills per call (e.g. the Kaggle model proxy).
+  const reported: Record<string, { usd: number; missing: boolean }> = {};
   for (const j of journals) {
     let events: Event[];
     try {
@@ -55,6 +57,10 @@ export function metricsOf(journals: string[], opts: { real_usage: boolean }): Tr
         const u = e.data["usage"] as Partial<TokenUsage> | undefined;
         const model = String(e.data["model"] ?? "unknown");
         const acc = (m.usage_by_model[model] ??= zero());
+        const rep = (reported[model] ??= { usd: 0, missing: false });
+        const c = (u as { cost_usd?: unknown } | undefined)?.cost_usd;
+        if (typeof c === "number" && Number.isFinite(c)) rep.usd += c;
+        else rep.missing = true;
         for (const k of ["input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"] as const) {
           const v = Number(u?.[k] ?? 0);
           acc[k] += v;
@@ -71,6 +77,12 @@ export function metricsOf(journals: string[], opts: { real_usage: boolean }): Tr
     let total = 0;
     let known = true;
     for (const [model, u] of Object.entries(m.usage_by_model)) {
+      const rep = reported[model];
+      if (rep && !rep.missing) {
+        total += rep.usd;
+        m.cost_notes.push(`${model}: cost reported by the endpoint on every call`);
+        continue;
+      }
       const c = costOf(model, u);
       m.cost_notes.push(...c.notes);
       if (c.usd === null) known = false;

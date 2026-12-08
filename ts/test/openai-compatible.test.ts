@@ -226,3 +226,54 @@ test("compat: cassette record then replay", async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("kaggle profile: the Kaggle model proxy, its URL and key from MODEL_PROXY_URL / MODEL_PROXY_API_KEY (as `kaggle benchmarks auth` writes them)", async () => {
+  const kaggle = resolveProfile("kaggle");
+  assert.equal(kaggle.apiKeyEnv, "MODEL_PROXY_API_KEY");
+  assert.equal(kaggle.baseURLEnv, "MODEL_PROXY_URL");
+  assert.equal(kaggle.tools, true);
+  const ref = parseCompatRef("openai-compatible:kaggle/anthropic/claude-sonnet-5-5");
+  assert.deepEqual(ref, { profile: "kaggle", model: "anthropic/claude-sonnet-5-5" });
+
+  const reply = { id: "x", choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: "OK" } }], usage: { prompt_tokens: 3, completion_tokens: 1 } };
+  for (const url of ["https://mp.kaggle.example/models", "https://mp.kaggle.example/models/openapi", "https://mp.kaggle.example/models/genai/"]) {
+    const { fetch, sent } = mockFetch([reply]);
+    const a = new OpenAICompatibleAdapter({ profile: "kaggle", config: kaggle, apiKey: "k", fetch, env: { MODEL_PROXY_URL: url } });
+    const r = await a.step(req("openai-compatible:kaggle/anthropic/claude-sonnet-5-5", [{ role: "user", parts: [{ type: "text", text: "hi" }] }], { tools: [] }));
+    assert.equal(sent[0]!.url, "https://mp.kaggle.example/models/openapi/chat/completions", url);
+    assert.equal(sent[0]!.body["model"], "anthropic/claude-sonnet-5-5");
+    assert.equal(sent[0]!.headers["authorization"], "Bearer k");
+    assert.equal("temperature" in sent[0]!.body, false, "the proxy rejects temperature for some models");
+    assert.equal(r.stop, "end_turn");
+  }
+  assert.throws(() => new OpenAICompatibleAdapter({ profile: "kaggle", config: kaggle, apiKey: "k", env: {} }), /MODEL_PROXY_URL is not set[\s\S]*kaggle benchmarks auth/);
+});
+
+test("kaggle profile: the proxy's own cost (nanodollars) becomes usage.cost_usd; a credentials file is re-read every step", async () => {
+  const kaggle = resolveProfile("kaggle");
+  const dir = mkdtempSync(join(tmpdir(), "hk-kaggle-"));
+  const creds = join(dir, "proxy.json");
+  const { writeFileSync } = await import("node:fs");
+  writeFileSync(creds, JSON.stringify({ baseUri: "https://one.example/models", token: "t1" }));
+  const reply = (n: number) => ({ id: "x", choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: "OK" } }], usage: { prompt_tokens: 454, completion_tokens: 66, cost: { input_tokens_cost_nanodollars: 908000 * n, output_tokens_cost_nanodollars: 660000 } } });
+  const { fetch, sent } = mockFetch([reply(1), reply(2)]);
+  const a = new OpenAICompatibleAdapter({ profile: "kaggle", config: kaggle, fetch, env: { MODEL_PROXY_CREDENTIALS_FILE: creds } });
+  const m = "openai-compatible:kaggle/anthropic/claude-sonnet-5@default";
+  const r1 = await a.step(req(m, [{ role: "user", parts: [{ type: "text", text: "hi" }] }], { tools: [] }));
+  assert.equal(r1.usage.cost_usd, 0.001568);
+  writeFileSync(creds, JSON.stringify({ baseUri: "https://two.example/models/openapi", token: "t2" }));
+  await a.step(req(m, [{ role: "user", parts: [{ type: "text", text: "hi" }] }], { tools: [] }));
+  assert.equal(sent[0]!.url, "https://one.example/models/openapi/chat/completions");
+  assert.equal(sent[0]!.headers["authorization"], "Bearer t1");
+  assert.equal(sent[1]!.url, "https://two.example/models/openapi/chat/completions");
+  assert.equal(sent[1]!.headers["authorization"], "Bearer t2");
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("kaggle profile: a credentials file alone satisfies the credential check", async () => {
+  const { credentialFor, hasCredential } = await import("../src/adapters/index.ts");
+  const c = await credentialFor("openai-compatible:kaggle/google/gemini-3-flash-preview");
+  assert.equal(hasCredential(c, {}), false);
+  assert.equal(hasCredential(c, { MODEL_PROXY_API_KEY: "k" }), true);
+  assert.equal(hasCredential(c, { MODEL_PROXY_CREDENTIALS_FILE: "/tmp/x.json" }), true);
+});
