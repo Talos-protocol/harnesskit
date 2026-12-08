@@ -1,0 +1,7 @@
+{
+  "experiment": "lab-loop-v2b-research-modal",
+  "prereg_sha256": "825939fc314dd2d3c69421c4d3ff33b310727ed5fbd7d031e9a9255ff4000085",
+  "locked_at": "2026-12-08T17:03:23.427Z",
+  "git_sha": "4e29c97c834b866eb9963c06f024b92d802a616b",
+  "file": "evals/experiments/lab-loop-v2b-research-modal.json"
+}

@@ -78,7 +78,27 @@ export type LoopAssist = {
    * failed tool call or feedback (where thinking pays), `routine` elsewhere.
    */
   effort?: { plan: Effort; routine: Effort };
+  /**
+   * A decision point after each step whose tool calls ran without a submission
+   * (kernel/decisions.ts). A nudge is appended to the step's last tool result,
+   * at the end of the context, so the cached prefix is untouched. The caller
+   * journals the decision.
+   */
+  step?: (o: StepObservation) => Promise<StepDecision | undefined>;
 };
+
+/** After a model step whose tool calls ran, when the phase has not been submitted (the `step` decision point, kernel/decisions.ts). */
+export type StepObservation = {
+  phase: string;
+  /** 1-based number of the step that just finished. */
+  step: number;
+  maxSteps: number;
+  /** Tool calls so far in this loop, by name. */
+  calls: Record<string, number>;
+  /** Failed tool calls so far in this loop. */
+  errors: number;
+};
+export type StepDecision = { action: "continue" } | { action: "nudge"; text: string };
 
 export type LoopOutcome = "end_turn" | "submitted" | "budget_exhausted" | "refusal" | "max_tokens";
 
@@ -151,6 +171,8 @@ export async function runLoop(ctx: DurableContext, cfg: LoopConfig): Promise<Loo
   const assist = cfg.assist ?? {};
   let lastPrint = "";
   let repeats = 0;
+  const callCounts: Record<string, number> = {};
+  let errorCount = 0;
   // The first step plans; so does a step that follows feedback (a loop continued after a gate) or a failure.
   let think = true;
 
@@ -221,6 +243,8 @@ export async function runLoop(ctx: DurableContext, cfg: LoopConfig): Promise<Loo
         ({ content, is_error: isError } = await runToolCall(ctx, tools, call, { phase, step, hooks: cfg.hooks, redact }));
       }
       if (isError) think = true;
+      callCounts[call.name] = (callCounts[call.name] ?? 0) + 1;
+      if (isError) errorCount++;
       const part: ToolResultPart = { type: "tool_result", call_id: call.id, content: [{ type: "text", text: content }], is_error: isError };
       resultParts.push(part);
       if (!isError && tools.get(call.name)?.terminal && !submitted) submitted = { name: call.name, input: call.input };
@@ -231,6 +255,13 @@ export async function runLoop(ctx: DurableContext, cfg: LoopConfig): Promise<Loo
       const note = `[harness] ${left} step${left === 1 ? "" : "s"} left in this phase.${assist.budgetWarning.submit ? ` Wrap up and call ${assist.budgetWarning.submit} before they run out.` : " Wrap up now."}`;
       last.content = [...last.content, { type: "text", text: note }];
       if (left === assist.budgetWarning.at) ctx.emit("budget.warning", { phase, kind: "steps", left });
+    }
+    if (assist.step && !submitted) {
+      const d = await assist.step({ phase, step: step + 1, maxSteps: cfg.budgets.max_steps, calls: { ...callCounts }, errors: errorCount });
+      if (d?.action === "nudge") {
+        const last = resultParts.at(-1) as ToolResultPart;
+        last.content = [...last.content, { type: "text", text: d.text }];
+      }
     }
     const toolMessage: Message = { role: "tool", parts: resultParts };
     messages.push(toolMessage);

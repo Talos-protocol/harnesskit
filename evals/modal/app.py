@@ -85,6 +85,7 @@ def serve():
         "--enable-auto-tool-choice", "--tool-call-parser", TOOL_PARSER,
         "--max-model-len", str(MAX_MODEL_LEN),
         "--gpu-memory-utilization", "0.95",
+        "--enable-prompt-tokens-details",  # report cached prompt tokens, so fresh prefill can be measured
     ]  # fmt: skip
     print("starting:", " ".join(c if "API" not in c and c != os.environ["MODAL_LLM_API_KEY"] else "<key>" for c in cmd), flush=True)
     proc = subprocess.Popen(cmd)

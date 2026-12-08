@@ -30,6 +30,7 @@ import {
   type ToolCallRecord,
 } from "./harness.ts";
 import { coercePayload, validatePayload } from "./schema.ts";
+import { decide, type Decider } from "./decisions.ts";
 
 /**
  * HarnessSession (design doc 15 §3): one run of one harness over one
@@ -96,7 +97,7 @@ export type OpenOptions<I> = {
  * harness's `skills`, `memory`, `context`, `tools` set). Fixed for the run.
  */
 export type Integration = {
-  context: { budgetTokens: number; clearAfterTurns: number; offloadChars: number };
+  context: { budgetTokens: number; clearAfterTurns: number; offloadChars: number; clearBatch: number };
   deferAbove?: { tools?: number; schemaTokens?: number };
   /** The served skills' index (`## Skills` + one line per skill), or "". */
   skillIndex: string;
@@ -217,6 +218,8 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
   private readonly integrated: Integration | null;
   /** `run.started` fields for the integration (memory snapshot, skills hash, context settings). */
   private readonly integrationManifest: Record<string, unknown>;
+  /** Answers the run's decision points (spec.decisions); undefined keeps the kernel's fixed behaviour. */
+  readonly decider: Decider | undefined;
 
   /**
    * Create a session, or resume the run in its run dir. Records the
@@ -283,6 +286,7 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
     this.readOnly = opts.readOnly === true;
     if (this.readOnly) this.kase.flush = () => {};
     this.state = harness.spec.state(opts.input);
+    this.decider = harness.spec.decisions?.(opts.input);
     const manifest: Record<string, unknown> = {};
     this.skillSet = this.loadSkills(opts, manifest);
     this.memory = this.attachMemory(opts, manifest);
@@ -334,14 +338,16 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
     if (recorded && opts.contextBudgetTokens !== undefined && opts.contextBudgetTokens !== recorded.budget_tokens) {
       throw new Error(`run ${this.runId} runs with a context budget of ${recorded.budget_tokens} tokens; it cannot be reopened with ${opts.contextBudgetTokens}`);
     }
+    const c = { ...spec.context, ...(spec.context?.forInput?.(opts.input) ?? {}) };
     const settings: ContextSettings = recorded ?? {
-      budget_tokens: opts.contextBudgetTokens ?? spec.context?.budgetTokens ?? DEFAULT_CONTEXT.budgetTokens,
-      clear_after_turns: spec.context?.clearAfterTurns ?? DEFAULT_CONTEXT.clearAfterTurns,
-      offload_chars: spec.context?.offloadChars ?? DEFAULT_CONTEXT.offloadChars,
+      budget_tokens: opts.contextBudgetTokens ?? c.budgetTokens ?? DEFAULT_CONTEXT.budgetTokens,
+      clear_after_turns: c.clearAfterTurns ?? DEFAULT_CONTEXT.clearAfterTurns,
+      offload_chars: c.offloadChars ?? DEFAULT_CONTEXT.offloadChars,
+      ...(c.clearBatch && c.clearBatch > 1 ? { clear_batch: c.clearBatch } : {}),
     };
     manifest["context"] = settings;
     return {
-      context: { budgetTokens: settings.budget_tokens, clearAfterTurns: settings.clear_after_turns, offloadChars: settings.offload_chars },
+      context: { budgetTokens: settings.budget_tokens, clearAfterTurns: settings.clear_after_turns, offloadChars: settings.offload_chars, clearBatch: settings.clear_batch ?? 1 },
       ...(spec.tools?.deferAbove ? { deferAbove: spec.tools.deferAbove } : {}),
       skillIndex: this.skillSet ? skillIndexText(this.skillSet.served) : "",
       untrustedInput: spec.memory?.untrustedInput === true,
@@ -485,6 +491,7 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
     if (!id) throw new Error("no active phase");
     const s = this.agentPhase(id).submit;
     const base = submitTool(s.name, s.description, s.schema, s.validate);
+    const repair = s.repair ? (x: unknown) => s.repair!(x, this.input) : (x: unknown) => x;
     // The whole schema is checked for both drivers: a service client is arbitrary, and a model the harness
     // was not tuned on sends wrong shapes too (a list as a quoted string). Unambiguous shapes are repaired
     // first (coercePayload; `settle` applies the same repair to the payload the gates see).
@@ -492,7 +499,7 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
     return {
       ...base,
       async run(input, c) {
-        const fixed = coercePayload(base.spec.input_schema, input);
+        const fixed = repair(coercePayload(base.spec.input_schema, input));
         const problem = validatePayload(base.spec.input_schema, fixed);
         if (problem) return { content: `Not accepted: ${problem}${embedded ? `. Send the fields exactly as the tool's schema describes, then call ${s.name} again.` : ""}`, is_error: true };
         return base.run(fixed, c);
@@ -574,6 +581,7 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
       },
       step: (name, input, fn, opts) => this.ctx.activity(name, input, fn, opts),
       verdict: (gate, pass, evidence, phase) => this.recordVerdict(phase ?? this.label ?? "run", gate, pass, evidence),
+      decide: (point, obs) => decide(this.ctx, this.decider, point, obs),
       event: (type, data) => {
         if (!DOMAIN_EVENTS.has(type)) throw new Error(`${spec.name}: ${type} is a kernel lifecycle event; recipes may write ${[...DOMAIN_EVENTS].join(", ")}`);
         this.ctx.emit(type, data);
@@ -631,12 +639,18 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
     if (attempt.messages) cur.log = toolCallsOf(attempt.messages);
     this.ctx.emit("phase.finished", { phase: cur.label, outcome: attempt.outcome, steps: attempt.steps });
     if (attempt.payload === undefined) throw new PhaseFailed(cur.label, `ended with ${attempt.outcome} without calling ${phase.submit.name}`);
-    const payload = coercePayload(submitTool(phase.submit.name, phase.submit.description, phase.submit.schema).spec.input_schema, attempt.payload);
+    const coerced = coercePayload(submitTool(phase.submit.name, phase.submit.description, phase.submit.schema).spec.input_schema, attempt.payload);
+    const payload = phase.submit.repair ? phase.submit.repair(coerced, this.input) : coerced;
     for (const gate of phase.gates ?? []) {
       const r = await gate.check(this.sctx, payload);
       this.recordVerdict(cur.label, gate.id, r.pass, r.evidence);
       if (!r.pass) {
         const max = this.budgets(cur.id).maxAttempts ?? 1;
+        const d = await decide(this.ctx, this.decider, "gate", { phase: cur.label, gate: gate.id, attempt: cur.attempt, maxAttempts: max, evidence: r.evidence ?? {} });
+        if (d?.action === "accept") {
+          this.recordVerdict(cur.label, `${gate.id}.accepted`, true, { reason: d.reason });
+          continue;
+        }
         if (cur.attempt >= max) throw new PhaseFailed(cur.label, phase.exhausted?.(this.sctx) ?? `gate ${gate.id} still failing after ${max} attempt(s)`);
         cur.attempt++;
         cur.calls = 0;

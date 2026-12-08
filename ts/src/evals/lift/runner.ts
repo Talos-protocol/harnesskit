@@ -149,6 +149,7 @@ export async function runExperiment(opts: LiftRunOptions): Promise<LiftResults> 
     const runner = (opts.agentFactory ?? makeAgent)(spec);
     for (const model of e.models)
       for (const condition of spec.conditions) {
+        if (e.run_conditions && !e.run_conditions.includes(condition)) continue;
         try {
           await runner.check(condition, model);
           cells.push({ agent: spec, runner, condition, model });

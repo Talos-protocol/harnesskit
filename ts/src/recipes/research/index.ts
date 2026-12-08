@@ -8,6 +8,7 @@ import type { NodeState, Plan, PlanNode, PlanState, StepCatalog } from "../../or
 import { gates, tap, verifyEvidence, type Evidence } from "../../verify/index.ts";
 import type { MemoryMode } from "../../memory/index.ts";
 import { RECIPE_MEMORY_MODE } from "../platform.ts";
+import { RuleDecider } from "../../kernel/decisions.ts";
 import { acceptsHostResults, researchTools, restoreHostSources, type Document, type SourceProvider, type SourceType } from "./sources.ts";
 
 /** The quote and citation checks moved to verify (gates `research.quotes`, `research.citations`); re-exported for existing imports. */
@@ -38,7 +39,7 @@ export { citationProblems, contentTerms, normalizeForMatch, relevanceProblem, RE
  * -> write) for `renderPlan`.
  */
 
-export const HARNESS_VERSION = "0.6.0";
+export const HARNESS_VERSION = "0.7.0";
 
 const TIERS = {
   lookup: { researchers: 1, waves: 1, calls: 8 },
@@ -105,6 +106,21 @@ export type ResearchCase = {
  * reason to withhold the answer.
  */
 export type ResearchStrategy = "pipeline" | "adaptive";
+
+const adaptive = (i: ResearchInput) => i.strategy === "adaptive";
+
+/**
+ * The adaptive strategy's decision points (kernel/decisions.ts), as rules. A non-answer gets one
+ * corrective message; an empty answer is never accepted; quotes that do not verify are accepted without a same-conversation retry
+ * (retries never rescued a wrong answer, design doc 19). Measured and rejected in the loop v2 lab:
+ * step nudges (nudged runs did worse) and fresh attempts of the same model with a vote (15 of 15
+ * repeated the first answer).
+ */
+const ANSWER_DECIDER = () => new RuleDecider({ retryKinds: ["non_answer"], maxRetries: 1, neverAccept: ["empty"] });
+
+/** An answer that says the answer was not found. Grading counts it wrong, so it is never the final answer if another exists. */
+export const NON_ANSWER = /\b(not (specified|mentioned|available|found|provided|stated|given|known|determinable)|unknown|no (information|record|data|answer)|cannot be (determined|found)|unable to (determine|find)|insufficient (information|data))\b/i;
+const isNonAnswer = (a: string) => !a.trim() || (a.length <= 120 && NON_ANSWER.test(a));
 
 export type ResearchOutcome = { outcome: "success" | "failed" | "crashed" | "suspended"; reason?: string; runId: string; runDir: string; case: ResearchCase; report?: string };
 
@@ -243,7 +259,7 @@ export function cleanAnswer(raw: string): string {
 const answerGate: Gate<ResearchInput, ResearchCase, ResearchState, AnswerOut> = {
   id: "answer.supported",
   async check(s, out) {
-    if (!cleanAnswer(out.answer)) return { pass: false, evidence: { empty: true }, feedback: "The answer is empty. Give your best-supported answer in the shortest form, then call submit_answer again." };
+    if (!cleanAnswer(out.answer)) return { pass: false, evidence: { empty: true, kind: "empty" }, feedback: "The answer is empty. Give your best-supported answer in the shortest form, then call submit_answer again." };
     const res = await s.step(
       "claims.verify",
       { attempt: s.attempt, claims: out.claims },
@@ -261,10 +277,17 @@ const answerGate: Gate<ResearchInput, ResearchCase, ResearchState, AnswerOut> = 
     );
     s.state.answerCheck = res;
     const evidence = { verified: res.claims.length, rejected: res.rejected.map((r) => r.reason) };
-    const allGood = res.rejected.length === 0 && res.claims.length > 0;
-    if (allGood || s.attempt >= 2) return { pass: true, evidence };
+    if (isNonAnswer(cleanAnswer(out.answer))) {
+      return {
+        pass: false,
+        evidence: { ...evidence, kind: "non_answer" },
+        feedback: `"${cleanAnswer(out.answer)}" says the answer was not found; that is never accepted as an answer. Give the most likely candidate from what you have read (or read one more source for the missing link), with a lower confidence if unsure, then call submit_answer again.`,
+      };
+    }
+    if (res.rejected.length === 0 && res.claims.length > 0) return { pass: true, evidence };
+    // The decider accepts this without a retry; the case records how well the answer is supported.
     const why = res.rejected.length ? res.rejected.map((r) => `- "${r.text}": ${r.reason}`).join("\n") : "- no claims were given";
-    return { pass: false, evidence, feedback: `Some quotes did not verify against the sources:\n${why}\nCopy each quote exactly from a source you fetched (fetch it again if needed), keep your answer if you still believe it, then call submit_answer again.` };
+    return { pass: false, evidence: { ...evidence, kind: "unverified" }, feedback: `Some quotes did not verify against the sources:\n${why}\nCopy each quote exactly from a source you fetched, then call submit_answer again.` };
   },
 };
 
@@ -283,8 +306,9 @@ export const researchHarness = defineHarness<ResearchInput, ResearchCase, Resear
   // this run proposes are untrusted. Researchers quote verbatim from pages read many turns earlier, so old tool
   // results stay in the context longer; web_fetch pages (4000-char windows) stay under the offload threshold.
   skills: { harness: "research" },
-  loop: (input) => (input.strategy === "adaptive" ? ADAPTIVE_ASSIST : undefined),
-  modelNotes: (input) => input.strategy === "adaptive",
+  loop: (input) => (adaptive(input) ? ADAPTIVE_ASSIST : undefined),
+  modelNotes: (input) => adaptive(input),
+  decisions: (input) => (adaptive(input) ? ANSWER_DECIDER() : undefined),
   memory: { untrustedInput: true },
   context: { budgetTokens: 100_000, clearAfterTurns: 12, offloadChars: 6_000 },
 
@@ -293,7 +317,7 @@ export const researchHarness = defineHarness<ResearchInput, ResearchCase, Resear
     s.state.today = s.input.today ?? (await s.step("clock.now", null, async () => new Date().toISOString(), { effect: "pure" })).slice(0, 10);
   },
 
-  start: (s) => (s.input.strategy === "adaptive" ? "answer" : "scope"),
+  start: (s) => (adaptive(s.input) ? "answer" : "scope"),
 
   phases: {
     // Adaptive strategy: search, read and answer in one conversation; code verifies the quotes afterwards.
@@ -307,6 +331,16 @@ export const researchHarness = defineHarness<ResearchInput, ResearchCase, Resear
       tools: (s) => researchTools(sources(s), { get: (url) => s.state.fetched.get(url), set: (url, d) => s.state.fetched.set(url, d) }),
       submit: {
         name: "submit_answer",
+        // Open models often send claims as a list of strings (9 of 48 runs in the loop v2 lab), which the
+        // schema rejected until the run ran out of steps. Keep them as claims without evidence: the
+        // answer stands and is marked unverified.
+        repair: (p: unknown, input: ResearchInput) => {
+          if (!adaptive(input) || !p || typeof p !== "object") return p;
+          const o = p as Record<string, unknown>;
+          const claims = o["claims"];
+          if (!Array.isArray(claims)) return p;
+          return { ...o, claims: claims.map((c) => (typeof c === "string" ? { text: c, evidence: [] } : c)) };
+        },
         description: "Submit the short final answer with the claims and verbatim quotes it rests on.",
         schema: {
           properties: {

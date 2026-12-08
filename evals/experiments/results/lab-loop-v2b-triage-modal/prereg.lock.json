@@ -1,0 +1,7 @@
+{
+  "experiment": "lab-loop-v2b-triage-modal",
+  "prereg_sha256": "f1d9ce0c012bae97c89399d9817cdd458fa1896abdb9ffd94dd78e0500897089",
+  "locked_at": "2026-12-08T17:03:33.642Z",
+  "git_sha": "4e29c97c834b866eb9963c06f024b92d802a616b",
+  "file": "evals/experiments/lab-loop-v2b-triage-modal.json"
+}

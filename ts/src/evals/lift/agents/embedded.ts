@@ -94,6 +94,10 @@ export class EmbeddedAgent implements AgentRunner {
 
   async check(condition: ConditionId, model: string): Promise<void> {
     if (!VERSIONS[this.recipe]) throw new NotBuiltError(`embedded recipe "${this.recipe}" has no lift driver yet (supported: ${Object.keys(VERSIONS).join(", ")})`);
+    if (this.variant !== undefined && this.variant !== "adaptive" && !(this.recipe === "coding" && /^candidates\d*$/.test(this.variant))) {
+      // An unknown strategy would silently run the recipe's default (pipeline) strategy.
+      throw new NotBuiltError(`embedded recipe "${this.recipe}" has no strategy "${this.variant}" (lab strategies such as adaptive2 were folded into adaptive at 0.7.0; rerun lab experiments from their recorded commit)`);
+    }
     if (condition.startsWith("ablation:")) throw new NotBuiltError(`${condition}: the ${this.recipe} recipe (v${VERSIONS[this.recipe]}) exposes no per-component switches yet; ablations need the kernel/recipes API`);
     await this.adapterFor(model);
   }

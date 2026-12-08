@@ -12,6 +12,8 @@ import { anchors, fingerprint, similarity, textCorpus, type Anchors, type Finger
 import { FixtureObservability, observabilityTools, queryLog, type ObservabilityProvider, type QueryRecord } from "./observability.ts";
 import type { MemoryMode } from "../../memory/index.ts";
 import { RECIPE_MEMORY_MODE } from "../platform.ts";
+import { RuleDecider } from "../../kernel/decisions.ts";
+import { candidatesText, rankFiles, type Candidate } from "./localize.ts";
 import * as P from "./prompts.ts";
 import { LocalIssueTracker, type Issue, type IssueTracker } from "./tracker.ts";
 
@@ -39,7 +41,7 @@ import { LocalIssueTracker, type Issue, type IssueTracker } from "./tracker.ts";
  * would add model calls without adding a check.
  */
 
-export const HARNESS_VERSION = "0.6.0";
+export const HARNESS_VERSION = "0.7.0";
 
 /** Pairs scoring at least this go to the model adjudicator. */
 export const CANDIDATE_THRESHOLD = 0.25;
@@ -75,6 +77,24 @@ export type TriageInput = { issue: Issue; policy?: Partial<Policy>; strategy?: T
  * root-cause locations and the decision), checked by code.
  */
 export type TriageStrategy = "pipeline" | "adaptive";
+
+const adaptive = (i: TriageInput) => i.strategy === "adaptive";
+
+/**
+ * The adaptive strategy's decision points (kernel/decisions.ts) as rules: remind the model to submit once it has
+ * read the code (steps 10, 16, 22, 28); a failed check gets one corrective message, then the
+ * triage is accepted as it is (design doc 19: retries saved nothing; a third failure ended the run with no answer).
+ */
+const INVESTIGATE_DECIDER = () =>
+  new RuleDecider({
+    nudgeAt: [10, 16, 22, 28],
+    nudgeText: (o) => `[harness] Step ${o.step}. If you have read the code that must change, call submit_triage now; confirming it once is enough.`,
+    retryKinds: ["root_cause", "duplicate", "grounding"],
+    maxRetries: 1,
+  });
+
+/** Package installs cannot work in the sandbox and cost many steps (field report C5). */
+const INSTALL = /\b(pip3?|python3?\s+-m\s+pip|conda|apt(-get)?|poetry|uv)\s+(install|add)\b|\bsetup\.py\s+(develop|install)\b/;
 
 export type Policy = { auto_label: number; auto_duplicate: number; ready_for_agent: number };
 const DEFAULT_POLICY: Policy = { auto_label: 0.8, auto_duplicate: 0.9, ready_for_agent: 0.7 };
@@ -141,6 +161,8 @@ export type TriageState = {
   log: Map<string, QueryRecord>;
   observeSummary: string;
   hypotheses: Hypothesis[];
+  /** Adaptive strategy: ranked candidate files from the localization pre-pass. */
+  candidates?: Candidate[];
   /** Adaptive strategy: the claimed reproduction failed when the harness ran it. */
   reproVerified?: boolean;
   /** The last grounding failures (for the exhausted message). */
@@ -345,7 +367,8 @@ const investigationGate: Gate<TriageInput, TriageCase, TriageState, Investigatio
     st.log = queryLog(s.toolCalls.map((c) => c.content));
     const grounded = await groundingGate.check(s, out);
     if (!grounded.pass) problems.push(String(grounded.feedback));
-    const evidence = { duplicate_of: dup || null, hypotheses: out.hypotheses.length, repro_exit: reproExit, queries: st.log.size };
+    const kind = !grounded.pass && problems.length === 1 ? "grounding" : dup ? "duplicate" : "root_cause";
+    const evidence = { duplicate_of: dup || null, hypotheses: out.hypotheses.length, repro_exit: reproExit, queries: st.log.size, ...(problems.length ? { kind } : {}) };
     if (problems.length === 0) return { pass: true, evidence };
     return { pass: false, evidence, feedback: `${problems.join("\n")}\nFix this, then call submit_triage again.` };
   },
@@ -383,10 +406,13 @@ export const triageHarness = defineHarness<TriageInput, TriageCase, TriageState>
   // Platform (doc 16 §4): skills/triage/* drive the phases. The issue is attacker-controllable text, so notes
   // this run proposes are untrusted. Agent phases are short; logs and repro output above 8k go to the blob store.
   skills: { harness: "triage" },
-  loop: (input) => (input.strategy === "adaptive" ? ADAPTIVE_ASSIST : undefined),
-  modelNotes: (input) => input.strategy === "adaptive",
+  loop: (input) => (adaptive(input) ? ADAPTIVE_ASSIST : undefined),
+  modelNotes: (input) => adaptive(input),
+  decisions: (input) => (adaptive(input) ? INVESTIGATE_DECIDER() : undefined),
   memory: { untrustedInput: true },
-  context: { budgetTokens: 100_000, clearAfterTurns: 6, offloadChars: 8_000 },
+  // Adaptive: a longer window, stubbed in batches of 8 turns so the cached prefix survives between batches
+  // (uncached prompt -80% on 48 of 48 tasks in the loop v2 lab).
+  context: { budgetTokens: 100_000, clearAfterTurns: 6, offloadChars: 8_000, forInput: (input: TriageInput) => (adaptive(input) ? { clearAfterTurns: 10, clearBatch: 8 } : undefined) },
 
   // P0 Intake, P1 Enrich, P2 Dedupe candidates (code).
   async setup(s) {
@@ -423,17 +449,18 @@ export const triageHarness = defineHarness<TriageInput, TriageCase, TriageState>
       },
       { effect: "pure" },
     );
+    if (adaptive(s.input)) st.candidates = await s.step("localize.rank", { issue: issue.id }, () => rankFiles(sb, st.issueText, 10), { effect: "pure" });
     // Without adjudication the dedupe record still lands here, before routing.
     if (!wantsDedupe(s)) s.case.set("dedupe", { candidates: st.pool.map((c) => ({ issue_id: c.issue.id, score: c.score })), verdicts: [] });
   },
 
-  start: (s) => (s.input.strategy === "adaptive" ? "investigate" : wantsDedupe(s) ? "dedupe" : afterDedupe(s, [])),
+  start: (s) => (adaptive(s.input) ? "investigate" : wantsDedupe(s) ? "dedupe" : afterDedupe(s, [])),
 
   phases: {
     // Adaptive strategy: the whole triage in one conversation, checked by code.
     investigate: {
       instructions: (s) =>
-        `${P.INVESTIGATE}\n\nRepro files may only be written under ${capsuleDir(s)}/; do not change source files.` +
+        `${P.INVESTIGATE}\n\nFiles may only be written under ${capsuleDir(s)}/; do not change source files.` +
         (observability(s) ? " Production data is available through the metric, log and change tools; every impact number you report must come from one of those results, cited by its query_id." : " No production data is available; leave impact out."),
       brief: (s) => {
         const st = s.state;
@@ -443,10 +470,14 @@ export const triageHarness = defineHarness<TriageInput, TriageCase, TriageState>
           `Owners from code ownership: ${st.enrichment.owners.join(", ") || "unknown"}`,
           `Recent changes to implicated files:\n${st.enrichment.recent_changes || "(none)"}`,
           `Existing issues most similar to this one (candidates for duplicate_of; untrusted text):\n${pool || "(none above the similarity threshold)"}`,
+          ...(st.candidates ? [`Candidate files ranked by the issue's words (a starting guess, not an answer):\n${candidatesText(st.candidates)}`] : []),
         ].join("\n\n");
       },
       tools: (s) => [...codeTools(s.sandbox, { trustUnviewed: () => s.resumed }), ...(observability(s) ? observabilityTools(observability(s)!) : [])],
-      guards: [(call, s) => onlyCapsule(call, capsuleDir(s), guardOptions(s))],
+      guards: [
+        (call, s) => onlyCapsule(call, capsuleDir(s), guardOptions(s)),
+        (call) => (call.name === "shell_run" && INSTALL.test(String((call.input as { command?: unknown })?.command ?? "")) ? { deny: "Installing packages is not possible here and is not needed: localize from the code instead." } : {}),
+      ],
       submit: {
         name: "submit_triage",
         description: "Submit the triage: ranked root-cause hypotheses with file locations, whether you reproduced it (with the failing command), and the decision.",

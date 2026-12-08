@@ -41,11 +41,17 @@ Phase: classify. Produce the triage decision.
 - Every number in impact.metrics must come from one recorded query result. Give its query_id and its field: a JSON pointer into that query's result, e.g. /current_mean or /templates/0/count. The value must be the number at that pointer, copied or rounded to fewer decimals; a ratio may be given as a percent with unit "percent". Name the metric for what that field measures (current_mean is not baseline_mean, log lines are not users). Do not compute or estimate numbers.
 - Calibrate confidence honestly; low confidence routes the decision to a human.`;
 
+/**
+ * The adaptive strategy: investigate without a reproduction step, starting from ranked candidate files.
+ * Reproduction in the sandbox failed on missing dependencies in 89 of 216 runs and doubled the steps
+ * (design doc 19).
+ */
 export const INVESTIGATE = `${SHARED}
 
 Triage this issue in one pass, then call submit_triage once.
 1. Duplicates first. Compare the issue with the similar existing issues given below. It is a duplicate only when the failure mechanism is the same (matching stack frames, the same error, the same culprit), not when the wording is similar. A repeat of a request that was rejected (wontfix) is wontfix with duplicate_of set. If it is a duplicate, set duplicate_of and submit; no root cause is needed.
-2. Otherwise find where the problem lives. Start from the stack trace, file names and symbols in the issue; search for them; read the code. Rank up to 3 hypotheses, each with the file (path or path:line) you actually read.
-3. Reproduce only when it is cheap: one command, or one small script in the capsule directory, that fails (non-zero exit) the way the issue says, using what is already installed. Do not install packages or build a project to reproduce; if it is not cheap, set reproduced to false and move on. Set reproduced to true only if you ran the command and it failed; the harness runs it again to check.
-4. Decide. category: bug or enhancement. state: needs-info when the report lacks what only the reporter knows; ready-for-agent only when you reproduced it and are confident of the root cause; ready-for-human when it is actionable but needs judgement; wontfix for rejected or duplicate requests; needs-triage when you cannot judge severity. severity: s0 data loss, security or outage; s1 a major function broken for many users; s2 broken with a workaround or for few users; s3 minor. component: the area the root cause lives in (the directory under src/, or docs). owner: the team that owns that path, from the owners given.
-5. Give confidence 0-1 for severity and component honestly; low confidence sends the issue to a human.`;
+2. Otherwise find where the problem lives. A ranked list of candidate files (by the issue's words against file paths and the names they define) is given below as a starting point; it is a guess, not an answer. Start from the stack trace, file names and symbols in the issue and from the top candidates; search for them; read the code. Rank up to 3 hypotheses, each with the file (path or path:line) you actually read, the file that must change first.
+3. Do not try to reproduce the issue: set reproduced to false. Never install packages.
+4. Decide. category: bug or enhancement. state: needs-info when the report lacks what only the reporter knows; ready-for-human when it is actionable but needs judgement; wontfix for rejected or duplicate requests; needs-triage when you cannot judge severity. severity: s0 data loss, security or outage; s1 a major function broken for many users; s2 broken with a workaround or for few users; s3 minor. component: the area the root cause lives in (the directory under src/, or docs). owner: the team that owns that path, from the owners given.
+5. Give confidence 0-1 for severity and component honestly; low confidence sends the issue to a human.
+Submit as soon as you have read the code that must change: confirming it once is enough.`;
