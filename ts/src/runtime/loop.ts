@@ -87,7 +87,18 @@ export type LoopAssist = {
   step?: (o: StepObservation) => Promise<StepDecision | undefined>;
 };
 
-import type { StepDecision, StepObservation } from "../kernel/decisions.ts";
+/** After a model step whose tool calls ran, when the phase has not been submitted (the `step` decision point, kernel/decisions.ts). */
+export type StepObservation = {
+  phase: string;
+  /** 1-based number of the step that just finished. */
+  step: number;
+  maxSteps: number;
+  /** Tool calls so far in this loop, by name. */
+  calls: Record<string, number>;
+  /** Failed tool calls so far in this loop. */
+  errors: number;
+};
+export type StepDecision = { action: "continue" } | { action: "nudge"; text: string };
 
 export type LoopOutcome = "end_turn" | "submitted" | "budget_exhausted" | "refusal" | "max_tokens";
 

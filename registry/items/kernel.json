@@ -11,6 +11,10 @@
       "target": "kernel/index.ts"
     },
     {
+      "path": "kernel/decisions.ts",
+      "target": "kernel/decisions.ts"
+    },
+    {
       "path": "kernel/harness.ts",
       "target": "kernel/harness.ts"
     },

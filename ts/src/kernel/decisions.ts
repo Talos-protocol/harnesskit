@@ -16,18 +16,9 @@ import type { DurableContext } from "../durable/context.ts";
  * decider.
  */
 
-/** After a model step whose tool calls ran, when the phase has not been submitted. */
-export type StepObservation = {
-  phase: string;
-  /** 1-based number of the step that just finished. */
-  step: number;
-  maxSteps: number;
-  /** Tool calls so far in this loop, by name. */
-  calls: Record<string, number>;
-  /** Failed tool calls so far in this loop. */
-  errors: number;
-};
-export type StepDecision = { action: "continue" } | { action: "nudge"; text: string };
+import type { StepDecision, StepObservation } from "../runtime/loop.ts";
+
+export type { StepDecision, StepObservation };
 
 /** A gate failed on a submission. */
 export type GateObservation = {

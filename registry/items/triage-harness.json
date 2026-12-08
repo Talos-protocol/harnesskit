@@ -23,6 +23,10 @@
       "target": "triage/github.ts"
     },
     {
+      "path": "recipes/triage/localize.ts",
+      "target": "triage/localize.ts"
+    },
+    {
       "path": "recipes/triage/observability.ts",
       "target": "triage/observability.ts"
     },
@@ -49,7 +53,8 @@
     "code-tools",
     "kernel",
     "verify",
-    "recipe-defaults"
+    "recipe-defaults",
+    "memory"
   ],
   "docs": "docs/design/05-harnesses/bug-triage.md"
 }
