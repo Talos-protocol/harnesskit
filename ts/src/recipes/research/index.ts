@@ -112,20 +112,15 @@ const adaptive = (i: ResearchInput) => i.strategy === "adaptive" || i.strategy =
 
 /**
  * Lab (loop v2, `"adaptive2"`): the decision points of the answer phase, as rules.
- * - step: remind the model to submit once it may have the answer (steps 8, 12, 16, 20);
  * - gate: a non-answer gets one corrective message; quotes that do not verify are accepted
- *   without a same-conversation retry (retries never rescued a wrong answer, field report E4);
- * - attempt: an answer in doubt (non-answer, failed quotes, confidence < 0.7) starts a fresh,
- *   differently-framed conversation, up to 3 in all, and the `vote` phase picks the answer.
+ *   without a same-conversation retry (retries never rescued a wrong answer, field report E4).
+ * Lab round 1 also tried step nudges (steps 8, 12, 16, 20) and fresh, differently framed
+ * attempts with a vote. Both were dropped: with one model, 15 of 15 fresh attempts repeated
+ * the first answer (+65% tokens on those tasks), and nudged runs did worse than v1 (4 vs 9
+ * right on the same 22 tasks). The `attempt` point and the `vote` phase stay for a decider
+ * that can make attempts differ (another model, another starting source).
  */
-const V2_DECIDER = () =>
-  new RuleDecider({
-    nudgeAt: [8, 12, 16, 20],
-    nudgeText: (o) => `[harness] Step ${o.step}. If the sources you have read already contain the answer, call submit_answer now with your quotes; search further only for a link in the chain that is still missing.`,
-    retryKinds: ["non_answer", "empty"],
-    maxRetries: 1,
-    freshAttempt: { maxAttempts: 3, minConfidence: 0.7 },
-  });
+const V2_DECIDER = () => new RuleDecider({ retryKinds: ["non_answer", "empty"], maxRetries: 1 });
 
 /** How each fresh attempt is told to work, so attempts are not copies of each other. */
 const FRESH_FRAMES = [
@@ -354,6 +349,16 @@ export const researchHarness = defineHarness<ResearchInput, ResearchCase, Resear
       tools: (s) => researchTools(sources(s), { get: (url) => s.state.fetched.get(url), set: (url, d) => s.state.fetched.set(url, d) }),
       submit: {
         name: "submit_answer",
+        // Lab (adaptive2): open models often send claims as a list of strings (19% of runs in lab round 1,
+        // both loops), which the schema rejected until the run ran out of steps. Keep them as claims
+        // without evidence: the answer stands and is marked unverified.
+        repair: (p: unknown, input: ResearchInput) => {
+          if (input.strategy !== "adaptive2" || !p || typeof p !== "object") return p;
+          const o = p as Record<string, unknown>;
+          const claims = o["claims"];
+          if (!Array.isArray(claims)) return p;
+          return { ...o, claims: claims.map((c) => (typeof c === "string" ? { text: c, evidence: [] } : c)) };
+        },
         description: "Submit the short final answer with the claims and verbatim quotes it rests on.",
         schema: {
           properties: {

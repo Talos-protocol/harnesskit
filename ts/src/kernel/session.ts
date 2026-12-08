@@ -491,6 +491,7 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
     if (!id) throw new Error("no active phase");
     const s = this.agentPhase(id).submit;
     const base = submitTool(s.name, s.description, s.schema, s.validate);
+    const repair = s.repair ? (x: unknown) => s.repair!(x, this.input) : (x: unknown) => x;
     // The whole schema is checked for both drivers: a service client is arbitrary, and a model the harness
     // was not tuned on sends wrong shapes too (a list as a quoted string). Unambiguous shapes are repaired
     // first (coercePayload; `settle` applies the same repair to the payload the gates see).
@@ -498,7 +499,7 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
     return {
       ...base,
       async run(input, c) {
-        const fixed = coercePayload(base.spec.input_schema, input);
+        const fixed = repair(coercePayload(base.spec.input_schema, input));
         const problem = validatePayload(base.spec.input_schema, fixed);
         if (problem) return { content: `Not accepted: ${problem}${embedded ? `. Send the fields exactly as the tool's schema describes, then call ${s.name} again.` : ""}`, is_error: true };
         return base.run(fixed, c);
@@ -638,7 +639,8 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
     if (attempt.messages) cur.log = toolCallsOf(attempt.messages);
     this.ctx.emit("phase.finished", { phase: cur.label, outcome: attempt.outcome, steps: attempt.steps });
     if (attempt.payload === undefined) throw new PhaseFailed(cur.label, `ended with ${attempt.outcome} without calling ${phase.submit.name}`);
-    const payload = coercePayload(submitTool(phase.submit.name, phase.submit.description, phase.submit.schema).spec.input_schema, attempt.payload);
+    const coerced = coercePayload(submitTool(phase.submit.name, phase.submit.description, phase.submit.schema).spec.input_schema, attempt.payload);
+    const payload = phase.submit.repair ? phase.submit.repair(coerced, this.input) : coerced;
     for (const gate of phase.gates ?? []) {
       const r = await gate.check(this.sctx, payload);
       this.recordVerdict(cur.label, gate.id, r.pass, r.evidence);

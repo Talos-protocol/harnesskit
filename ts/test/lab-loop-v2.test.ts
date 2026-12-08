@@ -54,18 +54,14 @@ const run = (adapter: PhaseScriptAdapter, runId: string) =>
   runResearchAgent({ workdir: mkdtempSync(join(tmpdir(), "hk-v2-")), question: Q, sources: new FixtureSources(DOCS), models: { main: "scripted:oracle" }, adapter, runId, today: "2026-12-08", strategy: "adaptive2" });
 const claim = (quote: string) => [{ text: "t", evidence: [{ url: "https://d/tucson", quote }] }];
 
-test("research v2: an answer in doubt starts a fresh, differently framed conversation; the vote picks the best-supported answer", async () => {
+test("research v2 (round 2): a low-confidence answer stands; no fresh attempt is started", async () => {
   const adapter = new PhaseScriptAdapter({
     answer: [call("web_fetch", { url: "https://d/tucson" }), call("submit_answer", { answer: "Rillito Downs", confidence: 0.3, claims: claim("Tracks include Tucson Raceway Park and Rillito Downs."), explanation: "[c1]" })],
-    "answer.2": [
-      (req) => (assert.match(JSON.stringify(req.messages[0]), /innermost link first/), call("web_fetch", { url: "https://d/tucson" })),
-      call("submit_answer", { answer: "Tucson Raceway Park", confidence: 0.9, claims: claim("Tucson Raceway Park hosts NASCAR-sanctioned auto racing events."), explanation: "[c1]" }),
-    ],
   });
   const out = await run(adapter, "v2a");
   assert.equal(out.outcome, "success", out.reason);
-  assert.equal(out.case.answer, "Tucson Raceway Park");
-  assert.equal(out.case.answer_support, "verified");
+  assert.equal(out.case.answer, "Rillito Downs");
+  assert.deepEqual([...new Set(adapter.seen.map((r) => /^\[phase:([\w.-]+)\]/.exec(r.system)![1]))], ["answer"]);
 });
 
 test("research v2: a non-answer gets one corrective message in the same conversation; unverified quotes are not retried", async () => {
@@ -75,13 +71,11 @@ test("research v2: a non-answer gets one corrective message in the same conversa
       call("submit_answer", { answer: "Not specified in the sources", confidence: 0.2, claims: [], explanation: "-" }),
       (req) => (assert.match(JSON.stringify(req.messages.at(-1)), /never accepted as an answer/), call("submit_answer", { answer: "Tucson Raceway Park", confidence: 0.9, claims: claim("NASCAR races weekly at Tucson Raceway Park."), explanation: "[c1]" })),
     ],
-    // The quote did not verify: accepted at once (no same-conversation retry), then a fresh attempt.
-    "answer.2": [call("submit_answer", { answer: "Tucson Raceway Park", confidence: 0.8, claims: claim("Tucson Raceway Park hosts NASCAR-sanctioned auto racing events."), explanation: "[c1]" })],
   });
   const out = await run(adapter, "v2b");
   assert.equal(out.outcome, "success", out.reason);
   assert.equal(out.case.answer, "Tucson Raceway Park");
-  assert.equal(out.case.answer_support, "verified");
+  assert.equal(out.case.answer_support, "unverified", "the made-up quote is accepted without a retry and flagged");
 });
 
 test("triage v2 pre-pass: files the issue names and files defining its symbols rank first; tests are demoted", async () => {
@@ -119,4 +113,14 @@ test("triage v2: candidates in the brief, package installs denied, a failing che
   const out = await runTriageAgent({ repo: ws, issue, trackerPath, models: { main: "scripted:oracle" }, adapter, runId: "t2", strategy: "adaptive2" });
   assert.equal(out.outcome, "success", out.reason);
   assert.equal(out.case.root_cause?.[0]?.locations[0], "src/export/nope.js", "accepted after one corrective retry, as submitted");
+});
+
+test("research v2 (round 2): claims sent as plain strings are kept as unverified claims, not rejected; no nudges", async () => {
+  const adapter = new PhaseScriptAdapter({
+    answer: [call("web_fetch", { url: "https://d/tucson" }), call("submit_answer", { answer: "Tucson Raceway Park", confidence: 0.8, claims: "['Tucson Raceway Park hosts NASCAR events', 'Kay was born in Tucson']", explanation: "x" })],
+  });
+  const out = await run(adapter, "v2c");
+  assert.equal(out.outcome, "success", out.reason);
+  assert.equal(out.case.answer, "Tucson Raceway Park");
+  assert.equal(out.case.answer_support, "unverified");
 });

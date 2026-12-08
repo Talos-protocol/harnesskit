@@ -69,6 +69,12 @@ export type SubmitSpec<P = any> = {
   schema: { properties: Record<string, JsonSchema>; required?: string[] } & JsonSchema;
   /** Extra semantic validation after the schema check: a problem sentence, or null. */
   validate?: (payload: P) => string | null;
+  /**
+   * Repair a submission's shape after the generic coercion and before the schema check (both drivers, and the payload gates see).
+   * For shapes models send often that are unambiguous for this recipe, e.g. a claim sent as a bare
+   * string becomes a claim without evidence, which the gate then judges, instead of a rejection.
+   */
+  repair?: (payload: unknown, input: any) => unknown;
 };
 
 export type Budgets = {

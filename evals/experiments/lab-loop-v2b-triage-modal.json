@@ -1,0 +1,232 @@
+{
+ "schema": "harnesskit-evals/experiment/0.1",
+ "id": "lab-loop-v2b-triage-modal",
+ "title": "Lab round 2: loop v2 vs. the current loop on a stratified SWE-bench Lite localization sample (open model on Modal)",
+ "status": "lab; exploratory, not confirmatory",
+ "run_conditions": [
+  "harnessed"
+ ],
+ "registered_at": "2026-12-08",
+ "registered_by": "HarnessKit maintainers",
+ "benchmark": {
+  "id": "swe-bench-lite-loc",
+  "version": "SWE-bench_Lite@6ec7bb89/test/file-localization",
+  "split": "test",
+  "task_selection": {
+   "method": "list",
+   "ids": [
+    "pytest-dev__pytest-7373",
+    "sympy__sympy-13647",
+    "matplotlib__matplotlib-24265",
+    "django__django-17051",
+    "scikit-learn__scikit-learn-13496",
+    "sphinx-doc__sphinx-8595",
+    "pytest-dev__pytest-8365",
+    "sympy__sympy-15345",
+    "pytest-dev__pytest-6116",
+    "sympy__sympy-17022",
+    "django__django-10914",
+    "sphinx-doc__sphinx-8627",
+    "django__django-16046",
+    "django__django-14608",
+    "django__django-15061",
+    "django__django-16816",
+    "django__django-12470",
+    "psf__requests-2674",
+    "pytest-dev__pytest-8906",
+    "pallets__flask-5063",
+    "sympy__sympy-20590",
+    "pylint-dev__pylint-7114",
+    "matplotlib__matplotlib-23913",
+    "django__django-11583"
+   ],
+   "exclude": []
+  }
+ },
+ "agents": [
+  {
+   "id": "hk-v1",
+   "kind": "embedded",
+   "recipe": "triage:adaptive",
+   "conditions": [
+    "bare",
+    "harnessed"
+   ]
+  },
+  {
+   "id": "hk-v2",
+   "kind": "embedded",
+   "recipe": "triage:adaptive2",
+   "conditions": [
+    "bare",
+    "harnessed"
+   ]
+  }
+ ],
+ "models": [
+  "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct"
+ ],
+ "trials": 1,
+ "seeds": [
+  1
+ ],
+ "hypotheses": [
+  {
+   "id": "H1-v2",
+   "statement": "Loop v2 (triage:adaptive2) resolves more tasks than the current loop (triage:adaptive) on this sample, with fewer tokens. Compared across agents by the lab's own paired analysis (McNemar exact, paired bootstrap); the lift runner's analysis sees only the harnessed cells.",
+   "agent": "hk-v2",
+   "compare": [
+    "bare",
+    "harnessed"
+   ],
+   "metric": "resolve_rate",
+   "direction": "greater",
+   "test": "mcnemar-exact",
+   "alpha": 0.05,
+   "confirmatory": true
+  }
+ ],
+ "primary_metric": {
+  "name": "resolve_rate_delta_v2_minus_v1",
+  "definition": "Paired per-task difference (v2 resolved - v1 resolved) over the sample; also post-stratified to the 12-08 round's difficulty mix. Grading as in lift-swe-bench-lite-loc-adaptive-modal."
+ },
+ "secondary_metrics": [
+  {
+   "name": "tokens",
+   "definition": "Total, fresh (uncached) prompt, cached prompt and output tokens per task (vLLM reports cached prompt tokens from this round on)."
+  },
+  {
+   "name": "steps_and_wall",
+   "definition": "Model calls and wall seconds per task."
+  },
+  {
+   "name": "decisions",
+   "definition": "v2 only: decision-point events (nudges, accepted gates, fresh attempts) per task."
+  }
+ ],
+ "sample_size": {
+  "tasks": 24,
+  "trials": 1,
+  "justification": "A lab sample sized to the remaining Modal credit (~$10): stratified by difficulty (from the 12-08 round: both arms right, one right, neither) and complexity (hop count or repository). It can show a large effect and the direction of tokens; it cannot confirm a small accuracy effect."
+ },
+ "lab_strata": {
+  "pytest-dev__pytest-7373": {
+   "difficulty": "easy",
+   "complexity": "pytest-dev"
+  },
+  "sympy__sympy-13647": {
+   "difficulty": "easy",
+   "complexity": "sympy"
+  },
+  "matplotlib__matplotlib-24265": {
+   "difficulty": "easy",
+   "complexity": "matplotlib"
+  },
+  "django__django-17051": {
+   "difficulty": "easy",
+   "complexity": "django"
+  },
+  "scikit-learn__scikit-learn-13496": {
+   "difficulty": "easy",
+   "complexity": "scikit-learn"
+  },
+  "sphinx-doc__sphinx-8595": {
+   "difficulty": "easy",
+   "complexity": "sphinx-doc"
+  },
+  "pytest-dev__pytest-8365": {
+   "difficulty": "easy",
+   "complexity": "pytest-dev"
+  },
+  "sympy__sympy-15345": {
+   "difficulty": "easy",
+   "complexity": "sympy"
+  },
+  "pytest-dev__pytest-6116": {
+   "difficulty": "medium",
+   "complexity": "pytest-dev"
+  },
+  "sympy__sympy-17022": {
+   "difficulty": "medium",
+   "complexity": "sympy"
+  },
+  "django__django-10914": {
+   "difficulty": "medium",
+   "complexity": "django"
+  },
+  "sphinx-doc__sphinx-8627": {
+   "difficulty": "medium",
+   "complexity": "sphinx-doc"
+  },
+  "django__django-16046": {
+   "difficulty": "medium",
+   "complexity": "django"
+  },
+  "django__django-14608": {
+   "difficulty": "medium",
+   "complexity": "django"
+  },
+  "django__django-15061": {
+   "difficulty": "medium",
+   "complexity": "django"
+  },
+  "django__django-16816": {
+   "difficulty": "medium",
+   "complexity": "django"
+  },
+  "django__django-12470": {
+   "difficulty": "medium",
+   "complexity": "django"
+  },
+  "psf__requests-2674": {
+   "difficulty": "unknown",
+   "complexity": "psf"
+  },
+  "pytest-dev__pytest-8906": {
+   "difficulty": "unknown",
+   "complexity": "pytest-dev"
+  },
+  "pallets__flask-5063": {
+   "difficulty": "unknown",
+   "complexity": "pallets"
+  },
+  "sympy__sympy-20590": {
+   "difficulty": "unknown",
+   "complexity": "sympy"
+  },
+  "pylint-dev__pylint-7114": {
+   "difficulty": "unknown",
+   "complexity": "pylint-dev"
+  },
+  "matplotlib__matplotlib-23913": {
+   "difficulty": "unknown",
+   "complexity": "matplotlib"
+  },
+  "django__django-11583": {
+   "difficulty": "unknown",
+   "complexity": "django"
+  }
+ },
+ "analysis": {
+  "paired_unit": "task",
+  "tests": [
+   "McNemar's exact test on paired resolved/unresolved outcomes, one-sided (harnessed > bare)",
+   "Paired bootstrap over tasks (B=10000, seed 20261208, percentile 95% CI) of the resolve-rate, cost and wall-time deltas"
+  ],
+  "bootstrap": {
+   "B": 10000,
+   "seed": 20261208,
+   "level": 0.95
+  },
+  "multiple_comparisons": "One confirmatory hypothesis; none needed."
+ },
+ "budget": {
+  "max_wall_hours": 3
+ },
+ "notes": [
+  "Both agents run the harnessed condition only; the bare arm is the 12-08 round's record on the same tasks and model (lift-swe-bench-lite-loc-adaptive-modal).",
+  "hk-v1 re-runs the current loop on the same tasks, so v1 now vs. v1 on 12-08 measures run-to-run noise at the model's default sampling (generation_config: temperature 0.7).",
+  "v2 unchanged from round 1 (pre-pass, no reproduction, no installs, one corrective retry then accept, step nudges, batched stubbing). Sample: 24 tasks not in round 1: 17 from the 12-08 round (stratified) and 7 never run before (difficulty unknown).",
+  "Search ignores .harnesskit/ in both arms (a bug fix shared by v1 and v2 in this lab)."
+ ]
+}
