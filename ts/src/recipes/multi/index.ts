@@ -2,6 +2,8 @@ import { join } from "node:path";
 import { hash } from "../../core/jcs.ts";
 import type { ModelAdapter } from "../../core/types.ts";
 import { Crash, UnknownOutcome } from "../../durable/context.ts";
+import { repoMap } from "../../kernel/library/index.ts";
+import { ADAPTIVE_ASSIST } from "../../runtime/loop.ts";
 import { defineHarness, DONE, HarnessSession, PhaseFailed, runEmbedded, type Gate, type Models, type Next, type Profile, type SessionContext } from "../../kernel/index.ts";
 import {
   executePlan,
@@ -86,6 +88,8 @@ export type MultiConfig = {
   taskAdapter?: ModelAdapter;
   workerAdapter?: ModelAdapter;
   taskProfile?: Profile;
+  /** See MultiStrategy. Default "pipeline". */
+  strategy?: MultiStrategy;
   runId?: string;
   maxAttempts?: number;
   /** Task attempts in flight at once (default 2). */
@@ -104,7 +108,14 @@ export type MultiConfig = {
  * they are here (and in the manifest). Resources: `adapter`, and optionally
  * `taskAdapter` and `workerAdapter` (see `taskRoute`).
  */
-export type MultiInput = { goal: string; models: Models; maxAttempts?: number; taskProfile?: Profile; concurrency?: number };
+export type MultiInput = { goal: string; models: Models; maxAttempts?: number; taskProfile?: Profile; concurrency?: number; strategy?: MultiStrategy };
+
+/**
+ * `"pipeline"` (default): the supervisor decomposes from the goal alone; task agents run the coding pipeline.
+ * `"adaptive"`: the supervisor also sees a repository map and plans one task when the goal is one coherent
+ * change; task agents run the coding recipe's adaptive strategy (one solve conversation, outcome-checked).
+ */
+export type MultiStrategy = "pipeline" | "adaptive";
 
 type TaskResult = {
   outcome: string;
@@ -169,7 +180,7 @@ export type MultiState = {
 };
 
 type S = SessionContext<MultiInput, MultiCase, MultiState>;
-type RouteConfig = Pick<MultiConfig, "models" | "adapter" | "taskAdapter" | "workerAdapter" | "memoryMode">;
+type RouteConfig = Pick<MultiConfig, "models" | "adapter" | "taskAdapter" | "workerAdapter" | "memoryMode"> & { taskStrategy?: "adaptive" };
 
 const strArr = { type: "array", items: { type: "string" } };
 
@@ -263,6 +274,8 @@ export const multiHarness = defineHarness<MultiInput, MultiCase, MultiState>({
   // Platform (doc 16 §4): skills/multi/* drive decompose and supervise. Both see a goal or a failure summary,
   // not source files, so a small budget; each task agent is a coding run with its own context.
   skills: { harness: "multi" },
+  loop: (input) => (input.strategy === "adaptive" ? ADAPTIVE_ASSIST : undefined),
+  modelNotes: (input) => input.strategy === "adaptive",
   memory: {},
   context: { budgetTokens: 60_000 },
 
@@ -277,7 +290,11 @@ export const multiHarness = defineHarness<MultiInput, MultiCase, MultiState>({
     // P0 Decompose into vertical slices (E16) with acceptance criteria (E5); the DAG is validated as an orchestrate plan before it is accepted.
     decompose: {
       instructions: `You are the supervisor of a multi-agent coding harness. Decompose the goal into a small DAG of VERTICAL slices: each task is independently verifiable, touches at most 2-3 files, and has a shell acceptance_command that FAILS on today's code and passes only when the task is done. Give each task the path globs it may change (area) and paths it must not touch (do_not_modify); tasks with no dependency path between them may run at the same time, so their areas must be disjoint. Mark purely mechanical tasks. Optionally give a task a budget (maxSteps, maxCostUsd, deadlineMs per attempt). Prefer fewer, well-bounded tasks. Record assumptions. Call submit_dag once; if it is rejected, every problem is listed: fix them all and submit again.`,
-      brief: (s) => `Goal:\n${s.input.goal}`,
+      // Adaptive: give the supervisor a map (files and top-level symbols), so areas and acceptance commands name real paths.
+      brief: (s) =>
+        s.input.strategy === "adaptive"
+          ? `Goal:\n${s.input.goal}\n\nRepository map:\n${repoMap(s.sandbox.resolve("."), 4000) || "(empty repository)"}\n\nIf the goal is one coherent change (one or two files), plan ONE task: splitting it only adds merges. Split when parts can be built and verified independently.`
+          : `Goal:\n${s.input.goal}`,
       submit: {
         name: "submit_dag",
         description: "Submit the task DAG.",
@@ -583,7 +600,7 @@ async function runUnit(s: S, node: PlanNode, signal: AbortSignal, lock: ReturnTy
   const task = st.byId.get(node.id)!;
   const attempt = st.attempt[task.id]!;
   const wt = worktreeRoot(s);
-  const result = await runTask(routeConfig(s), s.input.taskProfile, s.sandbox, s.runId, task, st.objective[task.id]!, attempt, integrationBranch(s), wt, lock);
+  const result = await runTask({ ...routeConfig(s), ...(s.input.strategy === "adaptive" ? { taskStrategy: "adaptive" as const } : {}) }, s.input.taskProfile, s.sandbox, s.runId, task, st.objective[task.id]!, attempt, integrationBranch(s), wt, lock);
   const report: TaskReport = { result };
   const problem =
     result.outcome !== "success"
@@ -627,6 +644,7 @@ async function runTask(cfg: RouteConfig, taskProfile: Profile | undefined, sb: S
     adapter: route.adapter,
     ...(route.reviewerAdapter ? { reviewerAdapter: route.reviewerAdapter } : {}),
     profile: taskProfile ?? "standard",
+    ...(cfg.taskStrategy ? { strategy: cfg.taskStrategy } : {}),
     runId: `${runId}.${task.id}.a${attempt}`,
     commit: true,
     ...(cfg.memoryMode ? { memoryMode: cfg.memoryMode } : {}),
@@ -655,6 +673,7 @@ export async function runMultiAgent(cfg: MultiConfig): Promise<MultiOutcome> {
     ...(cfg.maxAttempts !== undefined ? { maxAttempts: cfg.maxAttempts } : {}),
     ...(cfg.taskProfile !== undefined ? { taskProfile: cfg.taskProfile } : {}),
     ...(cfg.concurrency !== undefined ? { concurrency: cfg.concurrency } : {}),
+    ...(cfg.strategy !== undefined ? { strategy: cfg.strategy } : {}),
   };
   let session: HarnessSession<MultiInput, MultiCase, MultiState> | undefined;
   const result = (outcome: MultiOutcome["outcome"], reason?: string): MultiOutcome => {

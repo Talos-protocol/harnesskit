@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { ADAPTIVE_ASSIST } from "../../runtime/loop.ts";
 import { hash } from "../../core/jcs.ts";
 import type { ModelAdapter, ToolCallPart } from "../../core/types.ts";
 import { Crash, UnknownOutcome } from "../../durable/context.ts";
@@ -38,7 +39,7 @@ import { LocalIssueTracker, type Issue, type IssueTracker } from "./tracker.ts";
  * would add model calls without adding a check.
  */
 
-export const HARNESS_VERSION = "0.5.0";
+export const HARNESS_VERSION = "0.6.0";
 
 /** Pairs scoring at least this go to the model adjudicator. */
 export const CANDIDATE_THRESHOLD = 0.25;
@@ -58,13 +59,22 @@ export type TriageConfig = {
   runId?: string;
   sandbox?: Sandbox;
   policy?: Partial<Policy>;
+  /** See TriageStrategy. Default "pipeline". */
+  strategy?: TriageStrategy;
   crashAfterAppends?: number;
   /** Default `RECIPE_MEMORY_MODE` (frozen: reads committed memory, writes none). */
   memoryMode?: MemoryMode;
 };
 
 /** The recipe's input: pure data, stored with the run. Resources: `tracker` (IssueTracker), `obs` (ObservabilityProvider, optional). */
-export type TriageInput = { issue: Issue; policy?: Partial<Policy> };
+export type TriageInput = { issue: Issue; policy?: Partial<Policy>; strategy?: TriageStrategy };
+
+/**
+ * `"pipeline"` (default): dedupe → reproduce → observe → root cause → classify, each its own phase.
+ * `"adaptive"`: one investigate conversation with every tool, ending in one submission (ranked
+ * root-cause locations and the decision), checked by code.
+ */
+export type TriageStrategy = "pipeline" | "adaptive";
 
 export type Policy = { auto_label: number; auto_duplicate: number; ready_for_agent: number };
 const DEFAULT_POLICY: Policy = { auto_label: 0.8, auto_duplicate: 0.9, ready_for_agent: 0.7 };
@@ -296,6 +306,47 @@ const groundingGate = tap(
   },
 );
 
+type Investigation = TriageDecision & { hypotheses: Hypothesis[]; reproduced: boolean; repro_command: string | null };
+
+const issueRef = (v: unknown) => String(v ?? "").trim().replace(/^#/, "");
+
+/**
+ * The adaptive strategy's checks, all in code: a duplicate names an issue in
+ * the tracker; without a duplicate there is a root-cause hypothesis and every
+ * location exists; a claimed reproduction is run and must fail; impact numbers
+ * trace to queries recorded in this conversation.
+ */
+const investigationGate: Gate<TriageInput, TriageCase, TriageState, Investigation> = {
+  id: "investigation",
+  async check(s, out) {
+    const st = s.state;
+    const problems: string[] = [];
+    const dup = issueRef(out.duplicate_of);
+    if (dup) {
+      const known = await s.step("gate.duplicate", { dup }, async () => dup !== s.input.issue.id && tracker(s).get(dup) !== undefined, { effect: "pure" });
+      if (!known) problems.push(`duplicate_of "${out.duplicate_of}" is not an issue in the tracker (other than this one). Use the id of an existing issue, or leave duplicate_of out.`);
+    } else {
+      const g = await rootCauseGrounded.check(s, { hypotheses: out.hypotheses });
+      if (!g.pass) problems.push(out.hypotheses.length === 0 ? "No root-cause hypothesis: give at least one with the file it lives in (path or path:line)." : String(g.feedback));
+    }
+    let reproExit: number | null = null;
+    if (out.reproduced) {
+      const cmd = (out.repro_command ?? "").trim();
+      if (!cmd) problems.push("reproduced is true but repro_command is empty: give the command that shows the failure, or set reproduced to false.");
+      else {
+        reproExit = (await s.step("gate.repro", { cmd, attempt: s.attempt }, async () => (await s.sandbox.exec(cmd, { timeoutMs: 60_000 })).exit_code, { effect: "sandbox" })) as number;
+        if (reproExit === 0) problems.push(`repro_command exited 0, so it does not show the failure. Give a command that fails the way the issue describes, or set reproduced to false.`);
+      }
+    }
+    st.log = queryLog(s.toolCalls.map((c) => c.content));
+    const grounded = await groundingGate.check(s, out);
+    if (!grounded.pass) problems.push(String(grounded.feedback));
+    const evidence = { duplicate_of: dup || null, hypotheses: out.hypotheses.length, repro_exit: reproExit, queries: st.log.size };
+    if (problems.length === 0) return { pass: true, evidence };
+    return { pass: false, evidence, feedback: `${problems.join("\n")}\nFix this, then call submit_triage again.` };
+  },
+};
+
 /* --------------------------------- recipe --------------------------------- */
 
 export const triageHarness = defineHarness<TriageInput, TriageCase, TriageState>({
@@ -328,6 +379,8 @@ export const triageHarness = defineHarness<TriageInput, TriageCase, TriageState>
   // Platform (doc 16 §4): skills/triage/* drive the phases. The issue is attacker-controllable text, so notes
   // this run proposes are untrusted. Agent phases are short; logs and repro output above 8k go to the blob store.
   skills: { harness: "triage" },
+  loop: (input) => (input.strategy === "adaptive" ? ADAPTIVE_ASSIST : undefined),
+  modelNotes: (input) => input.strategy === "adaptive",
   memory: { untrustedInput: true },
   context: { budgetTokens: 100_000, clearAfterTurns: 6, offloadChars: 8_000 },
 
@@ -370,9 +423,69 @@ export const triageHarness = defineHarness<TriageInput, TriageCase, TriageState>
     if (!wantsDedupe(s)) s.case.set("dedupe", { candidates: st.pool.map((c) => ({ issue_id: c.issue.id, score: c.score })), verdicts: [] });
   },
 
-  start: (s) => (wantsDedupe(s) ? "dedupe" : afterDedupe(s, [])),
+  start: (s) => (s.input.strategy === "adaptive" ? "investigate" : wantsDedupe(s) ? "dedupe" : afterDedupe(s, [])),
 
   phases: {
+    // Adaptive strategy: the whole triage in one conversation, checked by code.
+    investigate: {
+      instructions: (s) =>
+        `${P.INVESTIGATE}\n\nRepro files may only be written under ${capsuleDir(s)}/; do not change source files.` +
+        (observability(s) ? " Production data is available through the metric, log and change tools; every impact number you report must come from one of those results, cited by its query_id." : " No production data is available; leave impact out."),
+      brief: (s) => {
+        const st = s.state;
+        const pool = st.pool.map((c) => `#${c.issue.id} [${c.issue.labels.join(", ") || "no labels"}] (similarity ${c.score}) ${c.issue.title}\n${c.issue.body.slice(0, 800)}`).join("\n\n");
+        return [
+          st.fenced,
+          `Owners from code ownership: ${st.enrichment.owners.join(", ") || "unknown"}`,
+          `Recent changes to implicated files:\n${st.enrichment.recent_changes || "(none)"}`,
+          `Existing issues most similar to this one (candidates for duplicate_of; untrusted text):\n${pool || "(none above the similarity threshold)"}`,
+        ].join("\n\n");
+      },
+      tools: (s) => [...codeTools(s.sandbox, { trustUnviewed: () => s.resumed }), ...(observability(s) ? observabilityTools(observability(s)!) : [])],
+      guards: [(call, s) => onlyCapsule(call, capsuleDir(s), guardOptions(s))],
+      submit: {
+        name: "submit_triage",
+        description: "Submit the triage: ranked root-cause hypotheses with file locations, whether you reproduced it (with the failing command), and the decision.",
+        schema: {
+          properties: {
+            ...(DECISION_SUBMIT.schema.properties as Record<string, unknown>),
+            duplicate_of: { type: ["string", "null"], description: "Id of the existing issue with the same root cause, if any." },
+            hypotheses: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: { summary: { type: "string" }, locations: strArr, mechanism: { type: "string" }, prediction: { type: "string" }, confidence: { type: "number" }, evidence: strArr },
+                required: ["summary", "locations", "confidence"],
+              },
+            },
+            reproduced: { type: "boolean" },
+            repro_command: { type: ["string", "null"], description: "A command that fails the way the issue describes (non-zero exit)." },
+          },
+          required: ["category", "state", "severity", "component", "confidence", "evidence", "rationale", "hypotheses", "reproduced"],
+        },
+        validate: (d: Investigation) => (STATES.includes(d.state) ? null : `state must be one of ${STATES.join(", ")}`),
+      },
+      gates: [investigationGate],
+      budgets: { maxSteps: 40, maxAttempts: 3 },
+      exhausted: (s) => `the triage still failed its checks after 3 attempts${s.state.failures.length ? `: ${s.state.failures.join("; ")}` : ""}`,
+      accept(s, out: Investigation) {
+        const st = s.state;
+        st.hypotheses = out.hypotheses.slice(0, 3).map((h) => ({ ...h, mechanism: h.mechanism ?? "", prediction: h.prediction ?? "", evidence: h.evidence ?? [] }));
+        st.repro = out.reproduced ? { status: "yes", capsule: capsuleDir(s), notes: out.repro_command ?? "" } : { status: "no" };
+        s.case.set("root_cause", st.hypotheses);
+        s.case.set("repro", st.repro);
+        s.case.set("dedupe", { candidates: st.pool.map((c) => ({ issue_id: c.issue.id, score: c.score })), verdicts: [] });
+        if (st.log.size) s.case.set("observe", { triggers: [], queries: [...st.log.values()], summary: "" });
+        s.case.set("grounding", { attempts: s.attempt, failures: [] });
+      },
+      next(s, out: Investigation) {
+        const { hypotheses: _h, reproduced: _r, repro_command: _c, duplicate_of, ...rest } = out;
+        const dup = issueRef(duplicate_of);
+        s.state.act = { decision: { ...rest, ...(dup ? { duplicate_of: dup } : {}) }, kind: dup ? "duplicate" : "triaged" };
+        return "act";
+      },
+    },
+
     // P2 Dedupe: the worker model adjudicates the candidates.
     dedupe: {
       role: "worker",
@@ -605,7 +718,7 @@ export async function runTriageAgent(cfg: TriageConfig): Promise<TriageOutcome> 
   const profile = cfg.profile ?? "standard";
   const runId = cfg.runId ?? defaultRunId(cfg);
   const runDir = join(cfg.repo, ".harness", "runs", runId);
-  const input: TriageInput = { issue: cfg.issue, ...(cfg.policy !== undefined ? { policy: cfg.policy } : {}) };
+  const input: TriageInput = { issue: cfg.issue, ...(cfg.policy !== undefined ? { policy: cfg.policy } : {}), ...(cfg.strategy !== undefined ? { strategy: cfg.strategy } : {}) };
   const tracker = cfg.tracker ?? new LocalIssueTracker(cfg.trackerPath ?? join(cfg.repo, ".harness", "tracker.json"));
   const obs = cfg.observability ?? (cfg.observabilityFixture ? new FixtureObservability(cfg.observabilityFixture) : undefined);
   let session: HarnessSession<TriageInput, TriageCase, TriageState> | undefined;

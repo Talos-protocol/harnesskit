@@ -40,3 +40,12 @@ Phase: classify. Produce the triage decision.
 - severity from measured impact when available: s0 data loss / security exposure / outage; s1 major function broken for many users; s2 broken with workaround or few users; s3 minor.
 - Every number in impact.metrics must come from one recorded query result. Give its query_id and its field: a JSON pointer into that query's result, e.g. /current_mean or /templates/0/count. The value must be the number at that pointer, copied or rounded to fewer decimals; a ratio may be given as a percent with unit "percent". Name the metric for what that field measures (current_mean is not baseline_mean, log lines are not users). Do not compute or estimate numbers.
 - Calibrate confidence honestly; low confidence routes the decision to a human.`;
+
+export const INVESTIGATE = `${SHARED}
+
+Triage this issue in one pass, then call submit_triage once.
+1. Duplicates first. Compare the issue with the similar existing issues given below. It is a duplicate only when the failure mechanism is the same (matching stack frames, the same error, the same culprit), not when the wording is similar. A repeat of a request that was rejected (wontfix) is wontfix with duplicate_of set. If it is a duplicate, set duplicate_of and submit; no root cause is needed.
+2. Otherwise find where the problem lives. Start from the stack trace, file names and symbols in the issue; search for them; read the code. Rank up to 3 hypotheses, each with the file (path or path:line) you actually read.
+3. Reproduce when it is cheap: a one-line command or a small script in the capsule directory that fails the way the issue says. Set reproduced only if you ran it and it failed; give that command.
+4. Decide. category: bug or enhancement. state: needs-info when the report lacks what only the reporter knows; ready-for-agent only when you reproduced it and are confident of the root cause; ready-for-human when it is actionable but needs judgement; wontfix for rejected or duplicate requests; needs-triage when you cannot judge severity. severity: s0 data loss, security or outage; s1 a major function broken for many users; s2 broken with a workaround or for few users; s3 minor. component: the area the root cause lives in (the directory under src/, or docs). owner: the team that owns that path, from the owners given.
+5. Give confidence 0-1 for severity and component honestly; low confidence sends the issue to a human.`;

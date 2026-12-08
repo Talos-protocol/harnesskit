@@ -51,6 +51,7 @@ export function triageEntry(deps: ServeDeps = {}): HarnessEntry {
       type: "object",
       properties: {
         issue: { type: ["string", "integer"], description: 'The issue to triage: its number (42, "#42"), its GitHub URL, or a local issue id.' },
+        strategy: { enum: ["pipeline", "adaptive"], description: "adaptive: one investigate phase ending in one checked submission; pipeline (default): dedupe, reproduce, observe, root cause, classify." },
         policy: {
           type: "object",
           properties: { auto_label: unit, auto_duplicate: unit, ready_for_agent: unit },
@@ -63,7 +64,7 @@ export function triageEntry(deps: ServeDeps = {}): HarnessEntry {
     },
     async resources(ctx) {
       const stored = ctx.resumed ? (ctx.input as TriageInput) : undefined;
-      const raw = ctx.input as { issue: string | number; policy?: Partial<Policy> };
+      const raw = ctx.input as { issue: string | number; policy?: Partial<Policy>; strategy?: TriageInput["strategy"] };
       const ref = stored ? stored.issue.id : String(raw.issue).trim().replace(/^#/, "");
       const notes: string[] = [];
       const gh = await detectGitHub({
@@ -100,7 +101,7 @@ export function triageEntry(deps: ServeDeps = {}): HarnessEntry {
           ? `Observability: recorded data from ${LOCAL_OBSERVABILITY} (${obs.metricNames().length} metric(s), logs, deploy history).`
           : "Observability: none configured, so the observe phase has no metrics, logs or deploy history to query.",
       );
-      const input: TriageInput | undefined = stored ? undefined : { issue: issue!, ...(raw.policy ? { policy: raw.policy } : {}) };
+      const input: TriageInput | undefined = stored ? undefined : { issue: issue!, ...(raw.policy ? { policy: raw.policy } : {}), ...(raw.strategy ? { strategy: raw.strategy } : {}) };
       return { resources: { tracker, obs }, ...(input ? { input } : {}), notes };
     },
   };
@@ -169,6 +170,7 @@ export function multiEntry(): HarnessEntry {
         goal: { type: "string", minLength: 3, description: "The goal, as the user stated it." },
         maxAttempts: { type: "integer", minimum: 1, maximum: 5, description: "Attempts per task (default 2)." },
         taskProfile: { enum: ["fast", "standard", "elite"] },
+        strategy: { enum: ["pipeline", "adaptive"], description: "adaptive: the supervisor plans with a repository map and task agents run the adaptive coding strategy." },
       },
       required: ["goal"],
       additionalProperties: false,
@@ -201,8 +203,8 @@ export function multiEntry(): HarnessEntry {
         );
       }
       const adapter = new ModelRouter({ env: ctx.env, ...(openaiCompatible ? { openaiCompatible } : {}) });
-      const raw = ctx.input as { goal: string; maxAttempts?: number; taskProfile?: MultiInput["taskProfile"] };
-      const input: MultiInput | undefined = stored ? undefined : { goal: raw.goal, models, ...(raw.maxAttempts !== undefined ? { maxAttempts: raw.maxAttempts } : {}), ...(raw.taskProfile !== undefined ? { taskProfile: raw.taskProfile } : {}) };
+      const raw = ctx.input as { goal: string; maxAttempts?: number; taskProfile?: MultiInput["taskProfile"]; strategy?: MultiInput["strategy"] };
+      const input: MultiInput | undefined = stored ? undefined : { goal: raw.goal, models, ...(raw.maxAttempts !== undefined ? { maxAttempts: raw.maxAttempts } : {}), ...(raw.taskProfile !== undefined ? { taskProfile: raw.taskProfile } : {}), ...(raw.strategy !== undefined ? { strategy: raw.strategy } : {}) };
       return {
         resources: { adapter, taskAdapter: undefined, workerAdapter: undefined },
         ...(input ? { input } : {}),

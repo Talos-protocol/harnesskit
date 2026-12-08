@@ -136,7 +136,7 @@ export class EmbeddedAgent implements AgentRunner {
           const issue = new LocalIssueTracker(tracker).get(id);
           if (!issue) throw new Error(`triage: issue ${id} is not in ${LOCAL_ISSUES}`);
           const obs = join(ws, LOCAL_OBSERVABILITY);
-          const out = await runTriageAgent({ repo: ws, issue, trackerPath: tracker, ...(existsSync(obs) ? { observabilityFixture: obs } : {}), models: { main: opts.model, worker: opts.model }, adapter, runId });
+          const out = await runTriageAgent({ repo: ws, issue, trackerPath: tracker, ...(existsSync(obs) ? { observabilityFixture: obs } : {}), models: { main: opts.model, worker: opts.model }, adapter, runId, ...(this.variant === "adaptive" ? { strategy: "adaptive" as const } : {}) });
           exit = out.outcome;
           finalText = out.decision ? JSON.stringify(out.decision) : (out.reason ?? "");
         } else if (recipe === "research") {
@@ -148,7 +148,7 @@ export class EmbeddedAgent implements AgentRunner {
           finalText = out.report ?? out.reason ?? "";
         } else if (recipe === "multi") {
           const goal = String((opts.harness?.input as { goal?: unknown } | undefined)?.goal ?? opts.task.prompt);
-          const out = await runMultiAgent({ repo: ws, goal, models: { main: opts.model, reviewer: opts.model, worker: opts.model }, adapter, runId });
+          const out = await runMultiAgent({ repo: ws, goal, models: { main: opts.model, reviewer: opts.model, worker: opts.model }, adapter, runId, ...(this.variant === "adaptive" ? { strategy: "adaptive" as const } : {}) });
           exit = out.outcome;
           finalText = out.reason ?? `merged into ${out.integrationBranch ?? `hk/${runId}/integration`}`;
         } else {
