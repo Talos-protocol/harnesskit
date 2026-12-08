@@ -1,0 +1,331 @@
+{
+  "schema": "harnesskit-evals/lift-results/0.1",
+  "kind": "lift",
+  "experiment": "lift-swe-bench-lite-loc-adaptive-modal",
+  "title": "Harness lift on swe-bench-lite-loc (public), open model on Modal: plain loop vs. HarnessKit triage:adaptive",
+  "file": "evals/experiments/lift-swe-bench-lite-loc-adaptive-modal.json",
+  "prereg_sha256": "15b4c7bbedec359cc9fdd5719027bdbad208498707b3bdca227af3037d773ed5",
+  "lock": {
+    "experiment": "lift-swe-bench-lite-loc-adaptive-modal",
+    "prereg_sha256": "15b4c7bbedec359cc9fdd5719027bdbad208498707b3bdca227af3037d773ed5",
+    "locked_at": "2026-12-08T12:13:48.580Z",
+    "git_sha": "210e56d16422ec7d99f7164ae61602d2422dccb4",
+    "file": "evals/experiments/lift-swe-bench-lite-loc-adaptive-modal.json"
+  },
+  "status": "running",
+  "provenance": {
+    "git_sha": "210e56d16422ec7d99f7164ae61602d2422dccb4",
+    "git_dirty": true,
+    "spec_version": "harnesskit/0.1",
+    "harness": {
+      "coding_recipe": "0.4.0"
+    },
+    "agents": {
+      "hk-embedded": "harnesskit-ts/triage:adaptive@0.6.0"
+    },
+    "models": [
+      "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct"
+    ],
+    "benchmark": {
+      "id": "swe-bench-lite-loc",
+      "version": "SWE-bench_Lite@6ec7bb89/test/file-localization",
+      "split": "test"
+    },
+    "hardware": {
+      "platform": "darwin",
+      "arch": "arm64",
+      "cpu": "Apple M4",
+      "cpus": 10,
+      "mem_gb": 16
+    },
+    "node_version": "v24.10.0",
+    "docker_version": null,
+    "date": "2026-12-08T12:13:48.831Z",
+    "command": "node ts/src/evals/cli.ts lift merge evals/experiments/lift-swe-bench-lite-loc-adaptive-modal.json"
+  },
+  "tasks": [
+    "astropy__astropy-6938",
+    "astropy__astropy-7746",
+    "django__django-10914",
+    "django__django-11283",
+    "django__django-11815",
+    "django__django-12184",
+    "django__django-12308",
+    "django__django-12470",
+    "django__django-12497",
+    "django__django-12589",
+    "django__django-12856",
+    "django__django-13265",
+    "django__django-13710",
+    "django__django-13925",
+    "django__django-13964",
+    "django__django-14608",
+    "django__django-14999",
+    "django__django-15061",
+    "django__django-15400",
+    "django__django-15781",
+    "django__django-15789",
+    "django__django-16046",
+    "django__django-16379",
+    "django__django-16816",
+    "django__django-17051",
+    "matplotlib__matplotlib-24265",
+    "matplotlib__matplotlib-25079",
+    "pydata__xarray-5131",
+    "pylint-dev__pylint-7993",
+    "pytest-dev__pytest-11148",
+    "pytest-dev__pytest-6116",
+    "pytest-dev__pytest-7168",
+    "pytest-dev__pytest-7373",
+    "pytest-dev__pytest-8365",
+    "scikit-learn__scikit-learn-10508",
+    "scikit-learn__scikit-learn-10949",
+    "scikit-learn__scikit-learn-13496",
+    "scikit-learn__scikit-learn-13584",
+    "sphinx-doc__sphinx-11445",
+    "sphinx-doc__sphinx-7686",
+    "sphinx-doc__sphinx-8474",
+    "sphinx-doc__sphinx-8595",
+    "sphinx-doc__sphinx-8627",
+    "sympy__sympy-12236",
+    "sympy__sympy-13043",
+    "sympy__sympy-13647",
+    "sympy__sympy-13773",
+    "sympy__sympy-13895",
+    "sympy__sympy-13915",
+    "sympy__sympy-14308",
+    "sympy__sympy-14396",
+    "sympy__sympy-14817",
+    "sympy__sympy-15345",
+    "sympy__sympy-15609",
+    "sympy__sympy-17022",
+    "sympy__sympy-17139",
+    "sympy__sympy-18189",
+    "sympy__sympy-20049",
+    "sympy__sympy-20322",
+    "sympy__sympy-21627",
+    "sympy__sympy-24213"
+  ],
+  "trials_file": ".harness/modal/merged/lift-swe-bench-lite-loc-adaptive-modal/trials.jsonl",
+  "grades_file": ".harness/modal/merged/lift-swe-bench-lite-loc-adaptive-modal/grades.jsonl",
+  "analysis": {
+    "complete": false,
+    "expected_trials": 200,
+    "recorded_trials": 117,
+    "graded_trials": 117,
+    "conditions": {
+      "hk-embedded@openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct": {
+        "bare": {
+          "condition": "bare",
+          "trials": 61,
+          "graded": 61,
+          "passed": 43,
+          "resolve_rate": 0.7049,
+          "resolve_rate_ci95": [
+            0.5811,
+            0.8044
+          ],
+          "errors": 1,
+          "mean_cost_usd": null,
+          "mean_tokens": 156967.655738,
+          "mean_wall_s": 389.749016,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          }
+        },
+        "harnessed": {
+          "condition": "harnessed",
+          "trials": 56,
+          "graded": 56,
+          "passed": 43,
+          "resolve_rate": 0.7679,
+          "resolve_rate_ci95": [
+            0.6423,
+            0.859
+          ],
+          "errors": 1,
+          "mean_cost_usd": null,
+          "mean_tokens": 280348.160714,
+          "mean_wall_s": 834.944643,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 19,
+            "blocks": 36,
+            "blocked_then_passed": 12,
+            "blocked_then_failed": 7,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          }
+        }
+      }
+    },
+    "comparisons": [
+      {
+        "agent": "hk-embedded",
+        "model": "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct",
+        "a": "bare",
+        "b": "harnessed",
+        "tasks_paired": 56,
+        "excluded_tasks": [
+          "django__django-11815",
+          "django__django-12184",
+          "django__django-15789",
+          "sympy__sympy-13773",
+          "sympy__sympy-13895"
+        ],
+        "table": {
+          "both": 32,
+          "only_a": 7,
+          "only_b": 11,
+          "neither": 6
+        },
+        "mcnemar": {
+          "b": 7,
+          "c": 11,
+          "discordant": 18,
+          "p_value": 0.480682,
+          "mid_p_value": 0.359283
+        },
+        "resolve_rate_delta": {
+          "n": 56,
+          "mean": 0.071429,
+          "ci": [
+            -0.071429,
+            0.214286
+          ],
+          "B": 10000,
+          "seed": 20261208,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261208,
+          "level": 0.95,
+          "mean_a": null,
+          "mean_b": null,
+          "unknown_tasks": 56
+        },
+        "tokens_delta": {
+          "n": 56,
+          "mean": 127745.5,
+          "ci": [
+            98121.483036,
+            159471.924554
+          ],
+          "B": 10000,
+          "seed": 20261208,
+          "level": 0.95,
+          "mean_a": 152602.660714,
+          "mean_b": 280348.160714,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 56,
+          "mean": 423.913732,
+          "ci": [
+            316.454871,
+            533.934922
+          ],
+          "B": 10000,
+          "seed": 20261208,
+          "level": 0.95,
+          "mean_a": 411.030911,
+          "mean_b": 834.944643,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": null,
+          "latency_ratio": 2.0313,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        }
+      }
+    ],
+    "hypotheses": [
+      {
+        "id": "H1-triage",
+        "statement": "HarnessKit's adaptive triage strategy (one investigate conversation; code checks that root-cause locations exist) localizes the file to change (Acc@1) for more SWE-bench Lite issues than the same model in a plain tool loop.",
+        "confirmatory": true,
+        "metric": "resolve_rate",
+        "test": "mcnemar-exact",
+        "p_value": 0.240341,
+        "p_adjusted": 0.240341,
+        "ci": [
+          -0.071429,
+          0.214286
+        ],
+        "estimate": 0.071429,
+        "alpha": 0.05,
+        "verdict": "not supported"
+      },
+      {
+        "id": "H2-triage-cost",
+        "statement": "HarnessKit changes mean tokens per task (cost_usd is null for the self-hosted model, so this hypothesis is reported as tokens in the secondary metrics; its verdict may be 'insufficient').",
+        "confirmatory": false,
+        "metric": "cost_usd",
+        "test": "paired-bootstrap",
+        "p_value": null,
+        "p_adjusted": null,
+        "ci": null,
+        "estimate": null,
+        "alpha": 0.05,
+        "verdict": "insufficient data"
+      },
+      {
+        "id": "H3-triage-wall",
+        "statement": "HarnessKit increases wall time per task on swe-bench-lite-loc.",
+        "confirmatory": false,
+        "metric": "wall_s",
+        "test": "paired-bootstrap",
+        "p_value": null,
+        "p_adjusted": null,
+        "ci": [
+          316.454871,
+          533.934922
+        ],
+        "estimate": 423.913732,
+        "alpha": 0.05,
+        "verdict": "supported"
+      },
+      {
+        "id": "H4-wall-ratio",
+        "statement": "The harnessed arm takes at most 1.5x the plain loop's wall time per task.",
+        "confirmatory": false,
+        "metric": "wall_s",
+        "test": "paired-bootstrap",
+        "p_value": null,
+        "p_adjusted": null,
+        "ci": [
+          316.454871,
+          533.934922
+        ],
+        "estimate": 423.913732,
+        "alpha": 0.05,
+        "verdict": "supported"
+      }
+    ],
+    "notes": [
+      "INCOMPLETE: 117/200 pre-registered trials recorded; verdicts are not final."
+    ]
+  }
+}

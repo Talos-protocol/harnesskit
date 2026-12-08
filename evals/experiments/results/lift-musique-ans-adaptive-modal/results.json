@@ -1,0 +1,411 @@
+{
+  "schema": "harnesskit-evals/lift-results/0.1",
+  "kind": "lift",
+  "experiment": "lift-musique-ans-adaptive-modal",
+  "title": "Harness lift on musique-ans-200 (public), open model on Modal: plain loop vs. HarnessKit research:adaptive",
+  "file": "evals/experiments/lift-musique-ans-adaptive-modal.json",
+  "prereg_sha256": "09c7316b698ccafa4c5419bfd052b02b670b3589751e04a5de3266f56a417f4d",
+  "lock": {
+    "experiment": "lift-musique-ans-adaptive-modal",
+    "prereg_sha256": "09c7316b698ccafa4c5419bfd052b02b670b3589751e04a5de3266f56a417f4d",
+    "locked_at": "2026-12-08T12:10:38.381Z",
+    "git_sha": "210e56d16422ec7d99f7164ae61602d2422dccb4",
+    "file": "evals/experiments/lift-musique-ans-adaptive-modal.json"
+  },
+  "status": "running",
+  "provenance": {
+    "git_sha": "210e56d16422ec7d99f7164ae61602d2422dccb4",
+    "git_dirty": true,
+    "spec_version": "harnesskit/0.1",
+    "harness": {
+      "coding_recipe": "0.4.0"
+    },
+    "agents": {
+      "hk-embedded": "harnesskit-ts/research:adaptive@0.6.0"
+    },
+    "models": [
+      "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct"
+    ],
+    "benchmark": {
+      "id": "musique-ans-200",
+      "version": "musique_ans_v1.0_dev@bdsaglam/22873a40/sample200",
+      "split": "test"
+    },
+    "hardware": {
+      "platform": "darwin",
+      "arch": "arm64",
+      "cpu": "Apple M4",
+      "cpus": 10,
+      "mem_gb": 16
+    },
+    "node_version": "v24.10.0",
+    "docker_version": null,
+    "date": "2026-12-08T12:10:38.664Z",
+    "command": "node ts/src/evals/cli.ts lift merge evals/experiments/lift-musique-ans-adaptive-modal.json"
+  },
+  "tasks": [
+    "2hop__107690_124896",
+    "2hop__121386_37168",
+    "2hop__128608_82341",
+    "2hop__130867_54221",
+    "2hop__132854_417697",
+    "2hop__132929_120537",
+    "2hop__136067_160249",
+    "2hop__144658_599630",
+    "2hop__145203_34088",
+    "2hop__153573_44085",
+    "2hop__15650_77173",
+    "2hop__160292_23241",
+    "2hop__178922_5385",
+    "2hop__199513_801817",
+    "2hop__21103_16254",
+    "2hop__215896_460425",
+    "2hop__219456_87295",
+    "2hop__21991_43945",
+    "2hop__23459_35123",
+    "2hop__259267_22402",
+    "2hop__27650_27628",
+    "2hop__28287_89399",
+    "2hop__29752_814677",
+    "2hop__29893_29898",
+    "2hop__311694_129669",
+    "2hop__327688_56873",
+    "2hop__34734_92852",
+    "2hop__35418_22458",
+    "2hop__35566_17873",
+    "2hop__373544_80420",
+    "2hop__391857_162018",
+    "2hop__394720_120259",
+    "2hop__402530_774333",
+    "2hop__409166_152023",
+    "2hop__424294_19033",
+    "2hop__42747_83837",
+    "2hop__445963_6095",
+    "2hop__450608_373421",
+    "2hop__455392_40315",
+    "2hop__461639_83837",
+    "2hop__481809_184805",
+    "2hop__486314_544665",
+    "2hop__48784_70131",
+    "2hop__501624_181960",
+    "2hop__50910_177869",
+    "2hop__60686_229757",
+    "2hop__611538_152907",
+    "2hop__622308_61845",
+    "2hop__63214_319330",
+    "2hop__635187_861533",
+    "2hop__655505_110949",
+    "2hop__665660_135481",
+    "2hop__66708_573255",
+    "2hop__66_59409",
+    "2hop__673655_316668",
+    "2hop__6744_6731",
+    "2hop__68158_189357",
+    "2hop__693444_220151",
+    "2hop__6956_192417",
+    "2hop__69765_43945",
+    "2hop__703767_37168",
+    "2hop__704217_82341",
+    "2hop__731584_700117",
+    "2hop__75207_53316",
+    "2hop__754753_57816",
+    "2hop__78873_461854",
+    "2hop__802991_443552",
+    "2hop__82051_7298",
+    "2hop__84172_198548",
+    "2hop__84847_148696",
+    "2hop__85713_84469",
+    "2hop__864101_135373",
+    "2hop__88372_83837",
+    "2hop__89991_58067",
+    "2hop__96177_121319",
+    "2hop__96177_62765",
+    "3hop1__103197_214799_259594",
+    "3hop1__108881_720914_27537",
+    "3hop1__135392_87694_64412",
+    "3hop1__141138_2053_52946",
+    "3hop1__157807_19788_15107",
+    "3hop1__208108_547811_80702",
+    "3hop1__226638_538202_84283",
+    "3hop1__228_237521_291682",
+    "3hop1__241001_568433_51423",
+    "3hop1__28841_547811_80702",
+    "3hop1__30390_36635_87083",
+    "3hop1__315504_629431_124169",
+    "3hop1__315504_629431_64412",
+    "3hop1__320697_547811_41132",
+    "3hop1__346416_831637_91775",
+    "3hop1__395211_503371_21711",
+    "3hop1__404541_629431_64412",
+    "3hop1__415141_42197_18397",
+    "3hop1__462960_160545_62931",
+    "3hop1__49236_89752_49923",
+    "3hop1__516535_834494_33939",
+    "3hop1__567955_503371_21711",
+    "3hop1__579562_629431_64412",
+    "3hop1__587540_514761_594810",
+    "3hop1__617062_127905_87812",
+    "3hop1__694534_160088_49779",
+    "3hop1__813285_774554_124169",
+    "3hop1__816887_127905_80286",
+    "3hop1__857_846_7888",
+    "3hop2__103889_30152_20999",
+    "3hop2__125104_127483_10557",
+    "3hop2__30152_105895_20999",
+    "3hop2__304722_297619_63959",
+    "3hop2__304722_590317_63959",
+    "3hop2__326964_265410_7713",
+    "3hop2__326964_7845_7713",
+    "3hop2__36497_89854_76291",
+    "3hop2__49541_121067_51068",
+    "3hop2__90098_76623_10557",
+    "3hop2__90327_89854_76291",
+    "3hop2__92991_87184_76291",
+    "4hop1__115977_582428_157828_162309",
+    "4hop1__17192_17130_70784_79935",
+    "4hop1__320457_508773_85832_745702",
+    "4hop1__343844_17130_70784_61381",
+    "4hop1__433767_32392_823060_610794",
+    "4hop1__443274_17130_70784_61381",
+    "4hop1__56635_49925_13759_736921",
+    "4hop1__567737_141375_458768_33632",
+    "4hop1__707078_378185_282674_759393",
+    "4hop1__720201_153080_159767_81096",
+    "4hop1__777217_32392_823060_610794",
+    "4hop1__813171_153080_33897_81096",
+    "4hop1__846600_153080_33897_81096",
+    "4hop1__88342_49853_128008_54974",
+    "4hop1__88342_75218_128008_86588",
+    "4hop1__94201_642284_131926_87157",
+    "4hop2__105527_14670_8987_8974",
+    "4hop2__161602_474028_88460_20985",
+    "4hop2__567956_14670_8987_8974",
+    "4hop2__9988_158985_70784_61381",
+    "4hop3__387712_132409_223216_35031",
+    "4hop3__794915_466199_695123_72134"
+  ],
+  "trials_file": ".harness/modal/merged/lift-musique-ans-adaptive-modal/trials.jsonl",
+  "grades_file": ".harness/modal/merged/lift-musique-ans-adaptive-modal/grades.jsonl",
+  "analysis": {
+    "complete": false,
+    "expected_trials": 400,
+    "recorded_trials": 271,
+    "graded_trials": 271,
+    "conditions": {
+      "hk-embedded@openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct": {
+        "bare": {
+          "condition": "bare",
+          "trials": 139,
+          "graded": 139,
+          "passed": 60,
+          "resolve_rate": 0.4317,
+          "resolve_rate_ci95": [
+            0.3522,
+            0.5147
+          ],
+          "errors": 1,
+          "mean_cost_usd": null,
+          "mean_tokens": 130961.179856,
+          "mean_wall_s": 488.084921,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          }
+        },
+        "harnessed": {
+          "condition": "harnessed",
+          "trials": 132,
+          "graded": 132,
+          "passed": 61,
+          "resolve_rate": 0.4621,
+          "resolve_rate_ci95": [
+            0.3793,
+            0.547
+          ],
+          "errors": 2,
+          "mean_cost_usd": null,
+          "mean_tokens": 49620.643939,
+          "mean_wall_s": 212.632955,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 18,
+            "blocks": 18,
+            "blocked_then_passed": 6,
+            "blocked_then_failed": 12,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          }
+        }
+      }
+    },
+    "comparisons": [
+      {
+        "agent": "hk-embedded",
+        "model": "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct",
+        "a": "bare",
+        "b": "harnessed",
+        "tasks_paired": 132,
+        "excluded_tasks": [
+          "2hop__28287_89399",
+          "2hop__35418_22458",
+          "2hop__665660_135481",
+          "2hop__85713_84469",
+          "3hop1__587540_514761_594810",
+          "4hop1__443274_17130_70784_61381",
+          "4hop1__720201_153080_159767_81096"
+        ],
+        "table": {
+          "both": 46,
+          "only_a": 11,
+          "only_b": 15,
+          "neither": 60
+        },
+        "mcnemar": {
+          "b": 11,
+          "c": 15,
+          "discordant": 26,
+          "p_value": 0.557197,
+          "mid_p_value": 0.442068
+        },
+        "resolve_rate_delta": {
+          "n": 132,
+          "mean": 0.030303,
+          "ci": [
+            -0.045455,
+            0.106061
+          ],
+          "B": 10000,
+          "seed": 20261208,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261208,
+          "level": 0.95,
+          "mean_a": null,
+          "mean_b": null,
+          "unknown_tasks": 132
+        },
+        "tokens_delta": {
+          "n": 132,
+          "mean": -77333.287879,
+          "ci": [
+            -103267.600758,
+            -52919.356439
+          ],
+          "B": 10000,
+          "seed": 20261208,
+          "level": 0.95,
+          "mean_a": 126953.931818,
+          "mean_b": 49620.643939,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 132,
+          "mean": -294.422561,
+          "ci": [
+            -402.109881,
+            -195.620365
+          ],
+          "B": 10000,
+          "seed": 20261208,
+          "level": 0.95,
+          "mean_a": 507.055515,
+          "mean_b": 212.632955,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": null,
+          "latency_ratio": 0.4193,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        }
+      }
+    ],
+    "hypotheses": [
+      {
+        "id": "H1-research",
+        "statement": "HarnessKit's adaptive research strategy (one search-read-answer conversation, quotes verified in code, a short answer field, never withholding an answer) answers more MuSiQue-Ans questions exactly than the same model in a plain tool loop.",
+        "confirmatory": true,
+        "metric": "resolve_rate",
+        "test": "mcnemar-exact",
+        "p_value": 0.278599,
+        "p_adjusted": 0.278599,
+        "ci": [
+          -0.045455,
+          0.106061
+        ],
+        "estimate": 0.030303,
+        "alpha": 0.05,
+        "verdict": "not supported"
+      },
+      {
+        "id": "H2-research-cost",
+        "statement": "HarnessKit changes mean tokens per task (cost_usd is null for the self-hosted model, so this hypothesis is reported as tokens in the secondary metrics; its verdict may be 'insufficient').",
+        "confirmatory": false,
+        "metric": "cost_usd",
+        "test": "paired-bootstrap",
+        "p_value": null,
+        "p_adjusted": null,
+        "ci": null,
+        "estimate": null,
+        "alpha": 0.05,
+        "verdict": "insufficient data"
+      },
+      {
+        "id": "H3-research-wall",
+        "statement": "HarnessKit increases wall time per task on musique-ans.",
+        "confirmatory": false,
+        "metric": "wall_s",
+        "test": "paired-bootstrap",
+        "p_value": null,
+        "p_adjusted": null,
+        "ci": [
+          -402.109881,
+          -195.620365
+        ],
+        "estimate": -294.422561,
+        "alpha": 0.05,
+        "verdict": "not supported"
+      },
+      {
+        "id": "H4-wall-ratio",
+        "statement": "The harnessed arm takes at most 1.5x the plain loop's wall time per task.",
+        "confirmatory": false,
+        "metric": "wall_s",
+        "test": "paired-bootstrap",
+        "p_value": null,
+        "p_adjusted": null,
+        "ci": [
+          -402.109881,
+          -195.620365
+        ],
+        "estimate": -294.422561,
+        "alpha": 0.05,
+        "verdict": "supported"
+      }
+    ],
+    "notes": [
+      "INCOMPLETE: 271/400 pre-registered trials recorded; verdicts are not final."
+    ]
+  }
+}

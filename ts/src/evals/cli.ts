@@ -188,7 +188,7 @@ async function main(argv: string[]): Promise<number> {
     }
     case "lift": {
       const [sub, file] = rest;
-      if (!sub || !file || !["validate", "plan", "run", "grade", "analyze"].includes(sub)) throw new UsageError("lift needs validate|plan|run|grade|analyze and an experiment file");
+      if (!sub || !file || !["validate", "plan", "run", "merge", "grade", "analyze"].includes(sub)) throw new UsageError("lift needs validate|plan|run|merge|grade|analyze and an experiment file");
       if (!existsSync(file)) throw new UsageError(`no experiment file at ${file}`);
       const e = loadExperiment(resolve(file));
       if (sub === "validate") {

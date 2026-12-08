@@ -1,0 +1,7 @@
+{
+  "experiment": "lift-swe-bench-lite-loc-adaptive-modal",
+  "prereg_sha256": "15b4c7bbedec359cc9fdd5719027bdbad208498707b3bdca227af3037d773ed5",
+  "locked_at": "2026-12-08T12:13:48.580Z",
+  "git_sha": "210e56d16422ec7d99f7164ae61602d2422dccb4",
+  "file": "evals/experiments/lift-swe-bench-lite-loc-adaptive-modal.json"
+}

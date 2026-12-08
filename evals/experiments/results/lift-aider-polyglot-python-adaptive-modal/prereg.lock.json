@@ -1,0 +1,7 @@
+{
+  "experiment": "lift-aider-polyglot-python-adaptive-modal",
+  "prereg_sha256": "68ee31079d9ea07c07a240dc04abafdcdf9c09a1688f105e28ad02ca913e043e",
+  "locked_at": "2026-12-08T12:13:49.045Z",
+  "git_sha": "210e56d16422ec7d99f7164ae61602d2422dccb4",
+  "file": "evals/experiments/lift-aider-polyglot-python-adaptive-modal.json"
+}

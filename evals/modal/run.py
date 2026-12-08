@@ -139,6 +139,6 @@ if __name__ == "__main__":
     elif cmd == "fetch" and len(a) > 1:
         fetch(a[1:])
     elif cmd == "stop":
-        sys.exit(modal_cli("app", "stop", APP).returncode)
+        sys.exit(modal_cli("app", "stop", "--yes", APP).returncode)
     else:
         sys.exit(__doc__)

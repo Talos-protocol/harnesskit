@@ -1,0 +1,7 @@
+{
+  "experiment": "lift-musique-ans-adaptive-modal",
+  "prereg_sha256": "09c7316b698ccafa4c5419bfd052b02b670b3589751e04a5de3266f56a417f4d",
+  "locked_at": "2026-12-08T12:10:38.381Z",
+  "git_sha": "210e56d16422ec7d99f7164ae61602d2422dccb4",
+  "file": "evals/experiments/lift-musique-ans-adaptive-modal.json"
+}
