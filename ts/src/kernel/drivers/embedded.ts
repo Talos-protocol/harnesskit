@@ -1,6 +1,6 @@
 import { ContextEngine, COMPACTION_GUIDANCE } from "../../context/index.ts";
 import { textOf, userMessage, type Effort, type Message, type ModelAdapter, type ModelRef, type StepRequest, type Usage } from "../../core/types.ts";
-import { runLoop, type CompiledStep } from "../../runtime/loop.ts";
+import { runLoop, type LoopAssist, type CompiledStep } from "../../runtime/loop.ts";
 import { DEFAULT_MAX_RESULT_CHARS, type Tool } from "../../runtime/tool.ts";
 import { artifactReadTool, SEARCH_TOOL, ToolRouter, withOffload } from "../../tools/index.ts";
 import { ALWAYS_LOADED, caseSummaryText, embeddedSkillText, integrationProcessors, memoryItems, PLAYBOOK_TOP_K, SUBMIT_NUDGES, submitNudge, transcriptText } from "../integration.ts";
@@ -81,6 +81,7 @@ export async function runEmbedded(session: HarnessSession, opts: EmbeddedOptions
         ...(role.effort ? { effort: role.effort } : {}),
         hooks: { beforeTool: (call) => session.guard(call) },
         redact: session.redactor,
+        assist: nudging ? undefined : assistFor(session, submit.spec.name),
       });
       if ((loop.outcome === "end_turn" || loop.outcome === "budget_exhausted") && nudges < SUBMIT_NUDGES) {
         nudges++;
@@ -186,6 +187,7 @@ async function runIntegratedEntry(session: HarnessSession, view: PhaseView, role
       ...(role.effort ? { effort: role.effort } : {}),
       hooks: { beforeTool: (call) => session.guard(call) },
       redact: session.redactor,
+      assist: nudging ? undefined : assistFor(session, submit.spec.name),
     });
     transcript.push(...loop.appended);
     if ((loop.outcome === "end_turn" || loop.outcome === "budget_exhausted") && nudges < SUBMIT_NUDGES) {
@@ -202,6 +204,14 @@ async function runIntegratedEntry(session: HarnessSession, view: PhaseView, role
     transcript.push(feedback);
     messages = [...loop.messages, feedback];
   }
+}
+
+/** The harness's loop assists for this run, with the budget warning pointed at the phase's submit tool. */
+function assistFor(session: HarnessSession, submitName: string): LoopAssist | undefined {
+  const spec = session.harness.spec.loop;
+  const a = typeof spec === "function" ? spec(session.input) : spec;
+  if (!a) return undefined;
+  return { ...a, ...(a.budgetWarning ? { budgetWarning: { ...a.budgetWarning, submit: a.budgetWarning.submit ?? submitName } } : {}) };
 }
 
 /** Append a user text turn, merged into a trailing user message (tool results) so roles keep alternating. */

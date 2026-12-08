@@ -61,6 +61,23 @@ export type LoopConfig = {
    * Default: `system` and the history unchanged.
    */
   context?: (messages: Message[]) => Promise<CompiledStep>;
+  /** Model-neutral assists. All are deterministic given the history, so replay sends the same requests. Default: none. */
+  assist?: LoopAssist | undefined;
+};
+
+export type LoopAssist = {
+  /**
+   * Doom-loop detection: the Nth identical consecutive call (same tool, same
+   * arguments) is not run; the model gets an error telling it to change approach.
+   */
+  doomLoop?: number;
+  /** When `at` or fewer steps remain, the tool results say so and name the tool that finishes the phase. */
+  budgetWarning?: { at: number; submit?: string };
+  /**
+   * Reasoning effort per step: `plan` on the first step and on the step after a
+   * failed tool call or feedback (where thinking pays), `routine` elsewhere.
+   */
+  effort?: { plan: Effort; routine: Effort };
 };
 
 export type LoopOutcome = "end_turn" | "submitted" | "budget_exhausted" | "refusal" | "max_tokens";
@@ -113,6 +130,13 @@ export class PendingToolCallsError extends Error {
   }
 }
 
+/**
+ * The assists the adaptive strategies turn on: stop at the third identical call,
+ * warn with three steps left, think hard when planning and after a failure
+ * (LangChain's Terminal-Bench harness work found reasoning pays mostly there).
+ */
+export const ADAPTIVE_ASSIST: LoopAssist = { doomLoop: 3, budgetWarning: { at: 3 }, effort: { plan: "high", routine: "medium" } };
+
 export async function runLoop(ctx: DurableContext, cfg: LoopConfig): Promise<LoopResult> {
   const pending = pendingToolCalls(cfg.messages);
   if (pending.length > 0) throw new PendingToolCallsError(cfg.model, pending);
@@ -124,6 +148,11 @@ export async function runLoop(ctx: DurableContext, cfg: LoopConfig): Promise<Loo
   const phase = cfg.phase ?? "main";
   const redact = cfg.redact === false ? identityRedactor : (cfg.redact ?? createRedactor());
   let finalText = "";
+  const assist = cfg.assist ?? {};
+  let lastPrint = "";
+  let repeats = 0;
+  // The first step plans; so does a step that follows feedback (a loop continued after a gate) or a failure.
+  let think = true;
 
   for (let step = 0; step < cfg.budgets.max_steps; step++) {
     ctx.emit("step.started", { phase, step });
@@ -151,7 +180,7 @@ export async function runLoop(ctx: DurableContext, cfg: LoopConfig): Promise<Loo
       tools: specs,
       tool_choice: "auto",
       max_output_tokens: cfg.max_output_tokens,
-      ...(cfg.effort ? { reasoning: { effort: cfg.effort } } : {}),
+      ...(assist.effort ? { reasoning: { effort: think ? assist.effort.plan : assist.effort.routine, clamp: true } } : cfg.effort ? { reasoning: { effort: cfg.effort } } : {}),
       // Prompt-cache hint, keyed so no provider adapter forwards it. TODO(adapters): mark this system prefix cacheable.
       ...(prefixLength ? { provider_options: { harnesskit: { cache_prefix_chars: prefixLength } } } : {}),
     };
@@ -175,11 +204,33 @@ export async function runLoop(ctx: DurableContext, cfg: LoopConfig): Promise<Loo
 
     const resultParts: Part[] = [];
     let submitted: { name: string; input: unknown } | undefined;
+    think = false;
     for (const call of calls) {
-      const { content, is_error: isError } = await runToolCall(ctx, tools, call, { phase, step, hooks: cfg.hooks, redact });
+      const print = assist.doomLoop ? hash({ name: call.name, input: call.input }) : "";
+      repeats = print && print === lastPrint ? repeats + 1 : 1;
+      lastPrint = print;
+      let content: string;
+      let isError: boolean;
+      if (assist.doomLoop && repeats >= assist.doomLoop) {
+        ctx.emit("tool.call", { phase, step, call_id: call.id, name: call.name, input: call.input });
+        ctx.emit("budget.warning", { phase, kind: "repeated_call", name: call.name, repeats });
+        content = `Not run: you have made the same call ${repeats} times in a row (${call.name} with identical arguments) and it returned the same result. Repeating it will not help. Do something different: read another file, change the arguments, or finish with what you have.`;
+        isError = true;
+        ctx.emit("tool.result", { phase, step, call_id: call.id, content, is_error: true });
+      } else {
+        ({ content, is_error: isError } = await runToolCall(ctx, tools, call, { phase, step, hooks: cfg.hooks, redact }));
+      }
+      if (isError) think = true;
       const part: ToolResultPart = { type: "tool_result", call_id: call.id, content: [{ type: "text", text: content }], is_error: isError };
       resultParts.push(part);
       if (!isError && tools.get(call.name)?.terminal && !submitted) submitted = { name: call.name, input: call.input };
+    }
+    const left = cfg.budgets.max_steps - (step + 1);
+    if (assist.budgetWarning && !submitted && left > 0 && left <= assist.budgetWarning.at) {
+      const last = resultParts.at(-1) as ToolResultPart;
+      const note = `[harness] ${left} step${left === 1 ? "" : "s"} left in this phase.${assist.budgetWarning.submit ? ` Wrap up and call ${assist.budgetWarning.submit} before they run out.` : " Wrap up now."}`;
+      last.content = [...last.content, { type: "text", text: note }];
+      if (left === assist.budgetWarning.at) ctx.emit("budget.warning", { phase, kind: "steps", left });
     }
     const toolMessage: Message = { role: "tool", parts: resultParts };
     messages.push(toolMessage);

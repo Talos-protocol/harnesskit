@@ -277,3 +277,22 @@ test("kaggle profile: a credentials file alone satisfies the credential check", 
   assert.equal(hasCredential(c, { MODEL_PROXY_API_KEY: "k" }), true);
   assert.equal(hasCredential(c, { MODEL_PROXY_CREDENTIALS_FILE: "/tmp/x.json" }), true);
 });
+
+test("kaggle profile: reasoning effort is sent; if the endpoint rejects it (400) the call is retried once without it and it is not sent again", async () => {
+  const kaggle = resolveProfile("kaggle");
+  const ok = { id: "x", choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: "OK" } }], usage: { prompt_tokens: 3, completion_tokens: 1 } };
+  const { fetch, sent } = mockFetch([{ status: 400, text: '{"message":"Unknown parameter: reasoning_effort"}' }, ok, ok]);
+  const a = new OpenAICompatibleAdapter({ profile: "kaggle", config: kaggle, apiKey: "k", fetch, env: { MODEL_PROXY_URL: "https://mp.example/models" } });
+  const m = "openai-compatible:kaggle/google/gemini-3-flash-preview";
+  const q = () => req(m, [{ role: "user", parts: [{ type: "text", text: "hi" }] }], { tools: [], reasoning: { effort: "high" } });
+  assert.equal((await a.step(q())).stop, "end_turn");
+  await a.step(q());
+  assert.equal(sent[0]!.body["reasoning_effort"], "high");
+  assert.equal("reasoning_effort" in sent[1]!.body, false);
+  assert.equal("reasoning_effort" in sent[2]!.body, false, "remembered for this adapter and model");
+  // A scheduled effort (clamp) the endpoint does not list is lowered to the nearest it does, not an error.
+  const { fetch: f2, sent: s2 } = mockFetch([ok]);
+  const b = new OpenAICompatibleAdapter({ profile: "kaggle", config: kaggle, apiKey: "k", fetch: f2, env: { MODEL_PROXY_URL: "https://mp.example/models" } });
+  await b.step(req(m, [{ role: "user", parts: [{ type: "text", text: "hi" }] }], { tools: [], reasoning: { effort: "max", clamp: true } }));
+  assert.equal(s2[0]!.body["reasoning_effort"], "high");
+});

@@ -46,7 +46,8 @@ export type StepRequest = {
   messages: Message[];
   tools: ToolSpec[];
   tool_choice?: "auto" | "none";
-  reasoning?: { effort: Effort };
+  /** `clamp`: an effort the endpoint does not accept is lowered to the nearest it does instead of failing (set by effort schedules, not by explicit user choices). */
+  reasoning?: { effort: Effort; clamp?: boolean };
   max_output_tokens: number;
   provider_options?: Record<string, unknown>;
 };

@@ -87,3 +87,15 @@ test("a phase that runs out of steps without submitting gets the same nudge; two
   assert.ok(stubborn.seen.length <= 4, `bounded: ${stubborn.seen.length} model calls`);
   rmSync(repo, { recursive: true, force: true });
 });
+
+test("a harness's `loop` assists reach the model loop: effort schedule, budget warning naming the submit tool", async () => {
+  const repo = tmp();
+  const base = harness().spec;
+  const h = defineHarness<object, { answer?: string }, object>({ ...base, loop: () => ({ doomLoop: 3, budgetWarning: { at: 1 }, effort: { plan: "high", routine: "medium" } }) });
+  const { seen, adapter } = scripted([() => turn.call("a", "look", {}), () => turn.call("c", "submit_answer", { answer: "x" })]);
+  const s = await HarnessSession.open(h, { repo, input: {}, driver: "embedded", redaction: false });
+  assert.equal((await runEmbedded(s, { roles: { main: { model: "scripted:test", adapter } } })).state, "succeeded");
+  assert.deepEqual(seen.map((q) => q.reasoning?.effort), ["high", "medium"]);
+  assert.match(JSON.stringify(seen[1]!.messages.at(-1)), /1 step left[\s\S]*submit_answer/);
+  rmSync(repo, { recursive: true, force: true });
+});

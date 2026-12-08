@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { ADAPTIVE_ASSIST } from "../../runtime/loop.ts";
 import { hash } from "../../core/jcs.ts";
 import type { ModelAdapter } from "../../core/types.ts";
 import { Crash, UnknownOutcome } from "../../durable/context.ts";
@@ -282,6 +283,7 @@ export const researchHarness = defineHarness<ResearchInput, ResearchCase, Resear
   // this run proposes are untrusted. Researchers quote verbatim from pages read many turns earlier, so old tool
   // results stay in the context longer; web_fetch pages (4000-char windows) stay under the offload threshold.
   skills: { harness: "research" },
+  loop: (input) => (input.strategy === "adaptive" ? ADAPTIVE_ASSIST : undefined),
   memory: { untrustedInput: true },
   context: { budgetTokens: 100_000, clearAfterTurns: 12, offloadChars: 6_000 },
 

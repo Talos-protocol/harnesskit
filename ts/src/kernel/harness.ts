@@ -1,3 +1,4 @@
+import type { LoopAssist } from "../runtime/loop.ts";
 import type { Effect, ToolCallPart } from "../core/types.ts";
 import type { ActivityOptions } from "../durable/context.ts";
 import type { CaseFile, Profile } from "../harnesses/common.ts";
@@ -189,6 +190,12 @@ export type HarnessSpec<I, C extends Record<string, unknown>, S> = {
   context?: ContextSpec;
   /** ToolRouter settings for the embedded driver. */
   tools?: ToolsSpec;
+  /**
+   * Loop assists for the embedded driver (doom-loop detection, step-budget
+   * warnings, a reasoning-effort schedule). A function sees the run's input, so
+   * a recipe can turn them on per strategy. The budget warning names the phase's submit tool.
+   */
+  loop?: LoopAssist | ((input: I) => LoopAssist | undefined);
 };
 
 /** A validated harness definition. */

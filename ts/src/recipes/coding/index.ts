@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { ADAPTIVE_ASSIST } from "../../runtime/loop.ts";
 import { hash } from "../../core/jcs.ts";
 import type { ModelAdapter, ToolCallPart } from "../../core/types.ts";
 import { Crash, UnknownOutcome } from "../../durable/context.ts";
@@ -524,6 +525,7 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
   // Platform (doc 16 §4): skills/coding/* drive the phases; project notes and the playbook enter the context.
   // Implement entries run long, so the full default budget; test logs above shell_run's cap go to the blob store.
   skills: { harness: "coding" },
+  loop: (input) => (input.strategy === "adaptive" ? ADAPTIVE_ASSIST : undefined),
   memory: {},
   context: {
     budgetTokens: 150_000,

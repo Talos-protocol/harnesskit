@@ -152,7 +152,7 @@ export const BUILTIN_PROFILES: Record<string, CompatProfile> = {
     streamingUsage: false,
     reasoningField: null,
     reasoningEcho: false,
-    effortLevels: null,
+    effortLevels: ["low", "medium", "high"],
     source:
       "Kaggle model proxy (Kaggle Benchmarks): MODEL_PROXY_URL + MODEL_PROXY_API_KEY from `kaggle benchmarks auth` (models.ModelProxyApiService/CreateDefaultModelProxyToken); kaggle-benchmarks 0.6.3 calls <url>/openapi with the OpenAI client and never sends temperature. Models are provider/name, e.g. anthropic/claude-sonnet-5-5. Parallel calls and streaming usage not checked.",
   },
@@ -232,6 +232,8 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
   private readonly profile: CompatProfile;
   private readonly apiKey: string | undefined;
   private readonly credentialsFile: string | undefined;
+  /** Models this endpoint refused `reasoning_effort` for. */
+  private readonly noEffort = new Set<string>();
   private readonly fetchFn: typeof globalThis.fetch;
 
   constructor(opts: CompatAdapterOptions) {
@@ -268,14 +270,27 @@ export class OpenAICompatibleAdapter implements ModelAdapter {
       conf = { ...conf, baseURL: issuedBase(c.baseUri, conf) };
       apiKey = c.token;
     }
-    const flags = profileFor(conf, model);
-    const body = toChatRequest(req, model, this.provider, flags);
+    let flags = profileFor(conf, model);
+    if (this.noEffort.has(model)) flags = { ...flags, effortLevels: null };
+    let body = toChatRequest(req, model, this.provider, flags);
     const url = `${flags.baseURL.replace(/\/+$/, "")}/chat/completions`;
-    const res = await this.fetchFn(url, {
-      method: "POST",
-      headers: { "content-type": "application/json", ...(flags.headers ?? {}), ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) },
-      body: JSON.stringify(body),
-    });
+    const post = () =>
+      this.fetchFn(url, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...(flags.headers ?? {}), ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) },
+        body: JSON.stringify(body),
+      });
+    let res = await post();
+    // An endpoint (or one model behind a gateway) that rejects reasoning_effort: retry once without it and stop sending it.
+    if (res.status === 400 && "reasoning_effort" in body) {
+      const text = await res.clone().text().catch(() => "");
+      if (/reasoning|effort|unknown parameter|unsupported/i.test(text)) {
+        this.noEffort.add(model);
+        flags = { ...flags, effortLevels: null };
+        body = toChatRequest(req, model, this.provider, flags);
+        res = await post();
+      }
+    }
     if (!res.ok) {
       const text = await res.text().catch(() => "");
       const hint = res.status === 400 && /tool/i.test(text) && req.tools.length > 0 ? ` (the model may not support tool calling; set "tools": false for it in the profile to fail fast)` : "";
@@ -308,10 +323,13 @@ export function toChatRequest(req: StepRequest, model: string, provider: string,
   }
   let effort: string | undefined;
   if (req.reasoning && flags.effortLevels) {
-    if (!flags.effortLevels.includes(req.reasoning.effort)) {
+    // An effort the endpoint does not list is clamped to the nearest one it does (a schedule written for one model family still runs on another).
+    const order: Effort[] = ["low", "medium", "high", "xhigh", "max"];
+    const want = order.indexOf(req.reasoning.effort);
+    if (!flags.effortLevels.includes(req.reasoning.effort) && !req.reasoning.clamp) {
       throw Object.assign(new Error(`${provider} ${model} does not accept reasoning effort "${req.reasoning.effort}" (accepts: ${flags.effortLevels.join(", ")})`), { code: "unsupported_capability" });
     }
-    effort = req.reasoning.effort;
+    effort = flags.effortLevels.includes(req.reasoning.effort) ? req.reasoning.effort : [...flags.effortLevels].sort((a, b) => Math.abs(order.indexOf(a) - want) - Math.abs(order.indexOf(b) - want))[0];
   }
   const stream = flags.stream === true && flags.streamingUsage;
   const extra = req.provider_options?.[provider];
