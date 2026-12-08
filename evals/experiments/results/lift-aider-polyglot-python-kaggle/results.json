@@ -1,0 +1,267 @@
+{
+  "schema": "harnesskit-evals/lift-results/0.1",
+  "kind": "lift",
+  "experiment": "lift-aider-polyglot-python-kaggle",
+  "title": "Harness lift on aider-polyglot-python (public), Kaggle model proxy: embedded loop, bare vs. HarnessKit coding",
+  "file": "evals/experiments/lift-aider-polyglot-python-kaggle.json",
+  "prereg_sha256": "921679df3ecf2411d65d33c81d7b553f9b41fae50174112e95b510d18a421e58",
+  "lock": {
+    "experiment": "lift-aider-polyglot-python-kaggle",
+    "prereg_sha256": "921679df3ecf2411d65d33c81d7b553f9b41fae50174112e95b510d18a421e58",
+    "locked_at": "2026-12-08T06:07:41.186Z",
+    "git_sha": "de4f9a60d65c80fe056d8dfb263cdb2b8feeb661",
+    "file": "evals/experiments/lift-aider-polyglot-python-kaggle.json"
+  },
+  "status": "running",
+  "provenance": {
+    "git_sha": "de4f9a60d65c80fe056d8dfb263cdb2b8feeb661",
+    "git_dirty": true,
+    "spec_version": "harnesskit/0.1",
+    "harness": {
+      "coding_recipe": "0.3.0"
+    },
+    "agents": {
+      "hk-embedded": "harnesskit-ts/coding@0.3.0"
+    },
+    "models": [
+      "openai-compatible:kaggle/google/gemini-3-flash-preview"
+    ],
+    "benchmark": {
+      "id": "aider-polyglot-python",
+      "version": "polyglot-benchmark@7e0611e/python",
+      "split": "test"
+    },
+    "hardware": {
+      "platform": "linux",
+      "arch": "x64",
+      "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+      "cpus": 4,
+      "mem_gb": 31
+    },
+    "node_version": "v22.23.5",
+    "docker_version": null,
+    "date": "2026-12-08T07:05:55.702Z",
+    "command": "node ts/src/evals/cli.ts lift analyze evals/experiments/lift-aider-polyglot-python-kaggle.json"
+  },
+  "tasks": [
+    "affine-cipher",
+    "beer-song",
+    "book-store",
+    "bottle-song",
+    "bowling",
+    "connect",
+    "dominoes",
+    "dot-dsl",
+    "food-chain",
+    "forth",
+    "go-counting"
+  ],
+  "trials_file": "evals/experiments/results/lift-aider-polyglot-python-kaggle/trials.jsonl",
+  "grades_file": "evals/experiments/results/lift-aider-polyglot-python-kaggle/grades.jsonl",
+  "analysis": {
+    "complete": false,
+    "expected_trials": 68,
+    "recorded_trials": 21,
+    "graded_trials": 21,
+    "conditions": {
+      "hk-embedded@openai-compatible:kaggle/google/gemini-3-flash-preview": {
+        "bare": {
+          "condition": "bare",
+          "trials": 11,
+          "graded": 11,
+          "passed": 8,
+          "resolve_rate": 0.7273,
+          "resolve_rate_ci95": [
+            0.4344,
+            0.9025
+          ],
+          "errors": 0,
+          "mean_cost_usd": 0.062811,
+          "mean_tokens": 54928.545455,
+          "mean_wall_s": 57.500455,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          }
+        },
+        "harnessed": {
+          "condition": "harnessed",
+          "trials": 10,
+          "graded": 10,
+          "passed": 6,
+          "resolve_rate": 0.6,
+          "resolve_rate_ci95": [
+            0.3127,
+            0.8318
+          ],
+          "errors": 0,
+          "mean_cost_usd": 0.334938,
+          "mean_tokens": 385011.5,
+          "mean_wall_s": 269.5021,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 6,
+            "blocks": 7,
+            "blocked_then_passed": 4,
+            "blocked_then_failed": 2,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          }
+        }
+      }
+    },
+    "comparisons": [
+      {
+        "agent": "hk-embedded",
+        "model": "openai-compatible:kaggle/google/gemini-3-flash-preview",
+        "a": "bare",
+        "b": "harnessed",
+        "tasks_paired": 10,
+        "excluded_tasks": [
+          "go-counting"
+        ],
+        "table": {
+          "both": 5,
+          "only_a": 3,
+          "only_b": 1,
+          "neither": 1
+        },
+        "mcnemar": {
+          "b": 3,
+          "c": 1,
+          "discordant": 4,
+          "p_value": 0.625,
+          "mid_p_value": 0.375
+        },
+        "resolve_rate_delta": {
+          "n": 10,
+          "mean": -0.2,
+          "ci": [
+            -0.6,
+            0.2
+          ],
+          "B": 10000,
+          "seed": 20261208,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 10,
+          "mean": 0.273509,
+          "ci": [
+            0.195587,
+            0.362094
+          ],
+          "B": 10000,
+          "seed": 20261208,
+          "level": 0.95,
+          "mean_a": 0.061429,
+          "mean_b": 0.334938,
+          "unknown_tasks": 0
+        },
+        "tokens_delta": {
+          "n": 10,
+          "mean": 331534.5,
+          "ci": [
+            244423.35,
+            441583.28
+          ],
+          "B": 10000,
+          "seed": 20261208,
+          "level": 0.95,
+          "mean_a": 53477,
+          "mean_b": 385011.5,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 10,
+          "mean": 213.3575,
+          "ci": [
+            154.586075,
+            270.591783
+          ],
+          "B": 10000,
+          "seed": 20261208,
+          "level": 0.95,
+          "mean_a": 56.1446,
+          "mean_b": 269.5021,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": 5.4524,
+          "latency_ratio": 4.8001,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        }
+      }
+    ],
+    "hypotheses": [
+      {
+        "id": "H1-coding",
+        "statement": "HarnessKit's coding harness (spec test, localize, implement, review, gated by real test runs) solves more Aider Polyglot Python exercises than the same model in a plain tool loop.",
+        "confirmatory": true,
+        "metric": "resolve_rate",
+        "test": "mcnemar-exact",
+        "p_value": 0.9375,
+        "p_adjusted": 0.9375,
+        "ci": [
+          -0.6,
+          0.2
+        ],
+        "estimate": -0.2,
+        "alpha": 0.05,
+        "verdict": "not supported"
+      },
+      {
+        "id": "H2-coding-cost",
+        "statement": "HarnessKit increases mean cost per task on aider-polyglot-python; the paired 95% bootstrap CI of the cost delta is reported whatever its sign.",
+        "confirmatory": false,
+        "metric": "cost_usd",
+        "test": "paired-bootstrap",
+        "p_value": null,
+        "p_adjusted": null,
+        "ci": [
+          0.195587,
+          0.362094
+        ],
+        "estimate": 0.273509,
+        "alpha": 0.05,
+        "verdict": "supported"
+      },
+      {
+        "id": "H3-coding-wall",
+        "statement": "HarnessKit increases wall time per task on aider-polyglot-python.",
+        "confirmatory": false,
+        "metric": "wall_s",
+        "test": "paired-bootstrap",
+        "p_value": null,
+        "p_adjusted": null,
+        "ci": [
+          154.586075,
+          270.591783
+        ],
+        "estimate": 213.3575,
+        "alpha": 0.05,
+        "verdict": "supported"
+      }
+    ],
+    "notes": [
+      "INCOMPLETE: 21/68 pre-registered trials recorded; verdicts are not final."
+    ]
+  }
+}

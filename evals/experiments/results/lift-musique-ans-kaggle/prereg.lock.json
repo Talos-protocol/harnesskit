@@ -1,0 +1,7 @@
+{
+  "experiment": "lift-musique-ans-kaggle",
+  "prereg_sha256": "15a9f9cf7a3bac1eb9294b067f1a1c23249107b784d6fa1bf77eb9726022880f",
+  "locked_at": "2026-12-08T06:09:37.864Z",
+  "git_sha": "fe1f006a354f381387023be79ab44c95016a0b97",
+  "file": "evals/experiments/lift-musique-ans-kaggle.json"
+}

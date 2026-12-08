@@ -1,0 +1,7 @@
+{
+  "experiment": "lift-aider-polyglot-python-kaggle",
+  "prereg_sha256": "921679df3ecf2411d65d33c81d7b553f9b41fae50174112e95b510d18a421e58",
+  "locked_at": "2026-12-08T06:07:41.186Z",
+  "git_sha": "de4f9a60d65c80fe056d8dfb263cdb2b8feeb661",
+  "file": "evals/experiments/lift-aider-polyglot-python-kaggle.json"
+}
