@@ -150,6 +150,8 @@ export type CodingCase = {
   localization?: Localization;
   spec?: Spec & { gate: string };
   implementation?: { summary: string; attempts: number };
+  /** Adaptive strategy: the tests the accepted change is mapped to, and the command that runs them. */
+  solution?: { test_files: string[]; command: string; requirements: { requirement: string; test: string }[] };
   reviews?: { round: number; lens: string; verdict: string; issues: Issue[] }[];
   result?: { outcome: "success" | "failed" | "abandoned"; reason?: string; commits: string[] };
 };
@@ -526,6 +528,7 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
   // Implement entries run long, so the full default budget; test logs above shell_run's cap go to the blob store.
   skills: { harness: "coding" },
   loop: (input) => (input.strategy === "adaptive" ? ADAPTIVE_ASSIST : undefined),
+  modelNotes: (input) => input.strategy === "adaptive",
   memory: {},
   context: {
     budgetTokens: 150_000,
@@ -579,6 +582,7 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
         st.intake = { task_type: "other", summary, requirements: out.requirements.map((r) => r.requirement), mentioned_files: [], difficulty: "medium", intent: out.summary, assumptions: [] };
         st.implSummary = out.summary;
         s.case.set("implementation", { summary: out.summary, attempts: st.attempts });
+        s.case.set("solution", { test_files: out.test_files, command: out.command, requirements: out.requirements });
       },
       next: () => "finalize",
     },

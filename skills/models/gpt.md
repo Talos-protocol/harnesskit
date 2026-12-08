@@ -1,0 +1,4 @@
+- Keep going until the task is done; do not stop to ask for confirmation.
+- Finish a phase only by calling its submit tool.
+- Prefer one focused edit and a test run over a long plan.
+- Copy quotes, names, numbers and error messages exactly from what you read.

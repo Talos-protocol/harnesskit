@@ -196,6 +196,8 @@ export type HarnessSpec<I, C extends Record<string, unknown>, S> = {
    * a recipe can turn them on per strategy. The budget warning names the phase's submit tool.
    */
   loop?: LoopAssist | ((input: I) => LoopAssist | undefined);
+  /** Append the model family's notes (skills/models/<family>.md) to each phase's instructions in the embedded driver. */
+  modelNotes?: boolean | ((input: I) => boolean);
 };
 
 /** A validated harness definition. */

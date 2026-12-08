@@ -3,7 +3,7 @@ import { textOf, userMessage, type Effort, type Message, type ModelAdapter, type
 import { runLoop, type LoopAssist, type CompiledStep } from "../../runtime/loop.ts";
 import { DEFAULT_MAX_RESULT_CHARS, type Tool } from "../../runtime/tool.ts";
 import { artifactReadTool, SEARCH_TOOL, ToolRouter, withOffload } from "../../tools/index.ts";
-import { ALWAYS_LOADED, caseSummaryText, embeddedSkillText, integrationProcessors, memoryItems, PLAYBOOK_TOP_K, SUBMIT_NUDGES, submitNudge, transcriptText } from "../integration.ts";
+import { ALWAYS_LOADED, caseSummaryText, embeddedSkillText, modelFamily, modelNotes, integrationProcessors, memoryItems, PLAYBOOK_TOP_K, SUBMIT_NUDGES, submitNudge, transcriptText } from "../integration.ts";
 import type { HarnessSession, Integration, PhaseView, SessionOutcome } from "../session.ts";
 
 /**
@@ -72,7 +72,7 @@ export async function runEmbedded(session: HarnessSession, opts: EmbeddedOptions
       const loop = await runLoop(ctx, {
         model: role.model,
         adapter: role.adapter,
-        system: `[phase:${view.label}]\n${view.instructions}`,
+        system: `[phase:${view.label}]\n${view.instructions}${notesFor(session, role.model)}`,
         messages,
         tools: nudging ? [submit] : [...tools, submit],
         budgets: { max_steps: nudging ? 1 : view.budgets.maxSteps },
@@ -123,7 +123,7 @@ async function runIntegratedEntry(session: HarnessSession, view: PhaseView, role
   // Context inputs fixed for the entry. Memory reads are journaled activities (skipped when memory is off).
   const memory =
     session.memory.mode === "off" ? [] : memoryItems(await session.memory.procedural.top(view.id, PLAYBOOK_TOP_K), await session.memory.project.index());
-  const pinned = `[phase:${view.label}]\n${view.instructions}`;
+  const pinned = `[phase:${view.label}]\n${view.instructions}${notesFor(session, role.model)}`;
   const phaseSkill = embeddedSkillText(session.skillsFor(view.id), submit.spec.name);
   const summarizer = opts.roles["summarizer"] ?? role;
   const summarize = async (msgs: Message[]): Promise<string> => {
@@ -204,6 +204,14 @@ async function runIntegratedEntry(session: HarnessSession, view: PhaseView, role
     transcript.push(feedback);
     messages = [...loop.messages, feedback];
   }
+}
+
+/** The model family's notes as a suffix for the phase instructions, when the harness turns them on. */
+function notesFor(session: HarnessSession, model: string): string {
+  const on = session.harness.spec.modelNotes;
+  if (!(typeof on === "function" ? on(session.input) : on)) return "";
+  const notes = modelNotes(modelFamily(model));
+  return notes ? `\n\n## Notes for this model\n${notes}` : "";
 }
 
 /** The harness's loop assists for this run, with the budget warning pointed at the phase's submit tool. */

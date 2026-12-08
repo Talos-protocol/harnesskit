@@ -284,6 +284,7 @@ export const researchHarness = defineHarness<ResearchInput, ResearchCase, Resear
   // results stay in the context longer; web_fetch pages (4000-char windows) stay under the offload threshold.
   skills: { harness: "research" },
   loop: (input) => (input.strategy === "adaptive" ? ADAPTIVE_ASSIST : undefined),
+  modelNotes: (input) => input.strategy === "adaptive",
   memory: { untrustedInput: true },
   context: { budgetTokens: 100_000, clearAfterTurns: 12, offloadChars: 6_000 },
 

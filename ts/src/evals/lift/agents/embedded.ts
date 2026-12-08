@@ -4,6 +4,7 @@ import type { ModelAdapter } from "../../../core/types.ts";
 import { DurableContext } from "../../../durable/context.ts";
 import { FileJournalStore } from "../../../durable/journal.ts";
 import { HARNESS_VERSION as CODING_VERSION, runCodingAgent } from "../../../harnesses/coding/index.ts";
+import { runCodingCandidates } from "../../../recipes/coding/candidates.ts";
 import { HARNESS_VERSION as MULTI_VERSION, runMultiAgent } from "../../../recipes/multi/index.ts";
 import { HARNESS_VERSION as RESEARCH_VERSION, runResearchAgent } from "../../../recipes/research/index.ts";
 import { FixtureSources } from "../../../recipes/research/sources.ts";
@@ -151,7 +152,11 @@ export class EmbeddedAgent implements AgentRunner {
           exit = out.outcome;
           finalText = out.reason ?? `merged into ${out.integrationBranch ?? `hk/${runId}/integration`}`;
         } else {
-          const out = await runCodingAgent({ repo: ws, task: opts.task.prompt, models: { main: opts.model, reviewer: opts.model }, adapter, runId, commit: false, ...(this.variant === "adaptive" ? { strategy: "adaptive" as const } : {}) });
+          // coding:candidates[N] = N parallel adaptive runs with test-agreement selection (default 3).
+          const cand = /^candidates(\d*)$/.exec(this.variant ?? "");
+          const out = cand
+            ? await runCodingCandidates({ repo: ws, task: opts.task.prompt, models: { main: opts.model, reviewer: opts.model }, adapter, runId, commit: false, candidates: Number(cand[1] || 3) })
+            : await runCodingAgent({ repo: ws, task: opts.task.prompt, models: { main: opts.model, reviewer: opts.model }, adapter, runId, commit: false, ...(this.variant === "adaptive" ? { strategy: "adaptive" as const } : {}) });
           exit = out.outcome;
           finalText = out.case.implementation?.summary ?? out.reason ?? "";
         }

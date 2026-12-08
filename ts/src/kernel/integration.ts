@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { relative, sep } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { account, clear, compact, offload, phase, pin, type MemoryItem, type Processor } from "../context/index.ts";
 import { canonicalize } from "../core/jcs.ts";
@@ -80,6 +80,30 @@ export function embeddedSkillText(skills: readonly Skill[], submitName: string):
       .replace(/\bhk_(?:open|status|submit|call_tool|verify|finish)\b/g, (m) => (m === "hk_submit" ? `\`${submitName}\`` : "the harness"));
   const note = `Embedded run: there are no hk_* tools here. The run is already open, the case is in your context, call this phase's tools directly, and finish the phase by calling \`${submitName}\`.`;
   return `${note}\n\n${skills.map((s) => `## Skill: ${s.name}\n${rewrite(s.body.trim())}`).join("\n\n")}`;
+}
+
+export type ModelFamily = "claude" | "gemini" | "gpt" | "open";
+
+/** The prompt-pack family of a model ref (provider refs and gateway refs alike); null for scripted and unknown providers. */
+export function modelFamily(ref: string): ModelFamily | null {
+  const r = ref.toLowerCase();
+  const provider = r.split(":")[0]!;
+  if (provider === "scripted" || !r.includes(":")) return null;
+  if (/claude/.test(r)) return "claude";
+  if (/gemini/.test(r)) return "gemini";
+  if (/gpt-oss/.test(r)) return "open";
+  if (provider === "openai" || /\/(gpt|o\d|codex)[-\w.]*/.test(r) || /openai\/(gpt|o\d)/.test(r)) return "gpt";
+  return provider === "anthropic" ? "claude" : provider === "gemini" ? "gemini" : "open";
+}
+
+const notesCache = new Map<string, string | undefined>();
+
+/** The family's notes from skills/models/<family>.md (see its README); undefined when there are none. */
+export function modelNotes(family: ModelFamily | null, root = DEFAULT_SKILLS_ROOT): string | undefined {
+  if (!family) return undefined;
+  const file = join(root, "models", `${family}.md`);
+  if (!notesCache.has(file)) notesCache.set(file, existsSync(file) ? readFileSync(file, "utf8").trim() || undefined : undefined);
+  return notesCache.get(file);
 }
 
 /** The message that asks a model which stopped without submitting to submit now. */
