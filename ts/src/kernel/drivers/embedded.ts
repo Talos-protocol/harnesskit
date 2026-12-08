@@ -3,7 +3,7 @@ import { textOf, userMessage, type Effort, type Message, type ModelAdapter, type
 import { runLoop, type CompiledStep } from "../../runtime/loop.ts";
 import { DEFAULT_MAX_RESULT_CHARS, type Tool } from "../../runtime/tool.ts";
 import { artifactReadTool, SEARCH_TOOL, ToolRouter, withOffload } from "../../tools/index.ts";
-import { ALWAYS_LOADED, caseSummaryText, integrationProcessors, memoryItems, phaseSkillText, PLAYBOOK_TOP_K, transcriptText } from "../integration.ts";
+import { ALWAYS_LOADED, caseSummaryText, embeddedSkillText, integrationProcessors, memoryItems, PLAYBOOK_TOP_K, SUBMIT_NUDGES, submitNudge, transcriptText } from "../integration.ts";
 import type { HarnessSession, Integration, PhaseView, SessionOutcome } from "../session.ts";
 
 /**
@@ -66,23 +66,31 @@ export async function runEmbedded(session: HarnessSession, opts: EmbeddedOptions
     const submit = session.submitTool();
     // The phase tag lets recordings and scripted fixtures tell phases (and per-item entries) apart.
     let messages: Message[] = [userMessage(view.brief)];
+    let nudges = 0;
     for (;;) {
+      const nudging = nudges > 0;
       const loop = await runLoop(ctx, {
         model: role.model,
         adapter: role.adapter,
         system: `[phase:${view.label}]\n${view.instructions}`,
         messages,
-        tools: [...tools, submit],
-        budgets: { max_steps: view.budgets.maxSteps },
+        tools: nudging ? [submit] : [...tools, submit],
+        budgets: { max_steps: nudging ? 1 : view.budgets.maxSteps },
         max_output_tokens: view.budgets.maxOutputTokens ?? opts.maxOutputTokens ?? 16_000,
         phase: view.label,
         ...(role.effort ? { effort: role.effort } : {}),
         hooks: { beforeTool: (call) => session.guard(call) },
         redact: session.redactor,
       });
+      if ((loop.outcome === "end_turn" || loop.outcome === "budget_exhausted") && nudges < SUBMIT_NUDGES) {
+        nudges++;
+        messages = withUserText(loop.messages, submitNudge(submit.spec.name, loop.outcome));
+        continue;
+      }
       const r = await session.settle({ outcome: loop.outcome, steps: loop.steps, messages: loop.messages, ...(loop.outcome === "submitted" && loop.submitted ? { payload: loop.submitted.input } : {}) });
       if (r.status !== "feedback") break;
       // Continue the same conversation with the gate's feedback.
+      nudges = 0;
       messages = [...loop.messages, { role: "user", parts: [{ type: "text", text: r.feedback }] }];
     }
   }
@@ -115,7 +123,7 @@ async function runIntegratedEntry(session: HarnessSession, view: PhaseView, role
   const memory =
     session.memory.mode === "off" ? [] : memoryItems(await session.memory.procedural.top(view.id, PLAYBOOK_TOP_K), await session.memory.project.index());
   const pinned = `[phase:${view.label}]\n${view.instructions}`;
-  const phaseSkill = phaseSkillText(session.skillsFor(view.id));
+  const phaseSkill = embeddedSkillText(session.skillsFor(view.id), submit.spec.name);
   const summarizer = opts.roles["summarizer"] ?? role;
   const summarize = async (msgs: Message[]): Promise<string> => {
     const req: StepRequest = {
@@ -162,15 +170,17 @@ async function runIntegratedEntry(session: HarnessSession, view: PhaseView, role
   // The entry's full transcript (never compacted): what gates read as `s.toolCalls`.
   const transcript: Message[] = [userMessage(view.brief)];
   let messages: Message[] = [...transcript];
+  let nudges = 0;
   for (;;) {
+    const nudging = nudges > 0;
     const loop = await runLoop(ctx, {
       model: role.model,
       adapter: role.adapter,
       system: pinned,
       messages,
-      tools: offered,
+      tools: nudging ? () => [submit] : offered,
       context: compile,
-      budgets: { max_steps: view.budgets.maxSteps },
+      budgets: { max_steps: nudging ? 1 : view.budgets.maxSteps },
       max_output_tokens: view.budgets.maxOutputTokens ?? opts.maxOutputTokens ?? 16_000,
       phase: view.label,
       ...(role.effort ? { effort: role.effort } : {}),
@@ -178,12 +188,27 @@ async function runIntegratedEntry(session: HarnessSession, view: PhaseView, role
       redact: session.redactor,
     });
     transcript.push(...loop.appended);
+    if ((loop.outcome === "end_turn" || loop.outcome === "budget_exhausted") && nudges < SUBMIT_NUDGES) {
+      nudges++;
+      const text = submitNudge(submit.spec.name, loop.outcome);
+      transcript.push(userMessage(text));
+      messages = withUserText(loop.messages, text);
+      continue;
+    }
     const r = await session.settle({ outcome: loop.outcome, steps: loop.steps, messages: transcript, ...(loop.outcome === "submitted" && loop.submitted ? { payload: loop.submitted.input } : {}) });
     if (r.status !== "feedback") return;
+    nudges = 0;
     const feedback: Message = { role: "user", parts: [{ type: "text", text: r.feedback }] };
     transcript.push(feedback);
     messages = [...loop.messages, feedback];
   }
+}
+
+/** Append a user text turn, merged into a trailing user message (tool results) so roles keep alternating. */
+function withUserText(messages: readonly Message[], text: string): Message[] {
+  const last = messages.at(-1);
+  if (last && last.role === "user") return [...messages.slice(0, -1), { ...last, parts: [...last.parts, { type: "text", text }] }];
+  return [...messages, userMessage(text)];
 }
 
 /** The recipe's view of the case for the model's context (`context.caseView`), or the case itself. */

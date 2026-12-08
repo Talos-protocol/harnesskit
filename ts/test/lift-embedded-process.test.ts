@@ -76,6 +76,7 @@ test("embedded bare triage: a plain tool loop with the same code tools; the file
   const r = await runWith(adapter, "triage").run({ task, workspace: ws, condition: "bare", model: "scripted:oracle", seed: 1, runDir: tmp("run"), timeoutMs: 60_000, harness: bench.harnessFor(task) });
   assert.equal(r.error, undefined, r.error);
   assert.ok(seen[0]!.includes("code_view") && seen[0]!.includes("shell_run"), seen[0]!.join(","));
+  assert.equal(new Set(seen[0]!).size, seen[0]!.length, `each tool is declared once (providers reject duplicates): ${seen[0]!.join(",")}`);
   assert.ok(!seen[0]!.some((t) => t.startsWith("submit_")), "bare gets no harness tools");
   const pred = await bench.collect(task, ws, r.final_text);
   assert.equal((pred!.payload as { source: string }).source, "file");

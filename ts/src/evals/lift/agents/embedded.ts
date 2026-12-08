@@ -12,7 +12,7 @@ import { LocalIssueTracker } from "../../../recipes/triage/tracker.ts";
 import { LOCAL_CORPUS, LOCAL_ISSUES, LOCAL_OBSERVABILITY } from "../../../serve/resources.ts";
 import { runLoop } from "../../../runtime/loop.ts";
 import { LocalSandbox } from "../../../sandbox/sandbox.ts";
-import { codeTools, shellTool } from "../../../tools/code.ts";
+import { codeTools } from "../../../tools/code.ts";
 import { findJournals, metricsOf } from "../../trajectory.ts";
 import { repoRel } from "../../paths.ts";
 import { PROVIDER_REFUSAL } from "../runner.ts";
@@ -116,7 +116,7 @@ export class EmbeddedAgent implements AgentRunner {
           adapter,
           system: BARE_SYSTEM,
           messages: [{ role: "user", parts: [{ type: "text", text: opts.task.prompt }] }],
-          tools: [...codeTools(sb, { viewLog: null }), shellTool(sb)],
+          tools: codeTools(sb, { viewLog: null }), // includes shell_run
           budgets: { max_steps: this.maxSteps },
           max_output_tokens: 16_000,
           phase: "bare",

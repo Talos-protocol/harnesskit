@@ -56,6 +56,41 @@ export function phaseSkillText(skills: readonly Skill[]): string {
   return skills.map((s) => `## Skill: ${s.name}\n${s.body.trim()}`).join("\n\n");
 }
 
+/**
+ * The phase's skills for the embedded driver. Skills are written for host mode,
+ * where the agent reaches the harness through MCP tools (hk_open, hk_status,
+ * hk_call_tool, hk_submit, hk_verify, hk_finish). In embedded mode those tools
+ * do not exist: the harness already opened the run, the case is in the context,
+ * phase tools are called directly and the phase's submit tool submits. A model
+ * that follows the host wording calls tools that are not there, so the wording
+ * is rewritten to the tools this phase has.
+ */
+export function embeddedSkillText(skills: readonly Skill[], submitName: string): string {
+  if (skills.length === 0) return "";
+  const call = /`?hk_call_tool\(\s*run_id\s*,\s*["'](\w+)["'](?:[^`\n]*?)\)`?/g;
+  const rewrite = (body: string) =>
+    body
+      .replace(call, "`$1`")
+      .replace(/`?hk_submit\([^`\n]*?\)`?/g, `\`${submitName}\``)
+      .replace(/`?hk_status\([^`\n]*?\)`?/g, "the case summary in your context")
+      .replace(/`?hk_verify\([^`\n]*?\)`?/g, "the gate feedback you receive after submitting")
+      .replace(/`?hk_open\([^`\n]*?\)`?/g, "the run (already open)")
+      .replace(/`?hk_finish\([^`\n]*?\)`?/g, "the end of the run (automatic)")
+      .replace(/\bin host mode\b/g, "")
+      .replace(/\bhk_(?:open|status|submit|call_tool|verify|finish)\b/g, (m) => (m === "hk_submit" ? `\`${submitName}\`` : "the harness"));
+  const note = `Embedded run: there are no hk_* tools here. The run is already open, the case is in your context, call this phase's tools directly, and finish the phase by calling \`${submitName}\`.`;
+  return `${note}\n\n${skills.map((s) => `## Skill: ${s.name}\n${rewrite(s.body.trim())}`).join("\n\n")}`;
+}
+
+/** The message that asks a model which stopped without submitting to submit now. */
+export function submitNudge(submitName: string, reason: "end_turn" | "budget_exhausted"): string {
+  const why = reason === "budget_exhausted" ? "This phase has no steps left for other tools." : "You ended your turn without finishing the phase.";
+  return `${why} Call \`${submitName}\` now with your result: it is the only way to finish this phase.`;
+}
+
+/** Extra submit-only steps a phase gets when its model stops or runs out of steps without submitting. */
+export const SUBMIT_NUDGES = 2;
+
 const FIELD_CHARS = 400;
 const CASE_CHARS = 4000;
 

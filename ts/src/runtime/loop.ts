@@ -129,6 +129,10 @@ export async function runLoop(ctx: DurableContext, cfg: LoopConfig): Promise<Loo
     ctx.emit("step.started", { phase, step });
     const current = offered(messages);
     const tools = new Map(current.map((t) => [t.spec.name, t]));
+    if (tools.size !== current.length) {
+      const dup = current.map((t) => t.spec.name).filter((n, i, a) => a.indexOf(n) !== i);
+      throw new Error(`tools declared more than once: ${[...new Set(dup)].join(", ")} (providers reject duplicate function declarations)`);
+    }
     const specs = current.map((t) => t.spec).sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
     let system = cfg.system;
     let sent = messages;

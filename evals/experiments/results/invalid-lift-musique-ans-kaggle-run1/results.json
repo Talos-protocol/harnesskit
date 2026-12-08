@@ -1,0 +1,282 @@
+{
+  "schema": "harnesskit-evals/lift-results/0.1",
+  "kind": "lift",
+  "experiment": "lift-musique-ans-kaggle",
+  "title": "Harness lift on musique-ans (public), Kaggle model proxy: embedded loop, bare vs. HarnessKit research",
+  "file": "evals/experiments/lift-musique-ans-kaggle.json",
+  "prereg_sha256": "15a9f9cf7a3bac1eb9294b067f1a1c23249107b784d6fa1bf77eb9726022880f",
+  "lock": {
+    "experiment": "lift-musique-ans-kaggle",
+    "prereg_sha256": "15a9f9cf7a3bac1eb9294b067f1a1c23249107b784d6fa1bf77eb9726022880f",
+    "locked_at": "2026-12-08T05:43:17.287Z",
+    "git_sha": "cbb1d1658ca5d86662a8bb023c87f8d5f7731983",
+    "file": "evals/experiments/lift-musique-ans-kaggle.json"
+  },
+  "status": "complete",
+  "provenance": {
+    "git_sha": "cbb1d1658ca5d86662a8bb023c87f8d5f7731983",
+    "git_dirty": true,
+    "spec_version": "harnesskit/0.1",
+    "harness": {
+      "coding_recipe": "0.3.0"
+    },
+    "agents": {
+      "hk-embedded": "harnesskit-ts/research@0.5.0"
+    },
+    "models": [
+      "openai-compatible:kaggle/google/gemini-3-flash-preview"
+    ],
+    "benchmark": {
+      "id": "musique-ans",
+      "version": "musique_ans_v1.0_dev@bdsaglam/22873a40/sample30",
+      "split": "test"
+    },
+    "hardware": {
+      "platform": "linux",
+      "arch": "x64",
+      "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+      "cpus": 4,
+      "mem_gb": 31
+    },
+    "node_version": "v22.23.5",
+    "docker_version": null,
+    "date": "2026-12-08T05:54:23.744Z",
+    "command": "node ts/src/evals/cli.ts lift analyze evals/experiments/lift-musique-ans-kaggle.json"
+  },
+  "tasks": [
+    "2hop__121386_37168",
+    "2hop__130867_54221",
+    "2hop__145203_34088",
+    "2hop__215896_460425",
+    "2hop__219456_87295",
+    "2hop__27650_27628",
+    "2hop__327688_56873",
+    "2hop__34734_92852",
+    "2hop__42747_83837",
+    "2hop__60686_229757",
+    "2hop__655505_110949",
+    "2hop__66_59409",
+    "2hop__703767_37168",
+    "2hop__75207_53316",
+    "2hop__754753_57816",
+    "2hop__84172_198548",
+    "2hop__89991_58067",
+    "2hop__96177_62765",
+    "3hop1__141138_2053_52946",
+    "3hop1__228_237521_291682",
+    "3hop1__28841_547811_80702",
+    "3hop1__315504_629431_124169",
+    "3hop1__813285_774554_124169",
+    "3hop1__816887_127905_80286",
+    "3hop1__857_846_7888",
+    "3hop2__326964_7845_7713",
+    "4hop1__115977_582428_157828_162309",
+    "4hop1__433767_32392_823060_610794",
+    "4hop1__567737_141375_458768_33632",
+    "4hop3__387712_132409_223216_35031"
+  ],
+  "trials_file": "evals/experiments/results/lift-musique-ans-kaggle/trials.jsonl",
+  "grades_file": "evals/experiments/results/lift-musique-ans-kaggle/grades.jsonl",
+  "analysis": {
+    "complete": true,
+    "expected_trials": 60,
+    "recorded_trials": 60,
+    "graded_trials": 60,
+    "conditions": {
+      "hk-embedded@openai-compatible:kaggle/google/gemini-3-flash-preview": {
+        "bare": {
+          "condition": "bare",
+          "trials": 30,
+          "graded": 30,
+          "passed": 0,
+          "resolve_rate": 0,
+          "resolve_rate_ci95": [
+            0,
+            0.1135
+          ],
+          "errors": 30,
+          "mean_cost_usd": 0,
+          "mean_tokens": 0,
+          "mean_wall_s": 0.1661,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          }
+        },
+        "harnessed": {
+          "condition": "harnessed",
+          "trials": 30,
+          "graded": 30,
+          "passed": 1,
+          "resolve_rate": 0.0333,
+          "resolve_rate_ci95": [
+            0.0059,
+            0.1667
+          ],
+          "errors": 0,
+          "mean_cost_usd": 0.026007,
+          "mean_tokens": 34064.4,
+          "mean_wall_s": 21.919867,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          }
+        }
+      }
+    },
+    "comparisons": [
+      {
+        "agent": "hk-embedded",
+        "model": "openai-compatible:kaggle/google/gemini-3-flash-preview",
+        "a": "bare",
+        "b": "harnessed",
+        "tasks_paired": 30,
+        "excluded_tasks": [],
+        "table": {
+          "both": 0,
+          "only_a": 0,
+          "only_b": 1,
+          "neither": 29
+        },
+        "mcnemar": {
+          "b": 0,
+          "c": 1,
+          "discordant": 1,
+          "p_value": 1,
+          "mid_p_value": 0.5
+        },
+        "resolve_rate_delta": {
+          "n": 30,
+          "mean": 0.033333,
+          "ci": [
+            0,
+            0.1
+          ],
+          "B": 10000,
+          "seed": 20261208,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 30,
+          "mean": 0.026007,
+          "ci": [
+            0.019111,
+            0.033636
+          ],
+          "B": 10000,
+          "seed": 20261208,
+          "level": 0.95,
+          "mean_a": 0,
+          "mean_b": 0.026007,
+          "unknown_tasks": 0
+        },
+        "tokens_delta": {
+          "n": 30,
+          "mean": 34064.4,
+          "ci": [
+            24103.093333,
+            45445.318333
+          ],
+          "B": 10000,
+          "seed": 20261208,
+          "level": 0.95,
+          "mean_a": 0,
+          "mean_b": 34064.4,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 30,
+          "mean": 21.753767,
+          "ci": [
+            16.993548,
+            26.931503
+          ],
+          "B": 10000,
+          "seed": 20261208,
+          "level": 0.95,
+          "mean_a": 0.1661,
+          "mean_b": 21.919867,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": null,
+          "latency_ratio": 131.9679,
+          "cost_per_extra_resolve_usd": 0.7802
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        }
+      }
+    ],
+    "hypotheses": [
+      {
+        "id": "H1-research",
+        "statement": "HarnessKit's research harness (scope, plan, research waves, verbatim-quote claims, cited report) answers more MuSiQue-Ans questions exactly than the same model in a plain tool loop.",
+        "confirmatory": true,
+        "metric": "resolve_rate",
+        "test": "mcnemar-exact",
+        "p_value": 0.5,
+        "p_adjusted": 0.5,
+        "ci": [
+          0,
+          0.1
+        ],
+        "estimate": 0.033333,
+        "alpha": 0.05,
+        "verdict": "not supported"
+      },
+      {
+        "id": "H2-research-cost",
+        "statement": "HarnessKit increases mean cost per task on musique-ans; the paired 95% bootstrap CI of the cost delta is reported whatever its sign.",
+        "confirmatory": false,
+        "metric": "cost_usd",
+        "test": "paired-bootstrap",
+        "p_value": null,
+        "p_adjusted": null,
+        "ci": [
+          0.019111,
+          0.033636
+        ],
+        "estimate": 0.026007,
+        "alpha": 0.05,
+        "verdict": "supported"
+      },
+      {
+        "id": "H3-research-wall",
+        "statement": "HarnessKit increases wall time per task on musique-ans.",
+        "confirmatory": false,
+        "metric": "wall_s",
+        "test": "paired-bootstrap",
+        "p_value": null,
+        "p_adjusted": null,
+        "ci": [
+          16.993548,
+          26.931503
+        ],
+        "estimate": 21.753767,
+        "alpha": 0.05,
+        "verdict": "supported"
+      }
+    ],
+    "notes": []
+  }
+}
