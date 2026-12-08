@@ -88,6 +88,8 @@ export type RuleOptions = {
   retryKinds?: string[];
   /** Same-conversation retries per phase entry. Default 1. */
   maxRetries?: number;
+  /** Gate evidence kinds that are never accepted: retried until the phase's attempts run out (then the run fails). */
+  neverAccept?: string[];
   /** Fresh attempts: start another when confidence is below this, a check failed, or the answer is a non-answer. */
   freshAttempt?: { maxAttempts: number; minConfidence: number };
 };
@@ -111,6 +113,7 @@ export class RuleDecider implements Decider {
     if (point === "gate") {
       const g = obs as GateObservation;
       const kind = String(g.evidence["kind"] ?? "");
+      if ((o.neverAccept ?? []).includes(kind)) return { action: "retry" } as DecisionPoints[P][1];
       const retry = (o.retryKinds ?? []).includes(kind) && g.attempt <= (o.maxRetries ?? 1) && g.attempt < g.maxAttempts;
       return (retry ? { action: "retry" } : { action: "accept", reason: kind ? `${kind}: accepted without a same-conversation retry` : "accepted without a same-conversation retry" }) as DecisionPoints[P][1];
     }

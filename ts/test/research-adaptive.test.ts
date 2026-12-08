@@ -43,11 +43,9 @@ test("adaptive research: one answer phase; the short answer is recorded without 
   assert.deepEqual([...new Set(adapter.seen.map((r) => /^\[phase:([\w.-]+)\]/.exec(r.system)![1]))], ["answer"]);
 });
 
-test("adaptive research: a made-up quote is sent back once; if it stays unverified the answer is still given, flagged, never withheld", async () => {
+test("adaptive research: a made-up quote is not sent back (retries never rescued an answer); the answer is given, flagged unverified, never withheld", async () => {
   const bad = { answer: "Tucson Raceway Park", confidence: 0.6, claims: [{ text: "NASCAR at Tucson Raceway Park", evidence: [{ url: "https://d/tucson", quote: "NASCAR races are held at Tucson Raceway Park every week." }] }], explanation: "See [c1]." };
-  const adapter = new PhaseScriptAdapter({
-    answer: [call("web_fetch", { url: "https://d/tucson" }), call("submit_answer", bad), (req) => (assert.match(JSON.stringify(req.messages.at(-1)), /quote not found verbatim/), call("submit_answer", { ...bad, confidence: 0.5 }))],
-  });
+  const adapter = new PhaseScriptAdapter({ answer: [call("web_fetch", { url: "https://d/tucson" }), call("submit_answer", bad)] });
   const out = await run(adapter, "ra2");
   assert.equal(out.outcome, "success", out.reason);
   assert.equal(out.case.answer, "Tucson Raceway Park");

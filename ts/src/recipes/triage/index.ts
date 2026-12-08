@@ -41,7 +41,7 @@ import { LocalIssueTracker, type Issue, type IssueTracker } from "./tracker.ts";
  * would add model calls without adding a check.
  */
 
-export const HARNESS_VERSION = "0.6.0";
+export const HARNESS_VERSION = "0.7.0";
 
 /** Pairs scoring at least this go to the model adjudicator. */
 export const CANDIDATE_THRESHOLD = 0.25;
@@ -76,17 +76,16 @@ export type TriageInput = { issue: Issue; policy?: Partial<Policy>; strategy?: T
  * `"adaptive"`: one investigate conversation with every tool, ending in one submission (ranked
  * root-cause locations and the decision), checked by code.
  */
-export type TriageStrategy = "pipeline" | "adaptive" | "adaptive2";
+export type TriageStrategy = "pipeline" | "adaptive";
 
-const adaptive = (i: TriageInput) => i.strategy === "adaptive" || i.strategy === "adaptive2";
-const v2 = (i: TriageInput) => i.strategy === "adaptive2";
+const adaptive = (i: TriageInput) => i.strategy === "adaptive";
 
 /**
- * Lab (loop v2, `"adaptive2"`) decision points as rules: remind the model to submit once it has
+ * The adaptive strategy's decision points (kernel/decisions.ts) as rules: remind the model to submit once it has
  * read the code (steps 10, 16, 22, 28); a failed check gets one corrective message, then the
- * triage is accepted as it is (field report E8: retries saved nothing and harmed up to 3 runs).
+ * triage is accepted as it is (design doc 19: retries saved nothing; a third failure ended the run with no answer).
  */
-const V2_DECIDER = () =>
+const INVESTIGATE_DECIDER = () =>
   new RuleDecider({
     nudgeAt: [10, 16, 22, 28],
     nudgeText: (o) => `[harness] Step ${o.step}. If you have read the code that must change, call submit_triage now; confirming it once is enough.`,
@@ -162,7 +161,7 @@ export type TriageState = {
   log: Map<string, QueryRecord>;
   observeSummary: string;
   hypotheses: Hypothesis[];
-  /** Lab (adaptive2): ranked candidate files from the localization pre-pass. */
+  /** Adaptive strategy: ranked candidate files from the localization pre-pass. */
   candidates?: Candidate[];
   /** Adaptive strategy: the claimed reproduction failed when the harness ran it. */
   reproVerified?: boolean;
@@ -409,10 +408,11 @@ export const triageHarness = defineHarness<TriageInput, TriageCase, TriageState>
   skills: { harness: "triage" },
   loop: (input) => (adaptive(input) ? ADAPTIVE_ASSIST : undefined),
   modelNotes: (input) => adaptive(input),
-  decisions: (input) => (v2(input) ? V2_DECIDER() : undefined),
+  decisions: (input) => (adaptive(input) ? INVESTIGATE_DECIDER() : undefined),
   memory: { untrustedInput: true },
-  // Lab (adaptive2): a longer window, stubbed in batches of 8 turns so the cached prefix survives between batches.
-  context: { budgetTokens: 100_000, clearAfterTurns: 6, offloadChars: 8_000, forInput: (input: TriageInput) => (v2(input) ? { clearAfterTurns: 10, clearBatch: 8 } : undefined) },
+  // Adaptive: a longer window, stubbed in batches of 8 turns so the cached prefix survives between batches
+  // (uncached prompt -80% on 48 of 48 tasks in the loop v2 lab).
+  context: { budgetTokens: 100_000, clearAfterTurns: 6, offloadChars: 8_000, forInput: (input: TriageInput) => (adaptive(input) ? { clearAfterTurns: 10, clearBatch: 8 } : undefined) },
 
   // P0 Intake, P1 Enrich, P2 Dedupe candidates (code).
   async setup(s) {
@@ -449,7 +449,7 @@ export const triageHarness = defineHarness<TriageInput, TriageCase, TriageState>
       },
       { effect: "pure" },
     );
-    if (v2(s.input)) st.candidates = await s.step("localize.rank", { issue: issue.id }, () => rankFiles(sb, st.issueText, 10), { effect: "pure" });
+    if (adaptive(s.input)) st.candidates = await s.step("localize.rank", { issue: issue.id }, () => rankFiles(sb, st.issueText, 10), { effect: "pure" });
     // Without adjudication the dedupe record still lands here, before routing.
     if (!wantsDedupe(s)) s.case.set("dedupe", { candidates: st.pool.map((c) => ({ issue_id: c.issue.id, score: c.score })), verdicts: [] });
   },
@@ -460,7 +460,7 @@ export const triageHarness = defineHarness<TriageInput, TriageCase, TriageState>
     // Adaptive strategy: the whole triage in one conversation, checked by code.
     investigate: {
       instructions: (s) =>
-        `${v2(s.input) ? P.INVESTIGATE2 : P.INVESTIGATE}\n\nRepro files may only be written under ${capsuleDir(s)}/; do not change source files.` +
+        `${P.INVESTIGATE}\n\nFiles may only be written under ${capsuleDir(s)}/; do not change source files.` +
         (observability(s) ? " Production data is available through the metric, log and change tools; every impact number you report must come from one of those results, cited by its query_id." : " No production data is available; leave impact out."),
       brief: (s) => {
         const st = s.state;
@@ -476,7 +476,7 @@ export const triageHarness = defineHarness<TriageInput, TriageCase, TriageState>
       tools: (s) => [...codeTools(s.sandbox, { trustUnviewed: () => s.resumed }), ...(observability(s) ? observabilityTools(observability(s)!) : [])],
       guards: [
         (call, s) => onlyCapsule(call, capsuleDir(s), guardOptions(s)),
-        (call, s) => (v2(s.input) && call.name === "shell_run" && INSTALL.test(String((call.input as { command?: unknown })?.command ?? "")) ? { deny: "Installing packages is not possible here and is not needed: localize from the code instead." } : {}),
+        (call) => (call.name === "shell_run" && INSTALL.test(String((call.input as { command?: unknown })?.command ?? "")) ? { deny: "Installing packages is not possible here and is not needed: localize from the code instead." } : {}),
       ],
       submit: {
         name: "submit_triage",

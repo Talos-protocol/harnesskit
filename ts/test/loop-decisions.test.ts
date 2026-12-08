@@ -15,8 +15,8 @@ import { rankFiles } from "../src/recipes/triage/localize.ts";
 import { LocalSandbox } from "../src/sandbox/sandbox.ts";
 
 /*
- * Lab: loop v2. Decision points answered by rules, batched stubbing, fresh
- * attempts with a vote, and the triage localization pre-pass.
+ * Loop decisions (design doc 19): decision points answered by rules, batched stubbing,
+ * research landing and claim repair, and the triage localization pre-pass.
  */
 
 test("RuleDecider: nudges at the listed steps, one retry for listed gate kinds, fresh attempts on doubt", () => {
@@ -26,6 +26,8 @@ test("RuleDecider: nudges at the listed steps, one retry for listed gate kinds, 
   assert.equal(d.decide("gate", { phase: "p", gate: "g", attempt: 1, maxAttempts: 3, evidence: { kind: "non_answer" } })?.action, "retry");
   assert.equal(d.decide("gate", { phase: "p", gate: "g", attempt: 2, maxAttempts: 3, evidence: { kind: "non_answer" } })?.action, "accept");
   assert.equal(d.decide("gate", { phase: "p", gate: "g", attempt: 1, maxAttempts: 3, evidence: { kind: "unverified" } })?.action, "accept");
+  const strict = new RuleDecider({ neverAccept: ["empty"] });
+  assert.equal(strict.decide("gate", { phase: "p", gate: "g", attempt: 3, maxAttempts: 3, evidence: { kind: "empty" } })?.action, "retry", "the kernel then fails the run: attempts are exhausted");
   assert.equal(d.decide("attempt", { phase: "p", attempts: 1, confidence: 0.95, failedChecks: 0, nonAnswer: false })?.action, "stop");
   assert.equal(d.decide("attempt", { phase: "p", attempts: 1, confidence: 0.3, failedChecks: 0, nonAnswer: false })?.action, "fresh_attempt");
   assert.equal(d.decide("attempt", { phase: "p", attempts: 3, confidence: 0.3, failedChecks: 0, nonAnswer: false })?.action, "stop");
@@ -51,10 +53,10 @@ const DOCS = [
 ];
 const Q = "Where does Ulysses Kay's birth city hold NASCAR races?";
 const run = (adapter: PhaseScriptAdapter, runId: string) =>
-  runResearchAgent({ workdir: mkdtempSync(join(tmpdir(), "hk-v2-")), question: Q, sources: new FixtureSources(DOCS), models: { main: "scripted:oracle" }, adapter, runId, today: "2026-12-08", strategy: "adaptive2" });
+  runResearchAgent({ workdir: mkdtempSync(join(tmpdir(), "hk-v2-")), question: Q, sources: new FixtureSources(DOCS), models: { main: "scripted:oracle" }, adapter, runId, today: "2026-12-08", strategy: "adaptive" });
 const claim = (quote: string) => [{ text: "t", evidence: [{ url: "https://d/tucson", quote }] }];
 
-test("research v2 (round 2): a low-confidence answer stands; no fresh attempt is started", async () => {
+test("adaptive research: a low-confidence answer stands; no fresh attempt is started", async () => {
   const adapter = new PhaseScriptAdapter({
     answer: [call("web_fetch", { url: "https://d/tucson" }), call("submit_answer", { answer: "Rillito Downs", confidence: 0.3, claims: claim("Tracks include Tucson Raceway Park and Rillito Downs."), explanation: "[c1]" })],
   });
@@ -64,7 +66,7 @@ test("research v2 (round 2): a low-confidence answer stands; no fresh attempt is
   assert.deepEqual([...new Set(adapter.seen.map((r) => /^\[phase:([\w.-]+)\]/.exec(r.system)![1]))], ["answer"]);
 });
 
-test("research v2: a non-answer gets one corrective message in the same conversation; unverified quotes are not retried", async () => {
+test("adaptive research: a non-answer gets one corrective message in the same conversation; unverified quotes are not retried", async () => {
   const adapter = new PhaseScriptAdapter({
     answer: [
       call("web_fetch", { url: "https://d/tucson" }),
@@ -78,7 +80,7 @@ test("research v2: a non-answer gets one corrective message in the same conversa
   assert.equal(out.case.answer_support, "unverified", "the made-up quote is accepted without a retry and flagged");
 });
 
-test("triage v2 pre-pass: files the issue names and files defining its symbols rank first; tests are demoted", async () => {
+test("triage pre-pass: files the issue names and files defining its symbols rank first; tests are demoted", async () => {
   const root = mkdtempSync(join(tmpdir(), "hk-loc-"));
   const put = (p: string, s: string) => (mkdirSync(join(root, p, ".."), { recursive: true }), writeFileSync(join(root, p), s));
   put("pkg/db/query.py", "class QuerySet:\n    def bulk_update(self):\n        pass\n");
@@ -92,7 +94,7 @@ test("triage v2 pre-pass: files the issue names and files defining its symbols r
   assert.equal(named[0]!.path, "pkg/forms/fields.py");
 });
 
-test("triage v2: candidates in the brief, package installs denied, a failing check is retried once and then accepted", async () => {
+test("adaptive triage: candidates in the brief, package installs denied, a failing check is retried once and then accepted", async () => {
   const { TriageBenchmark } = await import("../src/evals/external/process-bench.ts");
   const { runTriageAgent } = await import("../src/recipes/triage/index.ts");
   const { LocalIssueTracker } = await import("../src/recipes/triage/tracker.ts");
@@ -110,12 +112,12 @@ test("triage v2: candidates in the brief, package installs denied, a failing che
       (req) => (assert.match(JSON.stringify(req.messages.at(-1)), /does not exist/), bad),
     ],
   });
-  const out = await runTriageAgent({ repo: ws, issue, trackerPath, models: { main: "scripted:oracle" }, adapter, runId: "t2", strategy: "adaptive2" });
+  const out = await runTriageAgent({ repo: ws, issue, trackerPath, models: { main: "scripted:oracle" }, adapter, runId: "t2", strategy: "adaptive" });
   assert.equal(out.outcome, "success", out.reason);
   assert.equal(out.case.root_cause?.[0]?.locations[0], "src/export/nope.js", "accepted after one corrective retry, as submitted");
 });
 
-test("research v2 (round 2): claims sent as plain strings are kept as unverified claims, not rejected; no nudges", async () => {
+test("adaptive research: claims sent as plain strings are kept as unverified claims, not rejected; no nudges", async () => {
   const adapter = new PhaseScriptAdapter({
     answer: [call("web_fetch", { url: "https://d/tucson" }), call("submit_answer", { answer: "Tucson Raceway Park", confidence: 0.8, claims: "['Tucson Raceway Park hosts NASCAR events', 'Kay was born in Tucson']", explanation: "x" })],
   });

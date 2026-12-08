@@ -1,6 +1,6 @@
 # 18 — Field report: building and measuring the harness
 
-Status: **Report** (2026-12-08) · Covers: docs 15–17, `evals/experiments/`, `evals/kaggle/`, `evals/modal/`
+Status: **Report** (2026-12-08; loop v2 lab in doc 19) · Covers: docs 15–17, `evals/experiments/`, `evals/kaggle/`, `evals/modal/`
 
 What we built, how we tested it, what the data says, and what we learned.
 Every number below comes from a file in `evals/experiments/results/`; the

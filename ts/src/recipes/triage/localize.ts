@@ -2,7 +2,7 @@ import { Bm25Index } from "../../memory/bm25.ts";
 import type { Sandbox } from "../../sandbox/sandbox.ts";
 
 /**
- * Lab (loop v2): a localization pre-pass before the investigate conversation.
+ * Triage localization pre-pass (adaptive strategy), before the investigate conversation.
  * Ranks the repository's source files against the issue text with BM25 over
  * each file's path and the names it defines (classes, functions), plus a
  * strong boost for files the issue names outright (a path, or a dotted module

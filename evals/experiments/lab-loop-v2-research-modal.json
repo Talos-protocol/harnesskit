@@ -2,7 +2,7 @@
  "schema": "harnesskit-evals/experiment/0.1",
  "id": "lab-loop-v2-research-modal",
  "title": "Lab: loop v2 vs. the current loop on a stratified MuSiQue-Ans sample (open model on Modal)",
- "status": "lab; exploratory, not confirmatory",
+ "status": "lab record (ran at lab/loop-v2 f5de7b7 / 7b8a4d5); adaptive2 was folded into adaptive at 0.7.0, so rerun from that commit. See docs/design/19-loop-v2-decisions.md",
  "run_conditions": [
   "harnessed"
  ],

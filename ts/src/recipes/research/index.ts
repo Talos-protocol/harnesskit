@@ -39,7 +39,7 @@ export { citationProblems, contentTerms, normalizeForMatch, relevanceProblem, RE
  * -> write) for `renderPlan`.
  */
 
-export const HARNESS_VERSION = "0.6.0";
+export const HARNESS_VERSION = "0.7.0";
 
 const TIERS = {
   lookup: { researchers: 1, waves: 1, calls: 8 },
@@ -105,37 +105,22 @@ export type ResearchCase = {
  * still verified in code; an unverified claim is dropped and reported, never a
  * reason to withhold the answer.
  */
-export type ResearchStrategy = "pipeline" | "adaptive" | "adaptive2";
+export type ResearchStrategy = "pipeline" | "adaptive";
 
-/** Both adaptive strategies run the one-conversation answer phase. */
-const adaptive = (i: ResearchInput) => i.strategy === "adaptive" || i.strategy === "adaptive2";
+const adaptive = (i: ResearchInput) => i.strategy === "adaptive";
 
 /**
- * Lab (loop v2, `"adaptive2"`): the decision points of the answer phase, as rules.
- * - gate: a non-answer gets one corrective message; quotes that do not verify are accepted
- *   without a same-conversation retry (retries never rescued a wrong answer, field report E4).
- * Lab round 1 also tried step nudges (steps 8, 12, 16, 20) and fresh, differently framed
- * attempts with a vote. Both were dropped: with one model, 15 of 15 fresh attempts repeated
- * the first answer (+65% tokens on those tasks), and nudged runs did worse than v1 (4 vs 9
- * right on the same 22 tasks). The `attempt` point and the `vote` phase stay for a decider
- * that can make attempts differ (another model, another starting source).
+ * The adaptive strategy's decision points (kernel/decisions.ts), as rules. A non-answer gets one
+ * corrective message; an empty answer is never accepted; quotes that do not verify are accepted without a same-conversation retry
+ * (retries never rescued a wrong answer, design doc 19). Measured and rejected in the loop v2 lab:
+ * step nudges (nudged runs did worse) and fresh attempts of the same model with a vote (15 of 15
+ * repeated the first answer).
  */
-const V2_DECIDER = () => new RuleDecider({ retryKinds: ["non_answer", "empty"], maxRetries: 1 });
-
-/** How each fresh attempt is told to work, so attempts are not copies of each other. */
-const FRESH_FRAMES = [
-  "",
-  "Work through this differently from an obvious first pass: first write down the chain of facts the question needs (which entity leads to which), then search for the innermost link first, using wording different from the question's.",
-  "Work backwards: identify what kind of thing the final answer is, search for candidates for it directly, then confirm each link of the chain from the answer back to the question's starting entity.",
-];
+const ANSWER_DECIDER = () => new RuleDecider({ retryKinds: ["non_answer"], maxRetries: 1, neverAccept: ["empty"] });
 
 /** An answer that says the answer was not found. Grading counts it wrong, so it is never the final answer if another exists. */
 export const NON_ANSWER = /\b(not (specified|mentioned|available|found|provided|stated|given|known|determinable)|unknown|no (information|record|data|answer)|cannot be (determined|found)|unable to (determine|find)|insufficient (information|data))\b/i;
 const isNonAnswer = (a: string) => !a.trim() || (a.length <= 120 && NON_ANSWER.test(a));
-/** MuSiQue-style normalization for voting: lowercase, no punctuation, no articles. */
-const voteKey = (a: string) => a.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\b(a|an|the)\b/g, " ").replace(/\s+/g, " ").trim();
-
-type AttemptRecord = { answer: string; confidence: number; support: "verified" | "partial" | "unverified"; claims: Claim[]; report: string; nonAnswer: boolean };
 
 export type ResearchOutcome = { outcome: "success" | "failed" | "crashed" | "suspended"; reason?: string; runId: string; runDir: string; case: ResearchCase; report?: string };
 
@@ -158,8 +143,6 @@ export type ResearchState = {
   answerCheck?: { claims: Omit<Claim, "id">[]; rejected: { text: string; reason: string }[] };
   /** The last citation problems (for the exhausted message). */
   problems: string[];
-  /** Lab (adaptive2): each accepted answer-phase entry, in order; `vote` picks among them. */
-  attempts?: AttemptRecord[];
   cited: string[];
 };
 
@@ -294,18 +277,17 @@ const answerGate: Gate<ResearchInput, ResearchCase, ResearchState, AnswerOut> = 
     );
     s.state.answerCheck = res;
     const evidence = { verified: res.claims.length, rejected: res.rejected.map((r) => r.reason) };
-    if (s.input.strategy === "adaptive2" && isNonAnswer(cleanAnswer(out.answer))) {
+    if (isNonAnswer(cleanAnswer(out.answer))) {
       return {
         pass: false,
         evidence: { ...evidence, kind: "non_answer" },
         feedback: `"${cleanAnswer(out.answer)}" says the answer was not found; that is never accepted as an answer. Give the most likely candidate from what you have read (or read one more source for the missing link), with a lower confidence if unsure, then call submit_answer again.`,
       };
     }
-    const allGood = res.rejected.length === 0 && res.claims.length > 0;
-    if (s.input.strategy === "adaptive2" && !allGood) return { pass: false, evidence: { ...evidence, kind: "unverified" }, feedback: "Some quotes did not verify against the sources." };
-    if (allGood || s.attempt >= 2) return { pass: true, evidence };
+    if (res.rejected.length === 0 && res.claims.length > 0) return { pass: true, evidence };
+    // The decider accepts this without a retry; the case records how well the answer is supported.
     const why = res.rejected.length ? res.rejected.map((r) => `- "${r.text}": ${r.reason}`).join("\n") : "- no claims were given";
-    return { pass: false, evidence, feedback: `Some quotes did not verify against the sources:\n${why}\nCopy each quote exactly from a source you fetched (fetch it again if needed), keep your answer if you still believe it, then call submit_answer again.` };
+    return { pass: false, evidence: { ...evidence, kind: "unverified" }, feedback: `Some quotes did not verify against the sources:\n${why}\nCopy each quote exactly from a source you fetched, then call submit_answer again.` };
   },
 };
 
@@ -326,7 +308,7 @@ export const researchHarness = defineHarness<ResearchInput, ResearchCase, Resear
   skills: { harness: "research" },
   loop: (input) => (adaptive(input) ? ADAPTIVE_ASSIST : undefined),
   modelNotes: (input) => adaptive(input),
-  decisions: (input) => (input.strategy === "adaptive2" ? V2_DECIDER() : undefined),
+  decisions: (input) => (adaptive(input) ? ANSWER_DECIDER() : undefined),
   memory: { untrustedInput: true },
   context: { budgetTokens: 100_000, clearAfterTurns: 12, offloadChars: 6_000 },
 
@@ -349,11 +331,11 @@ export const researchHarness = defineHarness<ResearchInput, ResearchCase, Resear
       tools: (s) => researchTools(sources(s), { get: (url) => s.state.fetched.get(url), set: (url, d) => s.state.fetched.set(url, d) }),
       submit: {
         name: "submit_answer",
-        // Lab (adaptive2): open models often send claims as a list of strings (19% of runs in lab round 1,
-        // both loops), which the schema rejected until the run ran out of steps. Keep them as claims
-        // without evidence: the answer stands and is marked unverified.
+        // Open models often send claims as a list of strings (9 of 48 runs in the loop v2 lab), which the
+        // schema rejected until the run ran out of steps. Keep them as claims without evidence: the
+        // answer stands and is marked unverified.
         repair: (p: unknown, input: ResearchInput) => {
-          if (input.strategy !== "adaptive2" || !p || typeof p !== "object") return p;
+          if (!adaptive(input) || !p || typeof p !== "object") return p;
           const o = p as Record<string, unknown>;
           const claims = o["claims"];
           if (!Array.isArray(claims)) return p;
@@ -386,45 +368,8 @@ export const researchHarness = defineHarness<ResearchInput, ResearchCase, Resear
         st.cited = st.claims.map((c) => c.id);
         const body = `Answer: ${answer}\n\n${out.explanation.trim()}${support === "verified" ? "" : `\n\nSupport: ${support}. ${v.rejected.length} claim(s) could not be verified against the sources: ${v.rejected.map((r) => r.reason).join("; ") || "no claims given"}.`}`;
         s.case.set("report", renderReport(s.input.question, body, st.claims, []));
-        if (s.input.strategy === "adaptive2") (st.attempts ??= []).push({ answer, confidence: out.confidence, support, claims: [...st.claims], report: s.case.data.report ?? "", nonAnswer: isNonAnswer(answer) });
       },
-      async next(s) {
-        if (s.input.strategy !== "adaptive2") return DONE;
-        const st = s.state;
-        const last = st.attempts!.at(-1)!;
-        const n = st.attempts!.length;
-        const d = await s.decide("attempt", { phase: "answer", attempts: n, confidence: typeof last.confidence === "number" ? last.confidence : null, failedChecks: (st.answerCheck?.rejected.length ?? 0) + (last.support === "unverified" ? 1 : 0), nonAnswer: last.nonAnswer });
-        if (d?.action === "fresh_attempt" && n < FRESH_FRAMES.length) {
-          st.fetched = new Map();
-          return { to: "answer", label: `answer.${n + 1}`, brief: `Today's date: ${st.today}\nQuestion: ${s.input.question}\n\n${FRESH_FRAMES[n]}` };
-        }
-        return n > 1 ? "vote" : DONE;
-      },
-    },
-
-    // Lab (adaptive2): pick the answer across fresh attempts. Majority on the normalized answer
-    // (non-answers only if nothing else exists); ties go to better-verified support, then confidence, then the earlier attempt.
-    vote: {
-      kind: "code",
-      run(s) {
-        const all = s.state.attempts ?? [];
-        const pool = all.some((a) => !a.nonAnswer) ? all.filter((a) => !a.nonAnswer) : all;
-        const rank = { verified: 2, partial: 1, unverified: 0 } as const;
-        const groups = new Map<string, AttemptRecord[]>();
-        for (const a of pool) groups.set(voteKey(a.answer), [...(groups.get(voteKey(a.answer)) ?? []), a]);
-        const best = (g: AttemptRecord[]) => g.reduce((x, y) => (rank[y.support] > rank[x.support] || (rank[y.support] === rank[x.support] && y.confidence > x.confidence) ? y : x));
-        const pick = [...groups.values()].sort((g, h) => h.length - g.length || rank[best(h).support] - rank[best(g).support] || best(h).confidence - best(g).confidence)[0]!;
-        const chosen = best(pick);
-        s.state.claims = chosen.claims;
-        s.state.cited = chosen.claims.map((c) => c.id);
-        s.case.set("claims", [...chosen.claims]);
-        s.case.set("answer", chosen.answer);
-        s.case.set("answer_support", chosen.support);
-        s.case.set("confidence", chosen.confidence);
-        s.case.set("report", chosen.report);
-        s.verdict("vote", true, { attempts: all.map((a) => a.answer), chosen: chosen.answer, votes: pick.length });
-        return DONE;
-      },
+      next: () => DONE,
     },
 
     // P0 Scope + effort tier (E7, E15 autonomous: record assumptions)
