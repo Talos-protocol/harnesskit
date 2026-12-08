@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { EVALS_DIR, repoRel } from "../paths.ts";
 import type { Benchmark } from "../lift/types.ts";
 import { BrowseCompPlus } from "./browsecomp.ts";
+import { ResearchBenchmark, TriageBenchmark } from "./process-bench.ts";
 import { SuiteBenchmark } from "./suite-bench.ts";
 import { SwtBenchLite } from "./swtbench.ts";
 
@@ -15,6 +16,8 @@ export const BENCHMARKS: Record<string, () => Benchmark> = {
   "browsecomp-plus": () => new BrowseCompPlus(),
   // Our own suite, served for host-agent lift runs (internal, not a public benchmark).
   "hk-coding-tasks": () => new SuiteBenchmark("coding-tasks"),
+  "hk-triage-labelled": () => new TriageBenchmark("triage-labelled"),
+  "hk-research-qa": () => new ResearchBenchmark("research-qa"),
 };
 
 export const EXTERNAL_DIR = join(EVALS_DIR, "external");

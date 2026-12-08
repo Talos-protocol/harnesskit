@@ -1,11 +1,14 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { credentialFor, hasCredential, ModelRouter, parseModelRef, type AdapterOptions } from "../adapters/index.ts";
 import type { Models } from "../kernel/index.ts";
 import { multiHarness, type MultiInput } from "../recipes/multi/index.ts";
 import { researchHarness, restoreRunSources, type ResearchInput } from "../recipes/research/index.ts";
+import { FixtureSources } from "../recipes/research/sources.ts";
 import { WebSourceProvider, SEARCH_PROVIDERS, type Lookup, type WebFetch } from "../recipes/research/web.ts";
 import { detectGitHub, GitHubIssueTracker, type Exec, type ExecSync } from "../recipes/triage/github.ts";
 import { triageHarness, type Policy, type TriageInput } from "../recipes/triage/index.ts";
+import { FixtureObservability } from "../recipes/triage/observability.ts";
 import { LocalIssueTracker, type IssueTracker } from "../recipes/triage/tracker.ts";
 import { DEFAULT_MODELS } from "./config.ts";
 import type { HarnessEntry, PreparedRun, ResourceContext } from "./harnesses.ts";
@@ -31,6 +34,10 @@ export type ServeDeps = {
 
 /** The local tracker file, relative to the repository. */
 export const LOCAL_ISSUES = ".harnesskit/issues/issues.json";
+/** Recorded observability data (`{metrics, logs, changes}`), relative to the repository: triage's observe phase reads it when present. */
+export const LOCAL_OBSERVABILITY = ".harnesskit/observability.json";
+/** A recorded source corpus (`[{url, title, text, type, published?, publisher?}]`): research reads only it, with no web, when present. */
+export const LOCAL_CORPUS = ".harnesskit/corpus.json";
 
 /* --------------------------------- triage -------------------------------- */
 
@@ -86,9 +93,15 @@ export function triageEntry(deps: ServeDeps = {}): HarnessEntry {
         }
         notes.push(`Issue tracker: LocalIssueTracker over ${LOCAL_ISSUES}, because ${gh.reason}. Labels and the triage comment are written to that file, not to GitHub.`);
       }
-      notes.push("Observability: none configured, so the observe phase has no metrics, logs or deploy history to query.");
+      const obsFile = join(ctx.root, LOCAL_OBSERVABILITY);
+      const obs = existsSync(obsFile) ? new FixtureObservability(obsFile) : undefined;
+      notes.push(
+        obs
+          ? `Observability: recorded data from ${LOCAL_OBSERVABILITY} (${obs.metricNames().length} metric(s), logs, deploy history).`
+          : "Observability: none configured, so the observe phase has no metrics, logs or deploy history to query.",
+      );
       const input: TriageInput | undefined = stored ? undefined : { issue: issue!, ...(raw.policy ? { policy: raw.policy } : {}) };
-      return { resources: { tracker, obs: undefined }, ...(input ? { input } : {}), notes };
+      return { resources: { tracker, obs }, ...(input ? { input } : {}), notes };
     },
   };
 }
@@ -109,6 +122,15 @@ export function researchEntry(deps: ServeDeps = {}): HarnessEntry {
       additionalProperties: false,
     },
     resources(ctx): PreparedRun {
+      const corpusFile = join(ctx.root, LOCAL_CORPUS);
+      if (existsSync(corpusFile)) {
+        const corpus = new FixtureSources(corpusFile);
+        return {
+          resources: { sources: corpus },
+          ...(ctx.resumed ? {} : { input: ctx.input as ResearchInput }),
+          notes: [`Sources: the recorded corpus in ${LOCAL_CORPUS} only (offline, no web). Search and fetch it with the research tools; quotes are checked against it.`],
+        };
+      }
       const web = new WebSourceProvider({
         env: ctx.env,
         ...(ctx.config.search?.order ? { searchOrder: ctx.config.search.order } : {}),

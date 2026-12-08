@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileS
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { CliAgent } from "../src/evals/lift/agents/cli.ts";
+import { CliAgent, harnessPrompt } from "../src/evals/lift/agents/cli.ts";
 import { SwtBenchLite } from "../src/evals/external/swtbench.ts";
 
 const tmp = (p: string) => mkdtempSync(join(tmpdir(), p));
@@ -117,4 +117,12 @@ test("claude harnessed: the HarnessKit MCP server replaces the empty strict MCP 
   assert.match(argv[argv.indexOf("-p") + 1]!, /^Fix the bug\.[\s\S]*hk_open/);
   assert.ok(existsSync(join(ws, ".claude/settings.json")) && existsSync(join(ws, ".claude/skills")));
   assert.equal(out.final_text, "done");
+});
+
+test("harnessed prompt: only the coding harness gets the task text as input; triage and research get exactly their own input", () => {
+  const openArg = (p: string) => JSON.parse(/call hk_open with (\{.*\}) \(|call hk_open with (\{.*\}),? then/.exec(p)!.slice(1).find(Boolean)!);
+  assert.deepEqual(openArg(harnessPrompt("Fix it.", { name: "coding", input: {} })).input, { task: "<the task above, verbatim>" });
+  assert.deepEqual(openArg(harnessPrompt("Triage #101.", { name: "triage", input: { issue: "101" } })), { harness: "triage", input: { issue: "101" } });
+  assert.deepEqual(openArg(harnessPrompt("Q?", { name: "research", input: { question: "Q?", today: "2026-12-07" } })).input, { question: "Q?", today: "2026-12-07" });
+  assert.doesNotMatch(harnessPrompt("Triage #101.", { name: "triage", input: { issue: "101" } }), /full task text/);
 });

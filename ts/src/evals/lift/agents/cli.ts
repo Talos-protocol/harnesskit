@@ -66,8 +66,13 @@ const HARNESSKIT_CLI = join(REPO_ROOT, "cli", "src", "index.ts");
 
 /** The one line a user would add: which harness to open, with its input. */
 export function harnessPrompt(prompt: string, h: HarnessHint): string {
-  const input = JSON.stringify({ task: "<the task above, verbatim>", ...h.input });
-  return `${prompt}\n\nUse HarnessKit for this task: call hk_open with {"harness":${JSON.stringify(h.name)},"input":${input}} (put the full task text in "task"), then follow hk_status and the harness's skills until the run succeeds.`;
+  // Only the coding harness takes the task as free text; the others' inputs are complete as given
+  // (their hk_open schemas reject unknown fields).
+  if (h.name === "coding") {
+    const input = JSON.stringify({ task: "<the task above, verbatim>", ...h.input });
+    return `${prompt}\n\nUse HarnessKit for this task: call hk_open with {"harness":"coding","input":${input}} (put the full task text in "task"), then follow hk_status and the harness's skills until the run succeeds.`;
+  }
+  return `${prompt}\n\nUse HarnessKit for this task: call hk_open with {"harness":${JSON.stringify(h.name)},"input":${JSON.stringify(h.input)}}, then follow hk_status and the harness's skills until the run succeeds.`;
 }
 
 /** Install HarnessKit for `cli` in the workspace, as `harnesskit init --agent` does for a user. */

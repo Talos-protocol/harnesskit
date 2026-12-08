@@ -1,0 +1,131 @@
+{
+ "schema": "harnesskit-evals/experiment/0.1",
+ "id": "lift-research-qa-claude-code",
+ "title": "Harness lift on the internal research-qa suite (pilot): Claude Code, bare vs. HarnessKit",
+ "status": "registered; not run",
+ "registered_at": "2026-12-08",
+ "registered_by": "HarnessKit maintainers",
+ "benchmark": {
+  "id": "hk-research-qa",
+  "version": "research-qa@0.1.0",
+  "split": "dev+test",
+  "task_selection": {
+   "method": "all",
+   "exclude": []
+  }
+ },
+ "agents": [
+  {
+   "id": "claude-code",
+   "kind": "cli",
+   "cli": "claude",
+   "conditions": [
+    "bare",
+    "harnessed"
+   ],
+   "extra_args": [
+    "--disallowedTools",
+    "WebSearch",
+    "WebFetch"
+   ]
+  }
+ ],
+ "models": [
+  "anthropic:claude-opus-5-5"
+ ],
+ "trials": 2,
+ "seeds": [
+  1,
+  2
+ ],
+ "hypotheses": [
+  {
+   "id": "H1-claude",
+   "statement": "With the same model, Claude Code with HarnessKit (MCP server, skills, pre-tool hook, research harness) produces more answers that pass the suite grader than Claude Code alone.",
+   "agent": "claude-code",
+   "compare": [
+    "bare",
+    "harnessed"
+   ],
+   "metric": "resolve_rate",
+   "direction": "greater",
+   "test": "mcnemar-exact",
+   "alpha": 0.05,
+   "confirmatory": true
+  },
+  {
+   "id": "H2-claude-cost",
+   "statement": "HarnessKit increases Claude Code's mean cost per task; the paired 95% bootstrap CI of the cost delta is reported whatever its sign.",
+   "agent": "claude-code",
+   "compare": [
+    "bare",
+    "harnessed"
+   ],
+   "metric": "cost_usd",
+   "direction": "greater",
+   "test": "paired-bootstrap",
+   "alpha": 0.05,
+   "confirmatory": false
+  },
+  {
+   "id": "H3-claude-wall",
+   "statement": "HarnessKit increases wall time per task.",
+   "agent": "claude-code",
+   "compare": [
+    "bare",
+    "harnessed"
+   ],
+   "metric": "wall_s",
+   "direction": "greater",
+   "test": "paired-bootstrap",
+   "alpha": 0.05,
+   "confirmatory": false
+  }
+ ],
+ "primary_metric": {
+  "name": "resolve_rate_delta",
+  "definition": "(trials resolved by harnessed - trials resolved by bare) / (7 tasks x 2 trials). Resolved = the suite's own deterministic grader: every required fact appears in a report paragraph that cites a claim whose verbatim quotes re-verify against the corpus; every cited claim re-verifies; no factual paragraph is uncited; no forbidden (injected or contradicted) assertion appears. A trial with an agent crash, timeout or no output counts as not resolved."
+ },
+ "secondary_metrics": [
+  {
+   "name": "cost_usd_delta",
+   "definition": "Paired per-task mean of harnessed - bare total_cost_usd as reported by Claude Code's stream-json result (subscription runs report the API-equivalent cost)."
+  },
+  {
+   "name": "wall_s_delta",
+   "definition": "Paired per-task mean of harnessed - bare wall-clock seconds for the agent run (grading excluded)."
+  },
+  {
+   "name": "gate_blocks",
+   "definition": "Harnessed only: gate rejections per trial (from the harness journal in the workspace) and how many blocked trials still resolved."
+  }
+ ],
+ "sample_size": {
+  "tasks": 7,
+  "trials": 2,
+  "justification": "Pilot on a Kaggle CPU kernel with the owner's Claude subscription (no API keys). 14 paired trials detect only a large lift (McNemar needs at least 5 discordant pairs, all one way, for p < 0.05); it also estimates overhead. The coding-tasks pilot hit a ceiling (16/16 both arms), so these suites were chosen because they test process: written policy, duplicates, injected text, recorded data, verbatim evidence."
+ },
+ "analysis": {
+  "paired_unit": "task-trial",
+  "tests": [
+   "McNemar's exact test on paired resolved/unresolved outcomes, one-sided (harnessed > bare)",
+   "Paired bootstrap over tasks (B=10000, seed 20261208, percentile 95% CI) of the resolve-rate, cost and wall-time deltas"
+  ],
+  "bootstrap": {
+   "B": 10000,
+   "seed": 20261208,
+   "level": 0.95
+  },
+  "multiple_comparisons": "One confirmatory hypothesis; none needed."
+ },
+ "budget": {
+  "max_cost_usd": 60,
+  "max_wall_hours": 8
+ },
+ "notes": [
+  "Internal suite, written by us, over a fictional product's 11-document corpus (with an injection, a contradiction and a version trap); the research harness was developed with these questions in view. A pilot-level lift check, never a public-benchmark claim.",
+  "Both arms get the corpus as sources/*.md (verbatim text with URL, type and date) and as .harnesskit/corpus.json (which the HarnessKit server reads instead of the web), and the same output contract (REPORT.md with [cN] markers, CLAIMS.json with verbatim quotes). Web tools are disabled for both arms (--disallowedTools WebSearch WebFetch).",
+  "Runs on a Kaggle kernel pushed with the Kaggle API, as a non-root user, with Claude Code authenticated by an OAuth token from `claude setup-token` (a Kaggle secret). Bare = `claude -p` with a strict empty MCP config and project-only settings; harnessed = the same command with HarnessKit installed in the workspace as `harnesskit init --agent claude-code` does, plus one prompt line naming the harness and its input.",
+  "Prediction rule, fixed before running: for the harnessed arm, the output recorded by the HarnessKit run (.harness/runs/*/case.json) when the run recorded one, otherwise the same output files bare writes; for bare, the output files."
+ ]
+}
