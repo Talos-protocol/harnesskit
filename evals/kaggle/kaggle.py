@@ -40,12 +40,14 @@ def token():
     return t
 
 
-def rpc(method, body):
+def rpc(method, body, check=True):
     req = urllib.request.Request(API + method, data=json.dumps(body).encode(), method="POST", headers={"Authorization": f"Bearer {token()}", "Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=120) as r:
             return json.loads(r.read() or b"{}")
     except urllib.error.HTTPError as e:
+        if not check:
+            return {"error": f"HTTP {e.code}"}
         sys.exit(f"{method}: HTTP {e.code}: {e.read()[:500].decode(errors='replace')}")
 
 
@@ -73,19 +75,14 @@ def snapshot():
     with open(os.path.join(d, "COMMIT"), "w") as f:
         f.write(sha + "\n")
     files = [{"token": upload(os.path.join(d, n))} for n in ("harnesskit.tar.gz", "COMMIT")]
-    exists = rpc("datasets.DatasetApiService/ListDatasets", {"user": u, "search": DATASET}).get("datasets", [])
-    if any(x.get("ref") == f"{u}/{DATASET}" for x in exists):
-        r = rpc("datasets.DatasetApiService/CreateDatasetVersion", {"ownerSlug": u, "datasetSlug": DATASET, "body": {"versionNotes": sha, "files": files, "deleteOldVersions": True}})
-    else:
+    # Private datasets are not listed by search: try a new version first, create on failure.
+    r = rpc("datasets.DatasetApiService/CreateDatasetVersion", {"ownerSlug": u, "datasetSlug": DATASET, "body": {"versionNotes": sha, "files": files, "deleteOldVersions": True}}, check=False)
+    if r.get("error"):
         r = rpc("datasets.DatasetApiService/CreateDataset", {"ownerSlug": u, "slug": DATASET, "title": "HarnessKit code snapshot", "licenseName": "unknown", "isPrivate": True, "files": files})
     if r.get("error"):
         sys.exit(f"dataset: {r['error']}")
-    for _ in range(60):
-        s = rpc("datasets.DatasetApiService/GetDatasetStatus", {"ownerSlug": u, "datasetSlug": DATASET}).get("status")
-        if str(s).lower() == "ready":
-            break
-        time.sleep(10)
-    print(f"dataset {u}/{DATASET} @ {sha[:12]} status {s}")
+    n = len(rpc("datasets.DatasetApiService/ListDatasetFiles", {"ownerSlug": u, "datasetSlug": DATASET}, check=False).get("datasetFiles", []))
+    print(f"dataset {u}/{DATASET} @ {sha[:12]} ({n}+ files listed)")
 
 
 def push(experiments):

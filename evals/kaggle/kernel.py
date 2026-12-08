@@ -61,8 +61,10 @@ def main():
     if not tok:
         status("NO_SECRET")
         return
+    # Kaggle unpacks the uploaded harnesskit.tar.gz into <dataset>/harnesskit/.
+    roots = [os.path.dirname(os.path.dirname(p)) for p in glob.glob("/kaggle/input/**/ts/package.json", recursive=True)]
     tars = glob.glob("/kaggle/input/**/harnesskit.tar.gz", recursive=True)
-    if not tars:
+    if not roots and not tars:
         status("NO_CODE")
         return
 
@@ -70,11 +72,13 @@ def main():
     env0 = {**os.environ, "PATH": f"{NODE}/bin:" + os.environ["PATH"]}
     sh(f"npm i -g --silent @anthropic-ai/claude-code@{CLAUDE_CODE_VERSION} pnpm@9", env=env0)
     sh("id bench || useradd -m -s /bin/bash bench")
-    os.makedirs(REPO, exist_ok=True)
-    with tarfile.open(tars[0]) as t:
-        t.extractall(REPO, filter="data")
-    commit = os.path.join(os.path.dirname(tars[0]), "COMMIT")
-    if os.path.exists(commit):
+    if roots:
+        shutil.copytree(roots[0], REPO, dirs_exist_ok=True)
+    else:
+        os.makedirs(REPO, exist_ok=True)
+        with tarfile.open(tars[0]) as t:
+            t.extractall(REPO, filter="data")
+    for commit in glob.glob("/kaggle/input/**/COMMIT", recursive=True)[:1]:
         shutil.copy(commit, f"{W}/COMMIT")
     sh(f"chown -R bench:bench {HOME}")
 
