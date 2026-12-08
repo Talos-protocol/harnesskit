@@ -86,10 +86,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust
-      - run: cargo test --locked
+      - name: Format (context engine crates)
+        run: cargo fmt --check -p hk-context -p hk-contextd
+      - name: Lint (context engine crates)
+        run: cargo clippy --locked -p hk-context -p hk-contextd --all-targets -- -D warnings
+      - run: cargo test --locked --workspace
 
   conformance:
     name: Cross-language conformance
