@@ -1,0 +1,139 @@
+{
+ "schema": "harnesskit-evals/experiment/0.1",
+ "id": "lift-aider-polyglot-python-candidates-modal",
+ "title": "Harness lift on aider-polyglot-python (public), open model on Modal: plain loop vs. HarnessKit coding:candidates3",
+ "status": "registered; not run",
+ "registered_at": "2026-12-08",
+ "registered_by": "HarnessKit maintainers",
+ "benchmark": {
+  "id": "aider-polyglot-python",
+  "version": "polyglot-benchmark@7e0611e/python",
+  "split": "test",
+  "task_selection": {
+   "method": "all",
+   "exclude": []
+  }
+ },
+ "agents": [
+  {
+   "id": "hk-embedded",
+   "kind": "embedded",
+   "recipe": "coding:candidates3",
+   "conditions": [
+    "bare",
+    "harnessed"
+   ]
+  }
+ ],
+ "models": [
+  "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct"
+ ],
+ "trials": 1,
+ "seeds": [
+  1
+ ],
+ "hypotheses": [
+  {
+   "id": "H1-coding",
+   "statement": "Three parallel adaptive coding candidates with test-agreement selection (each candidate's tests run against every candidate's code; the code passing the most wins) solve more Aider Polyglot Python exercises than the same model in a plain tool loop.",
+   "agent": "hk-embedded",
+   "compare": [
+    "bare",
+    "harnessed"
+   ],
+   "metric": "resolve_rate",
+   "direction": "greater",
+   "test": "mcnemar-exact",
+   "alpha": 0.05,
+   "confirmatory": true
+  },
+  {
+   "id": "H2-coding-cost",
+   "statement": "HarnessKit changes mean tokens per task (cost_usd is null for the self-hosted model, so this hypothesis is reported as tokens in the secondary metrics; its verdict may be 'insufficient').",
+   "agent": "hk-embedded",
+   "compare": [
+    "bare",
+    "harnessed"
+   ],
+   "metric": "cost_usd",
+   "direction": "greater",
+   "test": "paired-bootstrap",
+   "alpha": 0.05,
+   "confirmatory": false
+  },
+  {
+   "id": "H3-coding-wall",
+   "statement": "HarnessKit increases wall time per task on aider-polyglot-python.",
+   "agent": "hk-embedded",
+   "compare": [
+    "bare",
+    "harnessed"
+   ],
+   "metric": "wall_s",
+   "direction": "greater",
+   "test": "paired-bootstrap",
+   "alpha": 0.05,
+   "confirmatory": false
+  },
+  {
+   "id": "H4-wall-ratio",
+   "statement": "The harnessed arm takes at most 1.5x the plain loop's wall time per task.",
+   "agent": "hk-embedded",
+   "compare": [
+    "bare",
+    "harnessed"
+   ],
+   "metric": "wall_s",
+   "direction": "two-sided",
+   "test": "paired-bootstrap",
+   "alpha": 0.05,
+   "confirmatory": false
+  }
+ ],
+ "primary_metric": {
+  "name": "resolve_rate_delta",
+  "definition": "(tasks resolved by harnessed - tasks resolved by bare) / (34 tasks x 1 trial). Resolved = the exercise's hidden unittest module passes on the final solution file(s) (run with python -m unittest in a fresh directory; at least one test ran, none failed). The tests are never in the workspace; Aider's pass_rate_1 setting (no test output shown). A trial that crashed or timed out counts as not resolved; a trial the model provider refused (quota, rate limit) is not recorded and is rerun later."
+ },
+ "secondary_metrics": [
+  {
+   "name": "tokens_delta",
+   "definition": "Paired per-task mean of harnessed - bare total tokens. Dollar cost is not reported per call for a self-hosted model; the run's cost is Modal GPU time, reported with the results."
+  },
+  {
+   "name": "wall_s_delta",
+   "definition": "Paired per-task mean of harnessed - bare wall-clock seconds for the agent run (grading excluded)."
+  },
+  {
+   "name": "gate_blocks",
+   "definition": "Harnessed only: gate rejections per trial (from the harness journal in the workspace) and how many blocked trials still resolved."
+  }
+ ],
+ "sample_size": {
+  "tasks": 34,
+  "trials": 1,
+  "justification": "34 tasks x 1 trial(s), paired. Enough to see a large difference (McNemar needs at least 5 discordant pairs all one way for p < 0.05) and to measure time and tokens; not enough for small effects. No daily model quota on Modal, so the limit is wall time."
+ },
+ "analysis": {
+  "paired_unit": "task",
+  "tests": [
+   "McNemar's exact test on paired resolved/unresolved outcomes, one-sided (harnessed > bare)",
+   "Paired bootstrap over tasks (B=10000, seed 20261208, percentile 95% CI) of the resolve-rate, cost and wall-time deltas"
+  ],
+  "bootstrap": {
+   "B": 10000,
+   "seed": 20261208,
+   "level": 0.95
+  },
+  "multiple_comparisons": "One confirmatory hypothesis; none needed."
+ },
+ "budget": {
+  "max_wall_hours": 20
+ },
+ "notes": [
+  "Aider polyglot benchmark, all 34 Python exercises. The harnessed arm runs 3 candidates at once in git worktrees; selection is deterministic code (recipes/coding/candidates.ts). Its token use is expected to be about 3x a single adaptive run.",
+  "Model: openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct: Qwen3-Coder-30B-A3B-Instruct (open weights, Apache-2.0) served by vLLM on one Modal GPU (evals/modal/app.py), the same endpoint and the same code and shell tools for both arms. Bare = HarnessKit's plain tool loop (max 60 steps) with the task prompt.",
+  "Runs on Modal: evals/modal/run.py launch. Results and trajectories persist on the Modal Volume harnesskit-results; the run is resumable.",
+  "Prediction rule, fixed before running: for the harnessed arm, the output recorded by the HarnessKit run when it recorded one, otherwise the same output files bare writes.",
+  "The adaptive strategies were designed after reading day-1 failures on Aider Polyglot and MuSiQue with another model (Gemini 3 Flash), so those two benchmarks acted as a development set for the design; SWE-bench Lite localization was not looked at. This model was not used during design."
+ ]
+}

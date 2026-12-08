@@ -307,3 +307,17 @@ test("tool-call JSON repair: fenced, trailing-comma, truncated-brace and doubled
   assert.equal(repairToolArguments("not json at all"), undefined);
   assert.equal(repairToolArguments('{"a": 1}{"b": 2}'), undefined, "two different objects are ambiguous: not guessed");
 });
+
+test("modal profile: an OpenAI-compatible server we run on Modal (vLLM); URL and key from MODAL_LLM_URL / MODAL_LLM_API_KEY", async () => {
+  const modal = resolveProfile("modal");
+  const ok = { id: "x", choices: [{ index: 0, finish_reason: "stop", message: { role: "assistant", content: "OK" } }], usage: { prompt_tokens: 3, completion_tokens: 1 } };
+  const { fetch, sent } = mockFetch([ok]);
+  const a = new OpenAICompatibleAdapter({ profile: "modal", config: modal, fetch, env: { MODAL_LLM_URL: "https://ws--llm-serve.modal.run/", MODAL_LLM_API_KEY: "k" } });
+  await a.step(req("openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct", [{ role: "user", parts: [{ type: "text", text: "hi" }] }], { reasoning: { effort: "high", clamp: true } }));
+  assert.equal(sent[0]!.url, "https://ws--llm-serve.modal.run/v1/chat/completions");
+  assert.equal(sent[0]!.body["model"], "Qwen/Qwen3-Coder-30B-A3B-Instruct");
+  assert.equal(sent[0]!.headers["authorization"], "Bearer k");
+  assert.equal(sent[0]!.body["parallel_tool_calls"], false);
+  assert.equal("reasoning_effort" in sent[0]!.body, false, "not a reasoning model: a scheduled effort is dropped, not an error");
+  assert.throws(() => new OpenAICompatibleAdapter({ profile: "modal", config: modal, env: {} }), /MODAL_LLM_URL is not set/);
+});

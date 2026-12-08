@@ -156,6 +156,20 @@ export const BUILTIN_PROFILES: Record<string, CompatProfile> = {
     source:
       "Kaggle model proxy (Kaggle Benchmarks): MODEL_PROXY_URL + MODEL_PROXY_API_KEY from `kaggle benchmarks auth` (models.ModelProxyApiService/CreateDefaultModelProxyToken); kaggle-benchmarks 0.6.3 calls <url>/openapi with the OpenAI client and never sends temperature. Models are provider/name, e.g. anthropic/claude-sonnet-5-5. Parallel calls and streaming usage not checked.",
   },
+  modal: {
+    baseURL: "",
+    baseURLEnv: "MODAL_LLM_URL",
+    baseURLSuffix: "/v1",
+    baseURLStrip: ["/v1"],
+    apiKeyEnv: "MODAL_LLM_API_KEY",
+    tools: true,
+    parallelToolCalls: false,
+    streamingUsage: false,
+    reasoningField: null,
+    reasoningEcho: false,
+    effortLevels: null,
+    source: "A vLLM OpenAI-compatible server we deploy on Modal (evals/modal/app.py: --enable-auto-tool-choice with a tool-call parser, --api-key). Conservative flags: one tool call per step, no reasoning_effort.",
+  },
   lmstudio: {
     baseURL: "http://localhost:1234/v1",
     apiKeyEnv: null,
