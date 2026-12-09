@@ -1,0 +1,293 @@
+{
+  "schema": "harnesskit-evals/lift-results/0.1",
+  "kind": "lift",
+  "experiment": "research-evidence-holdout-modal",
+  "title": "Research holdout: plain loop vs. research:evidence on 60 never-run MuSiQue questions (open model on Modal)",
+  "file": "evals/experiments/research-evidence-holdout-modal.json",
+  "prereg_sha256": "54f5fe6175c14578eacd37fe973308caaecc065b09bdd480ad1a8e35b6126145",
+  "lock": {
+    "experiment": "research-evidence-holdout-modal",
+    "prereg_sha256": "54f5fe6175c14578eacd37fe973308caaecc065b09bdd480ad1a8e35b6126145",
+    "locked_at": "2026-12-09T14:57:58.818Z",
+    "git_sha": "73ddd02a7554e8d254855e6968e2c4e3873af879",
+    "file": "evals/experiments/research-evidence-holdout-modal.json"
+  },
+  "status": "complete",
+  "provenance": {
+    "git_sha": "73ddd02a7554e8d254855e6968e2c4e3873af879",
+    "git_dirty": false,
+    "spec_version": "harnesskit/0.1",
+    "harness": {
+      "coding_recipe": "0.4.0"
+    },
+    "agents": {
+      "hk-evidence": "harnesskit-ts/research:evidence@0.7.0"
+    },
+    "models": [
+      "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct"
+    ],
+    "benchmark": {
+      "id": "musique-ans-400",
+      "version": "musique_ans_v1.0_dev@bdsaglam/22873a40/sample400",
+      "split": "test"
+    },
+    "hardware": {
+      "platform": "linux",
+      "arch": "x64",
+      "cpu": "unknown",
+      "cpus": 18,
+      "mem_gb": 793
+    },
+    "node_version": "v22.24.0",
+    "docker_version": null,
+    "date": "2026-12-09T14:58:00.020Z",
+    "command": "node ts/src/evals/cli.ts lift merge evals/experiments/research-evidence-holdout-modal.json"
+  },
+  "tasks": [
+    "2hop__132969_417697",
+    "2hop__133241_33564",
+    "2hop__156085_436709",
+    "2hop__157339_156796",
+    "2hop__159816_37168",
+    "2hop__161273_92673",
+    "2hop__21075_5028",
+    "2hop__2416_53663",
+    "2hop__25797_990",
+    "2hop__307719_121900",
+    "2hop__418360_67370",
+    "2hop__45126_807969",
+    "2hop__458131_174974",
+    "2hop__487706_40502",
+    "2hop__504464_708278",
+    "2hop__557284_160249",
+    "2hop__557496_57594",
+    "2hop__608902_653666",
+    "2hop__620853_22458",
+    "2hop__639445_567836",
+    "2hop__63982_768138",
+    "2hop__709357_136043",
+    "2hop__739909_807845",
+    "2hop__77263_84616",
+    "2hop__77775_162341",
+    "2hop__81659_52835",
+    "2hop__857585_14251",
+    "2hop__862994_69048",
+    "2hop__87589_362941",
+    "2hop__92051_827343",
+    "2hop__95172_456836",
+    "3hop1__133264_40769_64047",
+    "3hop1__139773_88110_77129",
+    "3hop1__163654_503371_21711",
+    "3hop1__248929_160713_77246",
+    "3hop1__305282_282081_10972",
+    "3hop1__337705_132457_51423",
+    "3hop1__354480_834494_34053",
+    "3hop1__507961_160713_77246",
+    "3hop1__568951_567566_84283",
+    "3hop1__604991_339990_15538",
+    "3hop1__632623_160713_77246",
+    "3hop1__67704_237521_291682",
+    "3hop1__820301_720914_41132",
+    "3hop1__88707_91850_685675",
+    "3hop2__158279_71753_70784",
+    "3hop2__304722_330033_63959",
+    "3hop2__57233_105140_56883",
+    "3hop2__90098_84553_10557",
+    "3hop2__93066_88342_90766",
+    "4hop1__151650_5274_458768_33677",
+    "4hop1__57467_53706_795904_580996",
+    "4hop1__629520_49925_13759_736921",
+    "4hop1__636860_49925_13759_736921",
+    "4hop1__94201_642284_131926_90707",
+    "4hop2__161602_474028_88460_18966",
+    "4hop2__71753_729371_70784_61381",
+    "4hop3__31333_29339_508306_70744",
+    "4hop3__839787_88460_30152_20999",
+    "4hop3__862_846_613770_7713"
+  ],
+  "trials_file": "/results/research-evidence-holdout-modal/trials.jsonl",
+  "grades_file": "/results/research-evidence-holdout-modal/grades.jsonl",
+  "analysis": {
+    "complete": true,
+    "expected_trials": 240,
+    "recorded_trials": 240,
+    "graded_trials": 240,
+    "conditions": {
+      "hk-evidence@openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct": {
+        "bare": {
+          "condition": "bare",
+          "trials": 120,
+          "graded": 120,
+          "passed": 54,
+          "resolve_rate": 0.45,
+          "resolve_rate_ci95": [
+            0.3639,
+            0.5392
+          ],
+          "errors": 0,
+          "mean_cost_usd": null,
+          "mean_tokens": 7277.7,
+          "mean_wall_s": 70.871517,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          }
+        },
+        "harnessed": {
+          "condition": "harnessed",
+          "trials": 120,
+          "graded": 120,
+          "passed": 56,
+          "resolve_rate": 0.4667,
+          "resolve_rate_ci95": [
+            0.3798,
+            0.5556
+          ],
+          "errors": 4,
+          "mean_cost_usd": null,
+          "mean_tokens": 23315.391667,
+          "mean_wall_s": 41.394108,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 21,
+            "blocks": 48,
+            "blocked_then_passed": 2,
+            "blocked_then_failed": 19,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          }
+        }
+      }
+    },
+    "comparisons": [
+      {
+        "agent": "hk-evidence",
+        "model": "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct",
+        "a": "bare",
+        "b": "harnessed",
+        "tasks_paired": 60,
+        "excluded_tasks": [],
+        "table": {
+          "both": 42,
+          "only_a": 12,
+          "only_b": 14,
+          "neither": 52
+        },
+        "mcnemar": {
+          "b": 12,
+          "c": 14,
+          "discordant": 26,
+          "p_value": 0.845019,
+          "mid_p_value": 0.701108
+        },
+        "resolve_rate_delta": {
+          "n": 60,
+          "mean": 0.016667,
+          "ci": [
+            -0.075,
+            0.108333
+          ],
+          "B": 10000,
+          "seed": 20261209,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261209,
+          "level": 0.95,
+          "mean_a": null,
+          "mean_b": null,
+          "unknown_tasks": 60
+        },
+        "tokens_delta": {
+          "n": 60,
+          "mean": 16037.691667,
+          "ci": [
+            10058.368125,
+            22615.428125
+          ],
+          "B": 10000,
+          "seed": 20261209,
+          "level": 0.95,
+          "mean_a": 7277.7,
+          "mean_b": 23315.391667,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 60,
+          "mean": -29.477408,
+          "ci": [
+            -41.990404,
+            -17.198497
+          ],
+          "B": 10000,
+          "seed": 20261209,
+          "level": 0.95,
+          "mean_a": 70.871517,
+          "mean_b": 41.394108,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": null,
+          "latency_ratio": 0.5841,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        }
+      }
+    ],
+    "hypotheses": [
+      {
+        "id": "H1-evidence",
+        "statement": "The evidence strategy answers more never-run MuSiQue questions exactly than the plain tool loop with the same model and tools.",
+        "confirmatory": true,
+        "metric": "resolve_rate",
+        "test": "mcnemar-exact",
+        "p_value": 0.422509,
+        "p_adjusted": 0.422509,
+        "ci": [
+          -0.075,
+          0.108333
+        ],
+        "estimate": 0.016667,
+        "alpha": 0.05,
+        "verdict": "not supported"
+      },
+      {
+        "id": "H2-evidence-tokens",
+        "statement": "The evidence strategy changes tokens per task.",
+        "confirmatory": false,
+        "metric": "tokens",
+        "test": "paired-bootstrap",
+        "p_value": null,
+        "p_adjusted": null,
+        "ci": [
+          10058.368125,
+          22615.428125
+        ],
+        "estimate": 16037.691667,
+        "alpha": 0.05,
+        "verdict": "supported"
+      }
+    ],
+    "notes": []
+  }
+}

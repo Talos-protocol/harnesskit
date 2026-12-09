@@ -1,6 +1,6 @@
 # 24 — Evidence engine: text context management for multi-hop work
 
-Status: **Engine built; recipe wiring next** (2026-12-09) · Covers: `rust/crates/hk-evidence`, `hk-engine` (`evidence.*`), `ts/src/engine` (`ws.evidence`), `python/src/harnesskit/engine` (`ws.evidence`), `evals/research/evidence_retrieval.py` · Builds on: doc 20 (context engine), doc 21 (memory engine), doc 23 (release evals)
+Status: **Engine built; research `evidence` strategy built and measured: no significant lift yet** (2026-12-09) · Covers: `rust/crates/hk-evidence`, `hk-engine` (`evidence.*`), `ts/src/engine` (`ws.evidence`), `python/src/harnesskit/engine` (`ws.evidence`), `evals/research/evidence_retrieval.py` · Builds on: doc 20 (context engine), doc 21 (memory engine), doc 23 (release evals)
 
 ## 1. Why
 
@@ -109,3 +109,38 @@ file, which keeps the gold decompositions. Results are in
 5. Measure on the research dev slice (doc 23), then on a fresh holdout. The vendored sample has
    21 untouched questions, and the pinned dev file has 2,417, so re-pluck from it. Then measure on a
    second benchmark the design has not seen (2WikiMultiHopQA or FRAMES).
+
+## 7. Measured with a model (Qwen3-Coder-30B-A3B on Modal, 2 trials per question)
+
+| Run | Plain loop | `adaptive` | `evidence` |
+|---|---|---|---|
+| Dev slice, 28 questions (`research-evidence-dev-modal`); EM / F1 | 73.2% / 0.792 (75.0% second arm) | 71.4% / 0.778 | 73.2% / **0.839** |
+| Fresh holdout, 60 never-run questions (`research-evidence-holdout-modal`); EM / F1 | 45.0% / 0.551 | — | **46.7%** / 0.570 |
+| Holdout, 2-hop | 48.4% | — | **54.8%** |
+| Holdout, 3-hop | 36.8% | — | **44.7%** |
+| Holdout, 4-hop | 50.0% | — | 25.0% |
+
+**Overall.** On the holdout the gain is +1.7 points, with a 95% interval of −7.5 to +10.8: not
+significant. The release-1 `adaptive` strategy was 8.8 points *below* the plain loop on its holdout.
+
+**What the journals show:**
+- **2- and 3-hop.** The engine and the register help by +6 to +8 points. Hops are found and
+  chained.
+- **4-hop.** The model's plan matched the true number of hops only 30% of the time (82% for
+  2-hop). It plans three hops for a four-hop question, resolves all three correctly, and answers
+  with the third (California → Brannan → Sacramento, where Rio Linda was asked). The register
+  cannot know about a hop that was never planned.
+- **Gate rejections.** 24 were "not found" answers when the model gave up mid-chain, and 16 were
+  answers that were not the last hop's.
+- **Answer landing.** Developed on the dev slice: replayed there it took 41 of 56 correct to 44,
+  breaking none. It is part of the holdout numbers above.
+
+**Next, in order of expected gain:**
+1. **Plan completeness.** Before answering, check that the resolved chain covers the whole
+   question. Every entity and relation the question names must be covered by some hop. If one is
+   not, a new open requirement is added: a deterministic check, then one model call to name the
+   missing hop.
+2. **Bridge continuation instead of giving up.** On a "not found", search from the last resolved
+   hop's evidence (`bridges`, focused on the open sub-question) before asking the model again.
+3. **Cap plan size.** Some runs wrote a dozen sub-questions for a three-hop question.
+4. **A second benchmark the design has not seen** (2WikiMultiHopQA or FRAMES), before any claim.
