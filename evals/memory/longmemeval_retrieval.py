@@ -49,6 +49,9 @@ def rounds(session: list[dict]) -> list[tuple[str, str]]:
     return out
 
 
+PERSIST = False
+
+
 def run_question(x: dict) -> dict:
     drafts = []
     for sid, date, sess in zip(x["haystack_session_ids"], x["haystack_dates"], x["haystack_sessions"]):
@@ -66,7 +69,7 @@ def run_question(x: dict) -> dict:
             if user.strip() and reply.strip():
                 d["detail"] = reply[:60000]
             drafts.append(d)
-    with tempfile.TemporaryDirectory() as tmp, open_workspace(tmp, persist=False) as ws:
+    with tempfile.TemporaryDirectory() as tmp, open_workspace(tmp, persist=PERSIST) as ws:
         t0 = time.perf_counter()
         rep = ws.memory.remember(drafts, now=x["question_date"])
         ingest_ms = (time.perf_counter() - t0) * 1000
@@ -93,7 +96,10 @@ def main() -> None:
     ap.add_argument("data")
     ap.add_argument("out")
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--persist", action="store_true", help="store memory in SQLite (default: in memory only)")
     a = ap.parse_args()
+    global PERSIST
+    PERSIST = a.persist
     data = [x for x in json.load(open(a.data)) if not x["question_id"].endswith("_abs")]
     if a.limit:
         data = data[: a.limit]

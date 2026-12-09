@@ -231,9 +231,10 @@ export type MemoryStats = {
   by_kind: Record<string, number>;
   by_status: Record<string, number>;
   scopes: Record<string, number>;
-  store?: { generation: number; base_bytes: number; log_bytes: number };
+  /** The SQLite database holding memory (absent until the first write, or when not persisted). */
+  store?: { path: string; db_bytes: number; wal_bytes: number; ops: number };
   cache: CacheCounters;
-  opened: { from_store: boolean; replayed: number; problem?: string; ms: number };
+  opened: { from_store: boolean; migrated: boolean; replayed: number; problem?: string; ms: number };
 };
 
 // ---------------------------------------------------------------------------------------------

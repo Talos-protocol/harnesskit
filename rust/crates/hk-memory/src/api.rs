@@ -373,12 +373,14 @@ pub struct ListQuery {
 /// On-disk state.
 #[derive(Debug, Clone, Serialize)]
 pub struct StoreStats {
-    /// Base generation.
-    pub generation: u64,
-    /// Base size.
-    pub base_bytes: u64,
-    /// Log size.
-    pub log_bytes: u64,
+    /// The SQLite database file.
+    pub path: String,
+    /// Size of the database file.
+    pub db_bytes: u64,
+    /// Size of its write-ahead log.
+    pub wal_bytes: u64,
+    /// Rows in the change log.
+    pub ops: u64,
 }
 
 /// What opening found.
@@ -386,6 +388,8 @@ pub struct StoreStats {
 pub struct OpenReport {
     /// True when a store was loaded.
     pub from_store: bool,
+    /// True when a store of the earlier file format was imported into SQLite on this open.
+    pub migrated: bool,
     /// Log records replayed.
     pub replayed: usize,
     /// Why replay stopped early, if it did.

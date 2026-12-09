@@ -321,8 +321,9 @@ fn persistence_replay_crash_recovery_and_forgetting() {
     let m = mem(d.path());
     let st = m.stats();
     assert!(st.opened.from_store);
-    // The first write created the base; every later one was replayed from the log.
-    assert_eq!(st.opened.replayed as u64, st.snapshot.seq - 1);
+    let store = st.store.clone().unwrap();
+    assert!(store.path.ends_with(".harness/memory/memory.db"));
+    assert_eq!(store.ops, st.snapshot.seq, "one log row per operation");
     assert_eq!(m.snapshot().head, head);
     assert_eq!(
         serde_json::to_string(
@@ -341,17 +342,16 @@ fn persistence_replay_crash_recovery_and_forgetting() {
     );
     drop(m);
 
-    // A crash mid-append leaves a torn record: it is dropped and the log copied aside.
-    let log = d.path().join(".harness/memory/memory.log");
-    let mut bytes = fs::read(&log).unwrap();
-    bytes.extend_from_slice(&[50, 0, 0, 0, 9, 9]);
-    fs::write(&log, &bytes).unwrap();
+    // A crash mid-write: a transaction that never commits leaves no trace.
+    let db = d.path().join(".harness/memory/memory.db");
+    {
+        let c = rusqlite::Connection::open(&db).unwrap();
+        c.execute_batch("BEGIN IMMEDIATE; DELETE FROM items; INSERT INTO ops(seq, at, kind, item, record, head) VALUES (999, 0, 'put', 'x', '{}', 'x');").unwrap();
+        // Dropped without COMMIT, as a killed process would.
+    }
     let mut m = mem(d.path());
-    assert!(m.stats().opened.problem.unwrap().contains("torn"));
     assert_eq!(m.snapshot().head, head);
-    assert!(fs::read_dir(d.path().join(".harness/memory"))
-        .unwrap()
-        .any(|e| e.unwrap().file_name().to_string_lossy().contains("damaged")));
+    assert_eq!(m.stats().items, 21);
 
     // Forgetting removes the text from search and from every file on disk.
     let rep = m
@@ -368,10 +368,6 @@ fn persistence_replay_crash_recovery_and_forgetting() {
     assert!(search(&m, "Ana home address").is_empty());
     for e in fs::read_dir(d.path().join(".harness/memory")).unwrap() {
         let p = e.unwrap().path();
-        if p.file_name().unwrap().to_string_lossy().contains("damaged") {
-            fs::remove_file(&p).unwrap();
-            continue;
-        }
         let raw = fs::read(&p).unwrap();
         assert!(
             !String::from_utf8_lossy(&raw).contains("Quiet Lane"),
@@ -384,12 +380,13 @@ fn persistence_replay_crash_recovery_and_forgetting() {
     assert!(search(&m, "Ana home address").is_empty());
     assert_eq!(m.stats().by_status["forgotten"], 1);
 
-    // A corrupt base is an error, never a silent reset.
-    let base = d.path().join(".harness/memory/memory.base");
-    let mut b = fs::read(&base).unwrap();
-    let last = b.len() - 1;
-    b[last] ^= 0xff;
-    fs::write(&base, b).unwrap();
+    // A database that is not one is an error, never a silent reset.
+    drop(m);
+    let mut b = fs::read(&db).unwrap();
+    for x in b.iter_mut().take(100) {
+        *x = 0x5a;
+    }
+    fs::write(&db, b).unwrap();
     assert!(matches!(
         Memory::open(d.path(), MemoryConfig::default()),
         Err(Error::Store { .. })

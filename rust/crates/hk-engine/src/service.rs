@@ -362,22 +362,28 @@ impl Service {
     /// Open the memory engine if needed (or catch up with other processes' writes); returns its
     /// stats.
     pub fn open_memory(&mut self) -> Result<Value, RpcError> {
-        if let Some(m) = self.memory.as_mut() {
-            // Other processes (another harness, the CLI) may share this store: pick up their writes.
-            m.sync().map_err(mem_err)?;
-        } else {
-            let root = &self.settings.root;
-            if !root.is_dir() {
-                return Err(RpcError::params(format!(
-                    "{} is not a directory",
-                    root.display()
-                )));
-            }
-            self.memory = Some(Memory::open(root, self.settings.memory_config()).map_err(mem_err)?);
-        }
+        self.ensure_memory()?;
         Ok(to_value(
             self.memory.as_ref().expect("opened above").stats(),
         ))
+    }
+
+    /// Open memory, or catch up with other processes' writes (another harness, the CLI may share
+    /// this store). Cheap: one indexed read when nothing changed.
+    fn ensure_memory(&mut self) -> Result<(), RpcError> {
+        if let Some(m) = self.memory.as_mut() {
+            m.sync().map_err(mem_err)?;
+            return Ok(());
+        }
+        let root = &self.settings.root;
+        if !root.is_dir() {
+            return Err(RpcError::params(format!(
+                "{} is not a directory",
+                root.display()
+            )));
+        }
+        self.memory = Some(Memory::open(root, self.settings.memory_config()).map_err(mem_err)?);
+        Ok(())
     }
 
     /// The code engine, opened and refreshed according to the freshness policy.
@@ -400,7 +406,7 @@ impl Service {
 
     /// Open memory, and (when `need_code`) bring the code index up to date, then hand both out.
     fn both(&mut self, need_code: bool) -> Result<(&mut Memory, Option<&Engine>), RpcError> {
-        self.open_memory()?;
+        self.ensure_memory()?;
         if need_code {
             self.fresh()?;
         }
@@ -413,7 +419,7 @@ impl Service {
     }
 
     fn memory_has_anchors(&mut self) -> Result<bool, RpcError> {
-        self.open_memory()?;
+        self.ensure_memory()?;
         Ok(self.memory.as_ref().expect("opened").has_anchors())
     }
 

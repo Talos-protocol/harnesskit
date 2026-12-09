@@ -18,13 +18,16 @@
 //! - **is reproducible.** State is a fold of an append-only log with a chain hash, so every
 //!   answer names the log position it was computed on, and a run can read memory as of the
 //!   position it started at (`as_of`);
-//! - **is durable.** Writes are flushed before they return; the log is compacted into a
-//!   checksummed base snapshot as it grows; forgetting removes text from disk at once.
+//! - **is durable in SQLite.** `.harness/memory/memory.db` is the source of truth on disk: the
+//!   change log and every item, one transaction per write, WAL mode, safe for several processes
+//!   at once; the engine's indexes live in memory and are rebuilt from it. Forgetting scrubs the
+//!   text from the database and its log.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
 pub mod api;
+mod db;
 pub mod entities;
 pub mod error;
 pub mod gate;

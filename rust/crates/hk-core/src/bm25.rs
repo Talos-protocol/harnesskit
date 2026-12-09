@@ -216,6 +216,21 @@ impl DynBm25 {
         self.live.get(doc as usize).copied().unwrap_or(false)
     }
 
+    /// Live documents of `parts` (all partitions when empty) containing term `term`.
+    pub fn df(&self, parts: &[u32], term: u32) -> u64 {
+        let t = term as usize;
+        let count = |p: &Partition| u64::from(p.df.get(t).copied().unwrap_or(0));
+        if parts.is_empty() {
+            self.parts.iter().map(count).sum()
+        } else {
+            parts
+                .iter()
+                .filter_map(|&p| self.parts.get(p as usize))
+                .map(count)
+                .sum()
+        }
+    }
+
     /// Live documents across all partitions.
     pub fn live_docs(&self) -> u64 {
         self.parts.iter().map(|p| p.live_docs).sum()

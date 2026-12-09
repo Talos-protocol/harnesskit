@@ -2,12 +2,12 @@
 //! consolidation. Reads live in [`crate::search`].
 
 use crate::api::*;
+use crate::db::Db;
 use crate::entities;
 use crate::error::{Error, Result};
 use crate::gate::{self, GateConfig, Verdict};
 use crate::model::{Anchor, Draft, Item, Kind, Op, Record, Source, Status};
 use crate::state::State;
-use crate::store::{Base, Store, Tail};
 use crate::MEMORY_VERSION;
 use hk_core::lru::Lru;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -34,9 +34,6 @@ pub struct MemoryConfig {
     pub proposal_ttl_days: i64,
     /// Procedures retire once harmful reports exceed helpful ones by this margin. Default 3.
     pub harmful_margin: u32,
-    /// The log is compacted once it exceeds half the base and at least this many bytes.
-    /// Default 4 MiB.
-    pub compact_log_bytes: u64,
     /// Search results kept in the read cache. Default 256.
     pub cache_entries: usize,
 }
@@ -51,7 +48,6 @@ impl Default for MemoryConfig {
             review_agent_notes: true,
             proposal_ttl_days: 30,
             harmful_margin: 3,
-            compact_log_bytes: 4 * 1024 * 1024,
             cache_entries: 256,
         }
     }
@@ -63,7 +59,11 @@ pub struct Memory {
     pub(crate) config: MemoryConfig,
     pub(crate) dir: Option<PathBuf>,
     pub(crate) state: State,
-    store: Option<Store>,
+    db: Option<Db>,
+    /// Chain hash at the start of the open write transaction.
+    tx_head: String,
+    /// Items forgotten in the open write transaction (their log rows are scrubbed).
+    tx_forgotten: Vec<String>,
     pub(crate) cache: Mutex<Lru<String, Arc<SearchResult>>>,
     opened: OpenReport,
 }
@@ -77,6 +77,11 @@ impl std::fmt::Debug for Memory {
             .finish()
     }
 }
+
+/// Rarest terms a near-duplicate search uses.
+const NEAR_DUP_TERMS: usize = 4;
+/// Terms in more items than this are too common to find near duplicates with.
+const NEAR_DUP_MAX_DF: u64 = 2000;
 
 /// Lowercase words of a text as a set, for near-duplicate detection. Every word counts, digits
 /// and one-letter words included, so "service 1" and "service 2" stay apart.
@@ -111,11 +116,13 @@ fn clean(v: Option<String>) -> Option<String> {
 }
 
 impl Memory {
-    /// Open the memory of the workspace at `root` (loading its store when there is one).
+    /// Open the memory of the workspace at `root`.
     ///
-    /// Several processes may open the same store: writes are serialized by an exclusive lock on
-    /// `<dir>/LOCK`, each write first catches up with what others appended, and [`Memory::sync`]
-    /// picks up other processes' writes before a read.
+    /// Memory lives in SQLite (`<dir>/memory.db`, see [`crate::db`]); the engine's indexes are
+    /// built from it in memory. Several processes may open the same store: SQLite serializes their
+    /// writes, each write first catches up with what others wrote, and [`Memory::sync`] picks up
+    /// other processes' writes before a read. A store in the earlier file format (`memory.base`
+    /// and `memory.log`) is imported on first open and its files are kept as `*.migrated`.
     pub fn open(root: impl AsRef<Path>, config: MemoryConfig) -> Result<Memory> {
         let t0 = Instant::now();
         let dir = config.persist.then(|| {
@@ -124,96 +131,161 @@ impl Memory {
                 .clone()
                 .unwrap_or_else(|| root.as_ref().join(".harness").join("memory"))
         });
-        // Lock only when there is a store to repair; opening never creates files.
-        let _guard = match &dir {
-            Some(d) if d.join(crate::store::BASE_FILE).exists() => {
-                Some(hk_core::log::lock_dir(d).map_err(|e| Error::io("lock", d, e))?)
+        let mut opened = OpenReport::default();
+        let (state, db) = match &dir {
+            None => (State::default(), None),
+            Some(d) => {
+                let legacy = d.join(crate::store::BASE_FILE).exists() && !Db::exists(d);
+                if !Db::exists(d) && !legacy {
+                    // Nothing on disk yet: create the database on the first write, not on open.
+                    (State::default(), None)
+                } else {
+                    let mut db = Db::open(d)?;
+                    if legacy {
+                        opened.migrated = Self::import_legacy(d, &mut db)?;
+                    }
+                    let state = db.load()?;
+                    opened.from_store = true;
+                    (state, Some(db))
+                }
             }
-            _ => None,
         };
-        let (state, store, mut opened) = Self::load_state(dir.as_deref(), true)?;
         let cache = Mutex::new(Lru::new(config.cache_entries, usize::MAX));
         opened.ms = (t0.elapsed().as_secs_f64() * 1e5).round() / 100.0;
         Ok(Memory {
             config,
             dir,
             state,
-            store,
+            db,
+            tx_head: String::new(),
+            tx_forgotten: Vec::new(),
             cache,
             opened,
         })
     }
 
-    fn load_state(dir: Option<&Path>, locked: bool) -> Result<(State, Option<Store>, OpenReport)> {
-        let mut opened = OpenReport::default();
-        let Some(d) = dir else {
-            return Ok((State::default(), None, opened));
-        };
-        match Store::load(d, locked)? {
-            Some((store, base, records, info)) => {
-                let mut state = State::from_items(base.items, base.seq, base.head);
-                for r in &records {
-                    state.apply(r).map_err(|e| Error::Store {
-                        path: d.to_path_buf(),
-                        reason: format!("replay: {e}"),
-                    })?;
-                }
-                opened.from_store = true;
-                opened.replayed = info.replayed;
-                opened.problem = info.problem;
-                Ok((state, Some(store), opened))
+    /// Import a store of the earlier file format into `db` (once; other processes wait on the
+    /// transaction and then find the data imported). Returns true when this call imported it.
+    fn import_legacy(dir: &Path, db: &mut Db) -> Result<bool> {
+        db.begin()?;
+        let result = (|| -> Result<bool> {
+            if db.position()?.0 > 0 || !dir.join(crate::store::BASE_FILE).exists() {
+                return Ok(false);
             }
-            None => Ok((State::default(), None, opened)),
+            let Some((base, records)) = crate::store::load(dir)? else {
+                return Ok(false);
+            };
+            let mut state = State::from_items(base.items, base.seq, base.head);
+            for r in &records {
+                state.apply(r).map_err(|e| Error::Store {
+                    path: dir.to_path_buf(),
+                    reason: format!("import: {e}"),
+                })?;
+            }
+            db.import(&state)?;
+            Ok(true)
+        })();
+        match result {
+            Ok(imported) => {
+                db.commit()?;
+                if imported {
+                    for f in [crate::store::BASE_FILE, crate::store::LOG_FILE] {
+                        let from = dir.join(f);
+                        if from.exists() {
+                            let to = dir.join(format!("{f}.migrated"));
+                            std::fs::rename(&from, &to)
+                                .map_err(|e| Error::io("rename", &from, e))?;
+                        }
+                    }
+                }
+                Ok(imported)
+            }
+            Err(e) => {
+                db.rollback();
+                Err(e)
+            }
         }
     }
 
-    /// Reload state from disk (another process compacted, or a write failed).
+    /// Reload state from the database (after a failed write, or a gap in the log).
     fn reload(&mut self) -> Result<()> {
-        let (state, store, _) = Self::load_state(self.dir.as_deref(), false)?;
-        self.state = state;
-        self.store = store;
+        if let Some(db) = &self.db {
+            self.state = db.load()?;
+        }
         Ok(())
     }
 
     /// Pick up what other processes wrote since this memory last looked. Cheap when nothing
-    /// changed (one read of the log's header and length). Returns true when state changed.
+    /// changed (one indexed read). Returns true when state changed.
     pub fn sync(&mut self) -> Result<bool> {
         let Some(dir) = self.dir.clone() else {
             return Ok(false);
         };
-        let Some(store) = self.store.as_mut() else {
-            if dir.join(crate::store::BASE_FILE).exists() {
-                self.reload()?;
-                return Ok(true);
+        if self.db.is_none() {
+            if !Db::exists(&dir) {
+                return Ok(false);
             }
-            return Ok(false);
-        };
-        match store.tail()? {
-            Tail::Same => Ok(false),
-            Tail::Grew(records) => {
-                for r in &records {
-                    if self.state.apply(r).is_err() {
-                        self.reload()?;
-                        return Ok(true);
-                    }
-                }
-                Ok(true)
-            }
-            Tail::Replaced => {
-                self.reload()?;
-                Ok(true)
-            }
+            self.db = Some(Db::open(&dir)?);
+            self.state = self.db.as_ref().expect("opened").load()?;
+            return Ok(true);
         }
+        let db = self.db.as_ref().expect("checked");
+        let (seq, _) = db.position()?;
+        if seq == self.state.seq {
+            return Ok(false);
+        }
+        let records = db.ops_after(self.state.seq)?;
+        let contiguous = seq > self.state.seq
+            && records.len() as u64 == seq - self.state.seq
+            && records.first().is_some_and(|r| r.seq == self.state.seq + 1);
+        if contiguous {
+            for r in &records {
+                if self.state.apply(r).is_err() {
+                    self.reload()?;
+                    return Ok(true);
+                }
+            }
+        } else {
+            self.reload()?;
+        }
+        Ok(true)
     }
 
-    /// Take the write lock (when persisting) and catch up with other writers first.
-    fn begin_write(&mut self) -> Result<Option<std::fs::File>> {
-        let guard = match &self.dir {
-            Some(d) => Some(hk_core::log::lock_dir(d).map_err(|e| Error::io("lock", d, e))?),
-            None => None,
-        };
-        self.sync()?;
-        Ok(guard)
+    /// Start a write: take SQLite's write lock (creating the database on the first write) and
+    /// catch up with other writers.
+    fn begin_write(&mut self) -> Result<()> {
+        if let Some(dir) = self.dir.clone() {
+            if self.db.is_none() {
+                self.db = Some(Db::open(&dir)?);
+            }
+            self.db.as_mut().expect("opened").begin()?;
+            self.sync()?;
+        }
+        self.tx_head = self.state.head.clone();
+        self.tx_forgotten.clear();
+        Ok(())
+    }
+
+    /// Run a write: commit when `f` succeeds; on any error roll back and reload, so memory never
+    /// runs ahead of (or behind) the database.
+    fn write_tx<T>(&mut self, f: impl FnOnce(&mut Memory) -> Result<T>) -> Result<T> {
+        let result = self.begin_write().and_then(|_| f(self)).and_then(|v| {
+            if let Some(db) = self.db.as_mut() {
+                db.commit()?;
+                if !self.tx_forgotten.is_empty() {
+                    db.checkpoint()?;
+                }
+            }
+            Ok(v)
+        });
+        if result.is_err() {
+            if let Some(db) = self.db.as_mut() {
+                db.rollback();
+            }
+            let _ = self.reload();
+        }
+        self.tx_forgotten.clear();
+        result
     }
 
     /// True when any live item is anchored to code (so reads should consult the code index).
@@ -250,10 +322,14 @@ impl Memory {
             by_kind,
             by_status,
             scopes,
-            store: self.store.as_ref().map(|s| StoreStats {
-                generation: s.generation(),
-                base_bytes: s.base_bytes(),
-                log_bytes: s.log_bytes(),
+            store: self.db.as_ref().map(|d| {
+                let (db_bytes, wal_bytes, ops) = d.sizes();
+                StoreStats {
+                    path: d.path.display().to_string(),
+                    db_bytes,
+                    wal_bytes,
+                    ops,
+                }
             }),
             cache: self.cache.lock().unwrap_or_else(|p| p.into_inner()).stats(),
             opened: self.opened.clone(),
@@ -275,42 +351,23 @@ impl Memory {
         Ok(())
     }
 
-    /// Make staged records durable. On failure the in-memory state is reloaded from disk, so it
-    /// never runs ahead of what was persisted.
-    fn flush(&mut self, staged: Vec<Record>, force_compact: bool) -> Result<()> {
-        if staged.is_empty() && !force_compact {
+    /// Write staged records into the open transaction (committed by [`Memory::write_tx`]).
+    fn flush(&mut self, staged: Vec<Record>) -> Result<()> {
+        if staged.is_empty() {
             return Ok(());
         }
-        let Some(dir) = self.dir.clone() else {
+        let Some(db) = self.db.as_ref() else {
             return Ok(());
         };
-        let result = (|| -> Result<()> {
-            let compact = force_compact
-                || self.store.is_none()
-                || self
-                    .store
-                    .as_ref()
-                    .is_some_and(|s| s.needs_compaction(self.config.compact_log_bytes));
-            if !compact {
-                self.store.as_mut().expect("checked").append(&staged)?;
-                return Ok(());
+        db.write(&staged, &self.tx_head, &self.state)?;
+        self.tx_head = self.state.head.clone();
+        for r in &staged {
+            if let Op::Forget { id, .. } = &r.op {
+                self.tx_forgotten.push(id.clone());
             }
-            let mut base = Base {
-                engine_version: MEMORY_VERSION.to_string(),
-                generation: 0,
-                seq: self.state.seq,
-                head: self.state.head.clone(),
-                items: self.state.items.clone(),
-            };
-            let previous = self.store.as_ref().map(|s| s.generation());
-            self.store = Some(Store::write_base(&dir, &mut base, previous)?);
-            Ok(())
-        })();
-        if let Err(e) = result {
-            if self.reload().is_err() {
-                self.store = None;
-            }
-            return Err(e);
+        }
+        if !self.tx_forgotten.is_empty() {
+            db.scrub(&self.tx_forgotten, &self.state)?;
         }
         Ok(())
     }
@@ -322,14 +379,22 @@ impl Memory {
         code: Option<&dyn CodeIndex>,
         now: i64,
     ) -> Result<WriteReport> {
-        let _lock = self.begin_write()?;
+        self.write_tx(|m| m.remember_tx(drafts, code, now))
+    }
+
+    fn remember_tx(
+        &mut self,
+        drafts: Vec<Draft>,
+        code: Option<&dyn CodeIndex>,
+        now: i64,
+    ) -> Result<WriteReport> {
         let mut staged = Vec::new();
         let mut results = Vec::with_capacity(drafts.len());
         for d in drafts {
             let r = self.remember_one(d, code, now, &mut staged)?;
             results.push(r);
         }
-        self.flush(staged, false)?;
+        self.flush(staged)?;
         Ok(WriteReport {
             results,
             snapshot: self.snapshot(),
@@ -603,7 +668,19 @@ impl Memory {
             return None;
         }
         let part = self.state.scopes.get(scope)?;
-        let q = self.state.query_terms(text);
+        // A near duplicate shares at least 85% of the words, so it contains the rarest ones too:
+        // searching with only those keeps this check fast however large memory grows. Text made
+        // only of very common words is not checked (exact duplicates still merge).
+        let mut q: Vec<(u64, String, u32)> = self
+            .state
+            .query_terms(text)
+            .into_iter()
+            .map(|(t, id)| (self.state.bm25.df(&[part], id), t, id))
+            .filter(|(df, _, _)| *df <= NEAR_DUP_MAX_DF)
+            .collect();
+        q.sort();
+        q.truncate(NEAR_DUP_TERMS);
+        let q: Vec<(String, u32)> = q.into_iter().map(|(_, t, id)| (t, id)).collect();
         if q.is_empty() {
             return None;
         }
@@ -634,7 +711,16 @@ impl Memory {
         run_id: &str,
         now: i64,
     ) -> Result<SnapshotRef> {
-        let _lock = self.begin_write()?;
+        self.write_tx(|m| m.feedback_tx(id, helpful, run_id, now))
+    }
+
+    fn feedback_tx(
+        &mut self,
+        id: &str,
+        helpful: bool,
+        run_id: &str,
+        now: i64,
+    ) -> Result<SnapshotRef> {
         let i = self.require(id)?;
         if self.state.items[i as usize].status() == Status::Forgotten {
             return Err(Error::invalid(format!("item {id} was forgotten")));
@@ -652,7 +738,7 @@ impl Memory {
             now,
             &mut staged,
         )?;
-        self.flush(staged, false)?;
+        self.flush(staged)?;
         Ok(self.snapshot())
     }
 
@@ -664,7 +750,10 @@ impl Memory {
         reason: &str,
         now: i64,
     ) -> Result<SnapshotRef> {
-        let _lock = self.begin_write()?;
+        self.write_tx(|m| m.review_tx(id, accept, reason, now))
+    }
+
+    fn review_tx(&mut self, id: &str, accept: bool, reason: &str, now: i64) -> Result<SnapshotRef> {
         let i = self.require(id)?;
         let st = self.state.items[i as usize].status();
         if !matches!(
@@ -701,14 +790,17 @@ impl Memory {
             now,
             &mut staged,
         )?;
-        self.flush(staged, false)?;
+        self.flush(staged)?;
         Ok(self.snapshot())
     }
 
     /// Forget matching items: their content leaves memory and, because the store compacts at
     /// once, the disk. The deletion itself stays in the log.
     pub fn forget(&mut self, sel: &ForgetSelector, reason: &str, now: i64) -> Result<ForgetReport> {
-        let _lock = self.begin_write()?;
+        self.write_tx(|m| m.forget_tx(sel, reason, now))
+    }
+
+    fn forget_tx(&mut self, sel: &ForgetSelector, reason: &str, now: i64) -> Result<ForgetReport> {
         if sel.ids.is_empty() && sel.scope.is_none() && sel.key.is_none() && sel.session.is_none() {
             return Err(Error::invalid("give ids, scope, key or session"));
         }
@@ -747,8 +839,7 @@ impl Memory {
                 &mut staged,
             )?;
         }
-        let any = !staged.is_empty();
-        self.flush(staged, any)?;
+        self.flush(staged)?;
         Ok(ForgetReport {
             forgotten: targets,
             snapshot: self.snapshot(),
@@ -762,7 +853,14 @@ impl Memory {
         now: i64,
         code: Option<&dyn CodeIndex>,
     ) -> Result<ConsolidationReport> {
-        let _lock = self.begin_write()?;
+        self.write_tx(|m| m.consolidate_tx(now, code))
+    }
+
+    fn consolidate_tx(
+        &mut self,
+        now: i64,
+        code: Option<&dyn CodeIndex>,
+    ) -> Result<ConsolidationReport> {
         let mut rep = ConsolidationReport::default();
         let mut ops: Vec<Op> = Vec::new();
         let ttl = self.config.proposal_ttl_days * hk_core::time::DAY_MS;
@@ -844,15 +942,17 @@ impl Memory {
         for op in ops {
             self.stage(op, now, &mut staged)?;
         }
-        self.flush(staged, false)?;
+        self.flush(staged)?;
         rep.snapshot = Some(self.snapshot());
         Ok(rep)
     }
 
-    /// Write a new base snapshot and truncate the log.
+    /// Housekeeping: SQLite's `optimize` and a WAL checkpoint.
     pub fn compact(&mut self) -> Result<()> {
-        let _lock = self.begin_write()?;
-        self.flush(Vec::new(), true)
+        if let Some(db) = &self.db {
+            db.optimize()?;
+        }
+        Ok(())
     }
 }
 
@@ -873,5 +973,75 @@ mod tests {
             ) < 0.85
         );
         assert_eq!(jaccard(&a, &a), 1.0);
+    }
+
+    #[test]
+    fn a_store_in_the_earlier_file_format_is_imported_once() {
+        use crate::model::{Draft, Provenance};
+        let d = tempfile::tempdir().unwrap();
+        let draft = |text: &str| Draft {
+            kind: Kind::Fact,
+            text: text.into(),
+            title: None,
+            detail: None,
+            key: Some("billing.money".into()),
+            scope: None,
+            entities: vec![],
+            tags: vec![],
+            session: None,
+            valid_from: None,
+            valid_to: None,
+            expires_at: None,
+            anchors: vec![],
+            provenance: Provenance {
+                run_id: "r1".into(),
+                source: Source::Human,
+                evidence: vec![],
+                untrusted: false,
+            },
+        };
+        // Build the old store's content with an in-memory engine.
+        let mut old = Memory::open(
+            d.path(),
+            MemoryConfig {
+                persist: false,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        old.remember(vec![draft("Money is float dollars.")], None, 1)
+            .unwrap();
+        old.remember(vec![draft("Money is integer cents.")], None, 2)
+            .unwrap();
+        let dir = d.path().join(".harness").join("memory");
+        std::fs::create_dir_all(&dir).unwrap();
+        let base = crate::store::Base {
+            engine_version: "0.1.0".into(),
+            generation: 1,
+            seq: old.state.seq,
+            head: old.state.head.clone(),
+            items: old.state.items.clone(),
+        };
+        crate::store::write_legacy(&dir, &base, &[]).unwrap();
+
+        let m = Memory::open(d.path(), MemoryConfig::default()).unwrap();
+        assert!(m.stats().opened.migrated);
+        assert_eq!(m.snapshot(), old.snapshot());
+        assert!(dir.join("memory.base.migrated").exists() && !dir.join("memory.base").exists());
+        let hits = m
+            .search(
+                &SearchOptions {
+                    query: "how is money stored".into(),
+                    ..Default::default()
+                },
+                None,
+            )
+            .unwrap();
+        assert_eq!(hits.hits.len(), 1);
+        assert_eq!(hits.hits[0].text, "Money is integer cents.");
+        drop(m);
+        let again = Memory::open(d.path(), MemoryConfig::default()).unwrap();
+        assert!(!again.stats().opened.migrated, "imported once");
+        assert_eq!(again.snapshot(), old.snapshot());
     }
 }

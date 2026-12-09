@@ -252,3 +252,55 @@ fn converse_persist(root: &Path, requests: &[Value]) -> Vec<Value> {
     assert!(child.wait().unwrap().success());
     replies
 }
+
+#[test]
+fn a_writer_killed_mid_batch_leaves_all_or_nothing() {
+    let d = workspace();
+    let root = d.path().to_str().unwrap();
+    let drafts: Vec<Value> = (0..3000)
+        .map(|i| json!({"kind": "message", "text": format!("message number {i} about invoices"), "session": format!("s{}", i % 50), "provenance": {"run_id": "bulk", "source": "import"}}))
+        .collect();
+    for round in 0..5 {
+        let mut child = Command::new(BIN)
+            .args(["serve", "--root", root])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut stdin = child.stdin.take().unwrap();
+        let mut stdout = BufReader::new(child.stdout.take().unwrap());
+        writeln!(
+            stdin,
+            "{}",
+            json!({"jsonrpc": "2.0", "id": 1, "method": "initialize"})
+        )
+        .unwrap();
+        let mut line = String::new();
+        stdout.read_line(&mut line).unwrap();
+        writeln!(stdin, "{}", json!({"jsonrpc": "2.0", "id": 2, "method": "memory.remember", "params": {"drafts": drafts, "now": format!("2026-12-0{}T00:00:00Z", round + 1)}})).unwrap();
+        stdin.flush().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(5 + 7 * round as u64));
+        let _ = child.kill();
+        let _ = child.wait();
+
+        let out = Command::new(BIN)
+            .args(["memory", "stats", "--root", root])
+            .output()
+            .unwrap();
+        assert!(
+            out.status.success(),
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let st: Value = serde_json::from_slice(&out.stdout).unwrap();
+        let items = st["items"].as_u64().unwrap();
+        assert!(
+            items == 0 || items == 3000,
+            "round {round}: {items} items: a batch is written whole or not at all"
+        );
+        assert_eq!(
+            st["store"]["ops"].as_u64().unwrap_or(0),
+            st["snapshot"]["seq"].as_u64().unwrap()
+        );
+    }
+}
