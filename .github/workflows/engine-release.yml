@@ -1,0 +1,115 @@
+name: engine-release
+
+# Prebuilt hk-engine binaries, so TypeScript and Python users never need Rust.
+#
+# On a tag `engine-v<version>` (or by hand) this builds the engine for five platforms and:
+# - attaches the binaries to a GitHub release;
+# - builds one npm package per platform, `@harnesskit/engine-<platform>-<arch>` (os/cpu-gated,
+#   installed as optional dependencies; the TypeScript client finds it automatically);
+# - builds `harnesskit-engine` wheels (the binary installed onto PATH, like ruff; the Python
+#   client finds it automatically).
+# Packages are published only when the NPM_TOKEN and PYPI_TOKEN secrets exist.
+
+on:
+  push:
+    tags: ["engine-v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: ${{ matrix.npm }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, npm: linux-x64, exe: hk-engine }
+          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, npm: linux-arm64, exe: hk-engine }
+          - { os: macos-13, target: x86_64-apple-darwin, npm: darwin-x64, exe: hk-engine }
+          - { os: macos-14, target: aarch64-apple-darwin, npm: darwin-arm64, exe: hk-engine }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, npm: win32-x64, exe: hk-engine.exe }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Build
+        working-directory: rust
+        run: cargo build --locked --release -p hk-engine --target ${{ matrix.target }}
+      - name: Smoke test
+        shell: bash
+        run: |
+          BIN=rust/target/${{ matrix.target }}/release/${{ matrix.exe }}
+          "$BIN" --version
+          "$BIN" memory stats --root . --no-persist > /dev/null
+      - name: npm package
+        shell: bash
+        run: |
+          VERSION=$(grep -m1 '^version' rust/crates/hk-engine/Cargo.toml | cut -d'"' -f2)
+          OS=${{ matrix.npm }}; PLATFORM=${OS%-*}; ARCH=${OS#*-}
+          DIR=npm/engine-${{ matrix.npm }}
+          mkdir -p $DIR/bin
+          cp rust/target/${{ matrix.target }}/release/${{ matrix.exe }} $DIR/bin/
+          cat > $DIR/package.json <<JSON
+          {
+            "name": "@harnesskit/engine-${{ matrix.npm }}",
+            "version": "$VERSION",
+            "description": "HarnessKit engine binary for ${{ matrix.npm }}",
+            "license": "UNLICENSED",
+            "os": ["$PLATFORM"],
+            "cpu": ["$ARCH"],
+            "files": ["bin"]
+          }
+          JSON
+          (cd $DIR && npm pack --silent)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: engine-${{ matrix.npm }}
+          path: |
+            rust/target/${{ matrix.target }}/release/${{ matrix.exe }}
+            npm/engine-${{ matrix.npm }}/*.tgz
+      - name: Wheel
+        uses: PyO3/maturin-action@v1
+        with:
+          target: ${{ matrix.target }}
+          args: --release --locked -m rust/crates/hk-engine/Cargo.toml -b bin --out wheels
+          manylinux: auto
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheels-${{ matrix.npm }}
+          path: wheels/*.whl
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/engine-v')
+    env:
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+      PYPI_TOKEN: ${{ secrets.PYPI_TOKEN }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --generate-notes dist/engine-*/npm/*/*.tgz dist/wheels-*/*.whl
+      - uses: actions/setup-node@v4
+        if: env.NPM_TOKEN != ''
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Publish npm packages
+        if: env.NPM_TOKEN != ''
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: for t in dist/engine-*/npm/*/*.tgz; do npm publish "$t" --access public; done
+      - name: Publish wheels
+        if: env.PYPI_TOKEN != ''
+        run: pipx run twine upload --non-interactive -u __token__ -p "$PYPI_TOKEN" dist/wheels-*/*.whl

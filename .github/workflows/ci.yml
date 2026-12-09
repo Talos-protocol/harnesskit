@@ -16,6 +16,9 @@ jobs:
   typescript:
     name: TypeScript (reference implementation + agents)
     runs-on: ubuntu-latest
+    env:
+      HK_ENGINE_BIN: ${{ github.workspace }}/rust/target/release/hk-engine
+      HK_ENGINE_AUTOBUILD: "0"
     defaults:
       run:
         working-directory: ts
@@ -31,6 +34,14 @@ jobs:
           cache-dependency-path: ts/pnpm-lock.yaml
       - run: git config --global user.email ci@harnesskit.invalid && git config --global user.name ci
       - run: pnpm install --frozen-lockfile
+      # The engine client tests run against the real engine binary.
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Build the engine
+        working-directory: rust
+        run: cargo build --locked --release -p hk-engine
       - run: pnpm typecheck
       - run: pnpm test
 
@@ -68,12 +79,23 @@ jobs:
   python:
     name: Python
     runs-on: ubuntu-latest
+    env:
+      HK_ENGINE_BIN: ${{ github.workspace }}/rust/target/release/hk-engine
+      HK_ENGINE_AUTOBUILD: "0"
     defaults:
       run:
         working-directory: python
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+      # The engine client tests run against the real engine binary.
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Build the engine
+        working-directory: rust
+        run: cargo build --locked --release -p hk-engine
       - run: uv sync --locked
       - run: uv run pytest -q
 
@@ -91,10 +113,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust
-      - name: Format (context engine crates)
-        run: cargo fmt --check -p hk-context -p hk-contextd
-      - name: Lint (context engine crates)
-        run: cargo clippy --locked -p hk-context -p hk-contextd --all-targets -- -D warnings
+      - name: Format (engine crates)
+        run: cargo fmt --check -p hk-core -p hk-context -p hk-memory -p hk-engine
+      - name: Lint (engine crates)
+        run: cargo clippy --locked -p hk-core -p hk-context -p hk-memory -p hk-engine --all-targets -- -D warnings
       - run: cargo test --locked --workspace
 
   conformance:

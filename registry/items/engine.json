@@ -1,0 +1,40 @@
+{
+  "$schema": "../schema/item.schema.json",
+  "name": "engine",
+  "type": "primitive",
+  "title": "Engine client",
+  "description": "TypeScript client for the HarnessKit engine (Rust): code context (locate, map, symbol, expand, slice, units at lines) and project memory (gated bi-temporal writes, hybrid search, timelines, review, forgetting) plus context.pack, over one shared engine process per workspace. Finds or builds the hk-engine binary itself.",
+  "status": "experimental",
+  "files": [
+    {
+      "path": "engine/index.ts",
+      "target": "engine/index.ts"
+    },
+    {
+      "path": "engine/workspace.ts",
+      "target": "engine/workspace.ts"
+    },
+    {
+      "path": "engine/transport.ts",
+      "target": "engine/transport.ts"
+    },
+    {
+      "path": "engine/binary.ts",
+      "target": "engine/binary.ts"
+    },
+    {
+      "path": "engine/errors.ts",
+      "target": "engine/errors.ts"
+    },
+    {
+      "path": "engine/types.ts",
+      "target": "engine/types.ts"
+    }
+  ],
+  "dependencies": [],
+  "devDependencies": [
+    "@types/node@^24"
+  ],
+  "registryDependencies": [],
+  "docs": "docs/design/21-memory-engine.md"
+}

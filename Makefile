@@ -1,4 +1,4 @@
-.PHONY: test test-ts test-py test-rs test-cli conformance golden registry evals verify-site
+.PHONY: test test-ts test-py test-rs test-cli conformance golden registry evals verify-site engine
 
 test: test-ts test-py test-rs test-cli
 
@@ -10,6 +10,10 @@ test-py:
 
 test-rs:
 	cd rust && cargo test -q --workspace
+
+# The engine binary the TypeScript and Python clients use (they also build it on demand).
+engine:
+	cd rust && cargo build -q --release -p hk-engine
 
 test-cli:
 	cd cli && pnpm -s typecheck && pnpm -s test

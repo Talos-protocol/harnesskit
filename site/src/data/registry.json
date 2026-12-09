@@ -132,6 +132,13 @@
       "status": "experimental"
     },
     {
+      "name": "engine",
+      "type": "primitive",
+      "title": "Engine client",
+      "description": "TypeScript client for the HarnessKit engine (Rust): code context (locate, map, symbol, expand, slice, units at lines) and project memory (gated bi-temporal writes, hybrid search, timelines, review, forgetting) plus context.pack, over one shared engine process per workspace. Finds or builds the hk-engine binary itself.",
+      "status": "experimental"
+    },
+    {
       "name": "orchestrate",
       "type": "primitive",
       "title": "Plan orchestration",

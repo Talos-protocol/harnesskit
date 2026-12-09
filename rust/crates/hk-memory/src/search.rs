@@ -74,6 +74,16 @@ fn rank_map(list: &[u32]) -> HashMap<u32, u32> {
         .collect()
 }
 
+/// The ranked item lists a search fused, for grouping by session.
+struct Lists<'a> {
+    /// Sessions ranked as whole documents.
+    sessions: &'a [(String, String)],
+    lexical: &'a [(f64, u32)],
+    graph: &'a [u32],
+    anchor: &'a [u32],
+    time: &'a [u32],
+}
+
 struct Visibility<'a> {
     pin: u64,
     now: i64,
@@ -394,7 +404,28 @@ impl Memory {
         }
 
         let sessions = if opts.group_by_session {
-            self.group_sessions(&order, opts.k)
+            let sess_lex: Vec<(String, String)> = st
+                .session_bm25
+                .search(&parts, &q, LEXICAL_POOL, |d| {
+                    let key = &st.session_keys[d as usize];
+                    st.sessions
+                        .get(key)
+                        .is_some_and(|v| v.iter().any(|&i| visible(i)))
+                })
+                .into_iter()
+                .map(|(_, d)| {
+                    let (scope, sess) = &st.session_keys[d as usize];
+                    (st.scopes.resolve(*scope).to_string(), sess.clone())
+                })
+                .collect();
+            let ranked = Lists {
+                sessions: &sess_lex,
+                lexical: &lex_hits,
+                graph: &graph_items,
+                anchor: &anchor_items,
+                time: &time_items,
+            };
+            self.group_sessions(&order, &ranked, opts.k)
         } else {
             Vec::new()
         };
@@ -433,29 +464,76 @@ impl Memory {
         })
     }
 
-    /// Sessions ranked by their items: best item score plus half the second plus a quarter of
-    /// the third, so a session with several relevant turns beats one lucky turn.
-    fn group_sessions(&self, order: &[(u32, f64)], k: usize) -> Vec<SessionHit> {
+    /// Sessions ranked by their items. Sessions are searched as whole documents; each item list
+    /// becomes a session list (a session ranks where its best item ranks); the lexical list also
+    /// by the sum of a session's three best BM25 scores (several relevant turns beat one lucky
+    /// turn); and the session lists are fused
+    /// by reciprocal rank with the same weights as items. Ranking sessions by list position
+    /// rather than by summed item scores keeps one excellent match from losing to several
+    /// mediocre ones.
+    fn group_sessions(&self, order: &[(u32, f64)], lists: &Lists<'_>, k: usize) -> Vec<SessionHit> {
         let st = &self.state;
-        let mut groups: BTreeMap<(String, String), Vec<(u32, f64)>> = BTreeMap::new();
-        for &(i, s) in order {
+        let key = |i: u32| -> Option<(String, String)> {
             let it = &st.items[i as usize];
-            if let Some(sess) = &it.session {
-                groups
-                    .entry((it.scope.clone(), sess.clone()))
-                    .or_default()
-                    .push((i, s));
+            it.session.as_ref().map(|s| (it.scope.clone(), s.clone()))
+        };
+        let first_seen = |items: &mut dyn Iterator<Item = u32>| -> Vec<(String, String)> {
+            let mut seen = std::collections::HashSet::new();
+            let mut v = Vec::new();
+            for i in items {
+                if let Some(s) = key(i) {
+                    if seen.insert(s.clone()) {
+                        v.push(s);
+                    }
+                }
+            }
+            v
+        };
+        let mut top3: BTreeMap<(String, String), Vec<f64>> = BTreeMap::new();
+        for &(score, i) in lists.lexical {
+            if let Some(s) = key(i) {
+                let v = top3.entry(s).or_default();
+                if v.len() < 3 {
+                    v.push(score);
+                }
             }
         }
-        let mut out: Vec<SessionHit> = groups
+        let mut by_sum: Vec<((String, String), f64)> =
+            top3.into_iter().map(|(s, v)| (s, v.iter().sum())).collect();
+        by_sum.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        let session_lists: Vec<(Vec<(String, String)>, f64)> = vec![
+            (lists.sessions.to_vec(), 1.0),
+            (first_seen(&mut lists.lexical.iter().map(|h| h.1)), 1.0),
+            (by_sum.into_iter().map(|x| x.0).collect(), 1.0),
+            (first_seen(&mut lists.graph.iter().copied()), 1.0),
+            (first_seen(&mut lists.anchor.iter().copied()), 1.0),
+            (first_seen(&mut lists.time.iter().copied()), 2.0),
+        ];
+        let mut fused: BTreeMap<(String, String), f64> = BTreeMap::new();
+        for (list, w) in &session_lists {
+            for (r, s) in list.iter().enumerate() {
+                *fused.entry(s.clone()).or_insert(0.0) += w / (RRF_K + r as f64 + 1.0);
+            }
+        }
+        // Items per session, in the fused item order.
+        let mut members: BTreeMap<(String, String), Vec<u32>> = BTreeMap::new();
+        for &(i, _) in order {
+            if let Some(s) = key(i) {
+                members.entry(s).or_default().push(i);
+            }
+        }
+        let mut out: Vec<SessionHit> = fused
             .into_iter()
-            .map(|((scope, session), items)| {
-                let score = items
-                    .iter()
-                    .take(3)
-                    .enumerate()
-                    .map(|(r, (_, s))| s / f64::from(1u32 << r))
-                    .sum();
+            .map(|((scope, session), score)| {
+                let items = members
+                    .get(&(scope.clone(), session.clone()))
+                    .map(|v| {
+                        v.iter()
+                            .take(3)
+                            .map(|&i| st.items[i as usize].id.clone())
+                            .collect()
+                    })
+                    .unwrap_or_default();
                 let when = st
                     .sessions
                     .get(&(st.scopes.get(&scope).unwrap_or(0), session.clone()))
@@ -465,11 +543,7 @@ impl Memory {
                     session,
                     scope,
                     score,
-                    items: items
-                        .iter()
-                        .take(3)
-                        .map(|(i, _)| st.items[*i as usize].id.clone())
-                        .collect(),
+                    items,
                     when,
                 }
             })

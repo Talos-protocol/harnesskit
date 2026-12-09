@@ -41,6 +41,12 @@ pub(crate) struct State {
     pub slots: HashMap<(String, String), Vec<u32>>,
     pub entities: HashMap<(u32, String), Vec<u32>>,
     pub sessions: HashMap<(u32, String), Vec<u32>>,
+    /// Each session as one document (the sum of its items' terms), for ranking conversations
+    /// and runs as wholes.
+    pub session_bm25: DynBm25,
+    pub session_docs: HashMap<(u32, String), u32>,
+    pub session_keys: Vec<(u32, String)>,
+    session_terms: Vec<BTreeMap<u32, u32>>,
     pub anchor_units: HashMap<String, Vec<u32>>,
     pub anchor_paths: HashMap<String, Vec<u32>>,
     graph: Mutex<Option<Arc<ItemGraph>>>,
@@ -128,8 +134,11 @@ impl State {
             return;
         }
         let terms = self.doc_terms(i);
+        let scope = self.scopes.intern(&self.items[i as usize].scope);
+        if let Some(sess) = self.items[i as usize].session.clone() {
+            self.session_terms_update(scope, sess, &terms, true);
+        }
         let it = &self.items[i as usize];
-        let scope = self.scopes.intern(&it.scope);
         self.bm25.add(i, scope, &terms);
         self.content.insert(it.content_hash.clone(), i);
         if let Some(k) = &it.key {
@@ -152,8 +161,59 @@ impl State {
         }
     }
 
+    /// Add (or subtract) an item's terms to its session's document and re-index the session.
+    fn session_terms_update(
+        &mut self,
+        scope: u32,
+        session: String,
+        terms: &[(u32, u32)],
+        add: bool,
+    ) {
+        let key = (scope, session);
+        let d = match self.session_docs.get(&key) {
+            Some(&d) => d,
+            None if add => {
+                let d = self.session_keys.len() as u32;
+                self.session_docs.insert(key.clone(), d);
+                self.session_keys.push(key);
+                self.session_terms.push(BTreeMap::new());
+                d
+            }
+            None => return,
+        };
+        let counts = &mut self.session_terms[d as usize];
+        for &(t, c) in terms {
+            if add {
+                *counts.entry(t).or_insert(0) += c;
+            } else if let Some(x) = counts.get_mut(&t) {
+                *x = x.saturating_sub(c);
+                if *x == 0 {
+                    counts.remove(&t);
+                }
+            }
+        }
+        if counts.is_empty() {
+            self.session_bm25.remove(d);
+        } else {
+            let v: Vec<(u32, u32)> = counts.iter().map(|(&t, &c)| (t, c)).collect();
+            self.session_bm25.add(d, scope, &v);
+        }
+        if self.session_bm25.garbage_ratio() > 0.5 {
+            self.session_bm25.compact();
+        }
+    }
+
     /// Remove item `i` from every index.
     fn unindex(&mut self, i: u32) {
+        if self.bm25.contains(i) {
+            if let (Some(sess), Some(scope)) = (
+                self.items[i as usize].session.clone(),
+                self.scopes.get(&self.items[i as usize].scope),
+            ) {
+                let terms = self.doc_terms(i);
+                self.session_terms_update(scope, sess, &terms, false);
+            }
+        }
         let it = &self.items[i as usize];
         self.bm25.remove(i);
         if self.content.get(&it.content_hash) == Some(&i) {
