@@ -80,6 +80,12 @@ jobs:
       # test fixture no longer matches evals/components/FROZEN.md.
       - name: Component regression gate
         run: node src/evals/cli.ts check --crash-stride 5 --out ../evals/results/runs/ci-check
+      # Release suite (doc 23): the plucked task list is reproducible, and every plucked task's grader
+      # resolves the oracle answer and rejects the empty one.
+      - name: Release suite is current
+        run: python3 -I ../evals/release/pluck.py --check && python3 -m unittest discover -s ../evals/release -p 'test_*.py'
+      - name: Release suite grader sanity
+        run: node src/evals/release/sanity.ts
       - if: failure()
         uses: actions/upload-artifact@v4
         with:

@@ -8,6 +8,8 @@ HarnessKit is a harness: a kernel of phases, gates, guards and durable execution
 | **2. Component evals** | Each harness component (gates, guards, verifiers, validators, durable replay) on labelled cases, with a **frozen held-out test split** as the headline and the dev split beside it | Built; measured numbers below |
 | **3. Regression and sanity runs** | CI gate against committed numbers; nightly full sweep; L3 grader sanity (scripted oracle 100%, null model ~0%) | Built; runs in CI |
 
+**Release gate.** [`release/`](release/) (design doc 23) plucks a 105-task holdout from these public benchmarks and turns the tiers into one GO/NO-GO verdict for a production release: `python3 evals/release/gate.py`.
+
 The runner lives in [`ts/src/evals/`](../ts/src/evals/). Suites, fixtures, experiments and published results live here. [Design doc 06](../docs/design/06-evals.md) has the design.
 
 ## How to run

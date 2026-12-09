@@ -1,0 +1,170 @@
+{
+ "schema": "harnesskit-evals/experiment/0.1",
+ "id": "release-1-research-modal",
+ "title": "Release gate 1, research: plain loop vs. HarnessKit research:adaptive on a never-run holdout of musique-ans-200 (open model on Modal)",
+ "status": "registered; not run",
+ "registered_at": "2026-12-09",
+ "registered_by": "HarnessKit maintainers",
+ "benchmark": {
+  "id": "musique-ans-200",
+  "version": "musique_ans_v1.0_dev@bdsaglam/22873a40/sample200",
+  "split": "test",
+  "task_selection": {
+   "method": "list",
+   "ids": [
+    "2hop__385392_756039",
+    "2hop__227791_75487",
+    "2hop__635185_141338",
+    "2hop__34495_49388",
+    "2hop__145288_502838",
+    "3hop1__106042_64399_53006",
+    "3hop1__254856_400692_51423",
+    "2hop__7046_44085",
+    "2hop__76314_177869",
+    "2hop__835710_7298",
+    "3hop1__30885_160713_77246",
+    "2hop__144784_623159",
+    "3hop1__135659_87694_124169",
+    "3hop1__132968_40769_64047",
+    "3hop1__108062_720914_27537",
+    "2hop__574419_270105",
+    "2hop__80834_21969",
+    "3hop1__79039_131926_89261",
+    "2hop__744055_408817",
+    "2hop__763840_144857",
+    "2hop__47712_25719",
+    "2hop__157602_21567",
+    "2hop__6736_6733",
+    "2hop__135963_486257",
+    "2hop__73615_16848",
+    "3hop1__527372_339990_54675",
+    "2hop__412633_15781",
+    "2hop__204146_850295",
+    "3hop2__92991_72083_76291",
+    "2hop__748615_123956",
+    "4hop1__152146_5274_458768_33677",
+    "4hop2__9988_158985_70784_79935",
+    "3hop1__68981_91191_156667",
+    "2hop__6870_16335",
+    "4hop1__152146_5274_458768_33633",
+    "2hop__104095_40501",
+    "2hop__55463_19033",
+    "4hop1__88342_49853_128008_67954",
+    "2hop__472486_97805",
+    "3hop2__668732_223623_162182"
+   ],
+   "exclude": []
+  }
+ },
+ "agents": [
+  {
+   "id": "hk-embedded",
+   "kind": "embedded",
+   "recipe": "research:adaptive",
+   "conditions": [
+    "bare",
+    "harnessed"
+   ]
+  }
+ ],
+ "models": [
+  "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct"
+ ],
+ "trials": 2,
+ "seeds": [
+  1,
+  2
+ ],
+ "hypotheses": [
+  {
+   "id": "H1-research",
+   "statement": "With HarnessKit's research:adaptive strategy the same model answers the MuSiQue question exactly (official exact match against the answer and its aliases) for more tasks than in a plain tool loop.",
+   "agent": "hk-embedded",
+   "compare": [
+    "bare",
+    "harnessed"
+   ],
+   "metric": "resolve_rate",
+   "direction": "greater",
+   "test": "mcnemar-exact",
+   "alpha": 0.05,
+   "confirmatory": true
+  },
+  {
+   "id": "H2-research-tokens",
+   "statement": "HarnessKit changes mean tokens per task (dollar cost is not metered for the self-hosted model).",
+   "agent": "hk-embedded",
+   "compare": [
+    "bare",
+    "harnessed"
+   ],
+   "metric": "tokens",
+   "direction": "two-sided",
+   "test": "paired-bootstrap",
+   "alpha": 0.05,
+   "confirmatory": false
+  },
+  {
+   "id": "H3-research-wall",
+   "statement": "HarnessKit changes wall time per task.",
+   "agent": "hk-embedded",
+   "compare": [
+    "bare",
+    "harnessed"
+   ],
+   "metric": "wall_s",
+   "direction": "two-sided",
+   "test": "paired-bootstrap",
+   "alpha": 0.05,
+   "confirmatory": false
+  }
+ ],
+ "primary_metric": {
+  "name": "resolve_rate_delta",
+  "definition": "Per task, the mean over 2 trials of harnessed minus bare resolved, averaged over the 40 holdout tasks (trials are clustered by task). Resolved = exact match (EM = 1) of the collected answer against the gold answer or an alias. A trial that crashed or timed out counts as not resolved; a trial the model provider refused is not recorded and is rerun."
+ },
+ "secondary_metrics": [
+  {
+   "name": "pass_hat_2",
+   "definition": "Per condition, the share of tasks resolved in both trials (pass^2, reliability); and pass@2, resolved in at least one."
+  },
+  {
+   "name": "tokens_delta",
+   "definition": "Paired per-task mean of harnessed minus bare total tokens."
+  },
+  {
+   "name": "wall_s_delta",
+   "definition": "Paired per-task mean of harnessed minus bare wall seconds (grading excluded)."
+  },
+  {
+   "name": "gate_health",
+   "definition": "Harnessed only, from the journals and the grades (evals/gates/replay.py): false-rejection rate per check, runs ended failed, support calibration (resolve rate of verified vs partial vs unverified results)."
+  }
+ ],
+ "sample_size": {
+  "tasks": 40,
+  "trials": 2,
+  "justification": "40 never-run tasks x 2 trials, paired by task. Sized to one release run on one GPU. With about 25% discordant tasks the 95% interval on the resolve-rate delta is roughly +/-15 points, so the release criteria (doc 23 \u00a74) ask for no harm within a margin, not for significance per harness."
+ },
+ "analysis": {
+  "paired_unit": "task",
+  "tests": [
+   "McNemar's exact test on trial-matched pairs (trial i of bare with trial i of harnessed), one-sided (harnessed > bare). Two trials of one task are not independent, so this p-value is optimistic (Miller 2024); the release criteria use the task-clustered bootstrap below instead.",
+   "Paired bootstrap over tasks (B=10000, seed 20261209, percentile 95% CI) of the resolve-rate, token and wall-time deltas; trials are averaged within a task first (clustered by task)"
+  ],
+  "bootstrap": {
+   "B": 10000,
+   "seed": 20261209,
+   "level": 0.95
+  },
+  "multiple_comparisons": "One confirmatory hypothesis per experiment; the four release experiments are read together by the release criteria, not as a family of tests."
+ },
+ "budget": {
+  "max_wall_hours": 12
+ },
+ "notes": [
+  "Holdout from evals/release/suite.json (salt hk-release-1): 40 tasks never run in any recorded round, stratified by hop count ({'2hop': 25, '3hop': 11, '4hop': 4}).",
+  "Model: openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct, Qwen3-Coder-30B-A3B-Instruct (open weights) on one Modal GPU through vLLM (evals/modal/app.py), the same as the 2026-12-08 round, so results compare with doc 18 \u00a74.3.",
+  "Run after the doc 22 gate policy (commit 3c218fa and later). Read with evals/release/gate.py, which applies the release criteria in evals/release/criteria.json."
+ ]
+}

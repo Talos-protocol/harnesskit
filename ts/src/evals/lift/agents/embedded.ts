@@ -132,7 +132,9 @@ export class EmbeddedAgent implements AgentRunner {
         finalText = res.final_text;
         exit = res.outcome;
       } else if (opts.condition === "harnessed") {
-        const recipe = opts.harness?.name ?? this.recipe;
+        // The experiment's declared recipe decides the harness (a benchmark may serve several, e.g. ClassEval
+        // for coding and multi); the benchmark's hint supplies the recipe's input.
+        const recipe = this.recipe;
         const ws = opts.workspace;
         if (recipe === "triage") {
           const tracker = join(ws, LOCAL_ISSUES);

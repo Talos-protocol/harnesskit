@@ -1,0 +1,1009 @@
+{
+ "slice": "both",
+ "summary": {
+  "dev": {
+   "tasks": 28,
+   "acc_at_1": 0.321,
+   "acc_at_3": 0.643,
+   "acc_at_5": 0.679,
+   "acc_at_10": 0.821,
+   "median_ms": 485
+  },
+  "holdout": {
+   "tasks": 30,
+   "acc_at_1": 0.6,
+   "acc_at_3": 0.767,
+   "acc_at_5": 0.833,
+   "acc_at_10": 0.867,
+   "median_ms": 486
+  }
+ },
+ "tasks": [
+  {
+   "task": "sympy__sympy-21379",
+   "slice": "holdout",
+   "repo": "sympy/sympy",
+   "rank": null,
+   "top": [
+    "sympy/core/expr.py",
+    "sympy/utilities/lambdify.py",
+    "sympy/core/basic.py",
+    "sympy/integrals/meijerint.py",
+    "sympy/polys/rootoftools.py"
+   ],
+   "gold": [
+    "sympy/core/mod.py"
+   ],
+   "ms": 2239
+  },
+  {
+   "task": "astropy__astropy-14995",
+   "slice": "holdout",
+   "repo": "astropy/astropy",
+   "rank": 1,
+   "top": [
+    "astropy/nddata/mixins/ndarithmetic.py",
+    "astropy/nddata/compat.py",
+    "astropy/nddata/nddata_withmixins.py",
+    "astropy/nddata/nduncertainty.py",
+    "astropy/nddata/nddata.py"
+   ],
+   "gold": [
+    "astropy/nddata/mixins/ndarithmetic.py"
+   ],
+   "ms": 372
+  },
+  {
+   "task": "pylint-dev__pylint-7080",
+   "slice": "holdout",
+   "repo": "pylint-dev/pylint",
+   "rank": null,
+   "top": [
+    "pylint/config/arguments_manager.py",
+    "pylint/checkers/similar.py",
+    "pylint/checkers/variables.py",
+    "pylint/lint/pylinter.py",
+    "pylint/config/help_formatter.py"
+   ],
+   "gold": [
+    "pylint/lint/expand_modules.py"
+   ],
+   "ms": 138
+  },
+  {
+   "task": "django__django-13551",
+   "slice": "holdout",
+   "repo": "django/django",
+   "rank": 1,
+   "top": [
+    "django/contrib/auth/tokens.py",
+    "django/contrib/auth/base_user.py",
+    "django/contrib/auth/__init__.py",
+    "django/contrib/auth/views.py",
+    "django/contrib/auth/forms.py"
+   ],
+   "gold": [
+    "django/contrib/auth/tokens.py"
+   ],
+   "ms": 499
+  },
+  {
+   "task": "django__django-11620",
+   "slice": "holdout",
+   "repo": "django/django",
+   "rank": 2,
+   "top": [
+    "django/shortcuts.py",
+    "django/views/debug.py",
+    "django/urls/resolvers.py",
+    "django/utils/autoreload.py",
+    "django/core/handlers/base.py"
+   ],
+   "gold": [
+    "django/views/debug.py"
+   ],
+   "ms": 485
+  },
+  {
+   "task": "django__django-15790",
+   "slice": "holdout",
+   "repo": "django/django",
+   "rank": 1,
+   "top": [
+    "django/core/checks/templates.py",
+    "django/template/backends/django.py",
+    "django/template/base.py",
+    "django/template/library.py",
+    "django/template/utils.py"
+   ],
+   "gold": [
+    "django/core/checks/templates.py"
+   ],
+   "ms": 537
+  },
+  {
+   "task": "sphinx-doc__sphinx-8273",
+   "slice": "holdout",
+   "repo": "sphinx-doc/sphinx",
+   "rank": 1,
+   "top": [
+    "sphinx/builders/manpage.py",
+    "sphinx/project.py",
+    "sphinx/cmd/quickstart.py",
+    "sphinx/setup_command.py",
+    "sphinx/builders/__init__.py"
+   ],
+   "gold": [
+    "sphinx/builders/manpage.py"
+   ],
+   "ms": 134
+  },
+  {
+   "task": "django__django-14997",
+   "slice": "holdout",
+   "repo": "django/django",
+   "rank": null,
+   "top": [
+    "django/db/backends/base/schema.py",
+    "django/db/backends/sqlite3/schema.py",
+    "django/db/migrations/executor.py",
+    "django/db/migrations/operations/fields.py",
+    "django/db/backends/postgresql/schema.py"
+   ],
+   "gold": [
+    "django/db/backends/ddl_references.py"
+   ],
+   "ms": 543
+  },
+  {
+   "task": "django__django-11999",
+   "slice": "holdout",
+   "repo": "django/django",
+   "rank": 2,
+   "top": [
+    "django/db/models/base.py",
+    "django/db/models/fields/__init__.py",
+    "django/forms/models.py",
+    "django/db/models/fields/related.py",
+    "django/db/models/fields/reverse_related.py"
+   ],
+   "gold": [
+    "django/db/models/fields/__init__.py"
+   ],
+   "ms": 486
+  },
+  {
+   "task": "sympy__sympy-18057",
+   "slice": "holdout",
+   "repo": "sympy/sympy",
+   "rank": 4,
+   "top": [
+    "sympy/parsing/sympy_parser.py",
+    "sympy/core/sympify.py",
+    "sympy/parsing/ast_parser.py",
+    "sympy/core/expr.py",
+    "sympy/parsing/sym_expr.py"
+   ],
+   "gold": [
+    "sympy/core/expr.py"
+   ],
+   "ms": 1127
+  },
+  {
+   "task": "sympy__sympy-21055",
+   "slice": "holdout",
+   "repo": "sympy/sympy",
+   "rank": 8,
+   "top": [
+    "sympy/functions/elementary/complexes.py",
+    "sympy/functions/elementary/exponential.py",
+    "sympy/integrals/transforms.py",
+    "sympy/functions/elementary/trigonometric.py",
+    "sympy/functions/elementary/piecewise.py"
+   ],
+   "gold": [
+    "sympy/assumptions/refine.py"
+   ],
+   "ms": 1276
+  },
+  {
+   "task": "mwaskom__seaborn-3407",
+   "slice": "holdout",
+   "repo": "mwaskom/seaborn",
+   "rank": 1,
+   "top": [
+    "seaborn/axisgrid.py",
+    "seaborn/categorical.py",
+    "seaborn/_oldcore.py",
+    "seaborn/distributions.py",
+    "seaborn/relational.py"
+   ],
+   "gold": [
+    "seaborn/axisgrid.py"
+   ],
+   "ms": 81
+  },
+  {
+   "task": "psf__requests-2317",
+   "slice": "holdout",
+   "repo": "psf/requests",
+   "rank": 5,
+   "top": [
+    "requests/cookies.py",
+    "requests/utils.py",
+    "requests/models.py",
+    "requests/packages/urllib3/response.py",
+    "requests/sessions.py"
+   ],
+   "gold": [
+    "requests/sessions.py"
+   ],
+   "ms": 39
+  },
+  {
+   "task": "sympy__sympy-24909",
+   "slice": "holdout",
+   "repo": "sympy/sympy",
+   "rank": 1,
+   "top": [
+    "sympy/physics/units/prefixes.py",
+    "sympy/physics/units/__init__.py",
+    "sympy/physics/units/unitsystem.py",
+    "release/authors.py",
+    "sympy/physics/units/quantities.py"
+   ],
+   "gold": [
+    "sympy/physics/units/prefixes.py"
+   ],
+   "ms": 670
+  },
+  {
+   "task": "django__django-13590",
+   "slice": "holdout",
+   "repo": "django/django",
+   "rank": 1,
+   "top": [
+    "django/db/models/sql/query.py",
+    "django/db/models/expressions.py",
+    "django/db/models/query.py",
+    "django/db/models/fields/related.py",
+    "django/template/base.py"
+   ],
+   "gold": [
+    "django/db/models/sql/query.py"
+   ],
+   "ms": 498
+  },
+  {
+   "task": "pallets__flask-4992",
+   "slice": "holdout",
+   "repo": "pallets/flask",
+   "rank": 1,
+   "top": [
+    "src/flask/config.py",
+    "src/flask/scaffold.py",
+    "src/flask/app.py",
+    "src/flask/helpers.py",
+    "src/flask/cli.py"
+   ],
+   "gold": [
+    "src/flask/config.py"
+   ],
+   "ms": 31
+  },
+  {
+   "task": "scikit-learn__scikit-learn-13439",
+   "slice": "holdout",
+   "repo": "scikit-learn/scikit-learn",
+   "rank": 1,
+   "top": [
+    "sklearn/pipeline.py",
+    "sklearn/feature_selection/univariate_selection.py",
+    "sklearn/datasets/samples_generator.py",
+    "sklearn/utils/_show_versions.py",
+    "sklearn/svm/classes.py"
+   ],
+   "gold": [
+    "sklearn/pipeline.py"
+   ],
+   "ms": 213
+  },
+  {
+   "task": "pydata__xarray-4248",
+   "slice": "holdout",
+   "repo": "pydata/xarray",
+   "rank": null,
+   "top": [
+    "xarray/core/dataset.py",
+    "xarray/core/dataarray.py",
+    "xarray/core/merge.py",
+    "xarray/conventions.py",
+    "xarray/core/common.py"
+   ],
+   "gold": [
+    "xarray/core/formatting.py"
+   ],
+   "ms": 121
+  },
+  {
+   "task": "matplotlib__matplotlib-25442",
+   "slice": "holdout",
+   "repo": "matplotlib/matplotlib",
+   "rank": 1,
+   "top": [
+    "lib/matplotlib/offsetbox.py",
+    "lib/matplotlib/backend_bases.py",
+    "lib/matplotlib/__init__.py",
+    "lib/matplotlib/cbook.py",
+    "lib/matplotlib/pyplot.py"
+   ],
+   "gold": [
+    "lib/matplotlib/offsetbox.py"
+   ],
+   "ms": 269
+  },
+  {
+   "task": "django__django-11848",
+   "slice": "holdout",
+   "repo": "django/django",
+   "rank": 1,
+   "top": [
+    "django/utils/http.py",
+    "django/utils/dateformat.py",
+    "django/forms/widgets.py",
+    "django/template/defaultfilters.py",
+    "django/views/decorators/http.py"
+   ],
+   "gold": [
+    "django/utils/http.py"
+   ],
+   "ms": 488
+  },
+  {
+   "task": "sympy__sympy-12171",
+   "slice": "holdout",
+   "repo": "sympy/sympy",
+   "rank": 1,
+   "top": [
+    "sympy/printing/mathematica.py",
+    "sympy/physics/vector/printing.py",
+    "sympy/printing/str.py",
+    "sympy/printing/lambdarepr.py",
+    "sympy/printing/fcode.py"
+   ],
+   "gold": [
+    "sympy/printing/mathematica.py"
+   ],
+   "ms": 447
+  },
+  {
+   "task": "sympy__sympy-12419",
+   "slice": "holdout",
+   "repo": "sympy/sympy",
+   "rank": 3,
+   "top": [
+    "sympy/assumptions/ask.py",
+    "sympy/assumptions/handlers/matrices.py",
+    "sympy/matrices/expressions/matexpr.py",
+    "sympy/assumptions/handlers/sets.py",
+    "sympy/assumptions/assume.py"
+   ],
+   "gold": [
+    "sympy/matrices/expressions/matexpr.py"
+   ],
+   "ms": 430
+  },
+  {
+   "task": "django__django-14382",
+   "slice": "holdout",
+   "repo": "django/django",
+   "rank": 1,
+   "top": [
+    "django/core/management/templates.py",
+    "django/core/management/base.py",
+    "django/core/management/commands/startapp.py",
+    "django/core/management/__init__.py",
+    "django/core/files/storage.py"
+   ],
+   "gold": [
+    "django/core/management/templates.py"
+   ],
+   "ms": 546
+  },
+  {
+   "task": "django__django-13401",
+   "slice": "holdout",
+   "repo": "django/django",
+   "rank": 2,
+   "top": [
+    "django/db/models/manager.py",
+    "django/db/models/fields/__init__.py",
+    "django/db/models/base.py",
+    "django/db/models/options.py",
+    "django/db/models/fields/files.py"
+   ],
+   "gold": [
+    "django/db/models/fields/__init__.py"
+   ],
+   "ms": 510
+  },
+  {
+   "task": "sympy__sympy-14774",
+   "slice": "holdout",
+   "repo": "sympy/sympy",
+   "rank": 1,
+   "top": [
+    "sympy/printing/latex.py",
+    "sympy/functions/elementary/trigonometric.py",
+    "sympy/physics/vector/printing.py",
+    "sympy/integrals/rubi/utility_function.py",
+    "sympy/plotting/intervalmath/lib_interval.py"
+   ],
+   "gold": [
+    "sympy/printing/latex.py"
+   ],
+   "ms": 875
+  },
+  {
+   "task": "django__django-14667",
+   "slice": "holdout",
+   "repo": "django/django",
+   "rank": 2,
+   "top": [
+    "django/db/models/query.py",
+    "django/db/models/sql/query.py",
+    "django/db/models/base.py",
+    "django/db/models/query_utils.py",
+    "django/db/models/sql/compiler.py"
+   ],
+   "gold": [
+    "django/db/models/sql/query.py"
+   ],
+   "ms": 516
+  },
+  {
+   "task": "django__django-12453",
+   "slice": "holdout",
+   "repo": "django/django",
+   "rank": 1,
+   "top": [
+    "django/db/backends/base/creation.py",
+    "django/core/serializers/__init__.py",
+    "django/db/backends/oracle/creation.py",
+    "django/db/backends/base/base.py",
+    "django/db/transaction.py"
+   ],
+   "gold": [
+    "django/db/backends/base/creation.py"
+   ],
+   "ms": 491
+  },
+  {
+   "task": "pytest-dev__pytest-11143",
+   "slice": "holdout",
+   "repo": "pytest-dev/pytest",
+   "rank": 1,
+   "top": [
+    "src/_pytest/assertion/rewrite.py",
+    "src/_pytest/python.py",
+    "src/_pytest/pathlib.py",
+    "src/_pytest/config/__init__.py",
+    "src/_pytest/_py/path.py"
+   ],
+   "gold": [
+    "src/_pytest/assertion/rewrite.py"
+   ],
+   "ms": 92
+  },
+  {
+   "task": "scikit-learn__scikit-learn-13779",
+   "slice": "holdout",
+   "repo": "scikit-learn/scikit-learn",
+   "rank": 1,
+   "top": [
+    "sklearn/ensemble/voting.py",
+    "sklearn/ensemble/forest.py",
+    "sklearn/linear_model/logistic.py",
+    "sklearn/utils/estimator_checks.py",
+    "sklearn/utils/metaestimators.py"
+   ],
+   "gold": [
+    "sklearn/ensemble/voting.py"
+   ],
+   "ms": 197
+  },
+  {
+   "task": "matplotlib__matplotlib-23562",
+   "slice": "holdout",
+   "repo": "matplotlib/matplotlib",
+   "rank": 1,
+   "top": [
+    "lib/mpl_toolkits/mplot3d/art3d.py",
+    "lib/mpl_toolkits/mplot3d/axes3d.py",
+    "lib/matplotlib/figure.py",
+    "lib/matplotlib/pyplot.py",
+    "lib/matplotlib/collections.py"
+   ],
+   "gold": [
+    "lib/mpl_toolkits/mplot3d/art3d.py"
+   ],
+   "ms": 282
+  },
+  {
+   "task": "sphinx-doc__sphinx-8627",
+   "slice": "dev",
+   "repo": "sphinx-doc/sphinx",
+   "rank": null,
+   "top": [
+    "sphinx/ext/doctest.py",
+    "doc/development/tutorials/examples/helloworld.py",
+    "sphinx/ext/intersphinx.py",
+    "sphinx/ext/autodoc/__init__.py",
+    "sphinx/ext/todo.py"
+   ],
+   "gold": [
+    "sphinx/util/typing.py"
+   ],
+   "ms": 144
+  },
+  {
+   "task": "django__django-12470",
+   "slice": "dev",
+   "repo": "django/django",
+   "rank": 2,
+   "top": [
+    "django/db/models/query.py",
+    "django/db/models/sql/compiler.py",
+    "django/db/models/sql/query.py",
+    "django/contrib/admin/views/main.py",
+    "django/db/models/base.py"
+   ],
+   "gold": [
+    "django/db/models/sql/compiler.py"
+   ],
+   "ms": 481
+  },
+  {
+   "task": "psf__requests-2674",
+   "slice": "dev",
+   "repo": "psf/requests",
+   "rank": 7,
+   "top": [
+    "requests/packages/urllib3/exceptions.py",
+    "requests/exceptions.py",
+    "requests/packages/urllib3/connectionpool.py",
+    "requests/packages/urllib3/util/timeout.py",
+    "requests/utils.py"
+   ],
+   "gold": [
+    "requests/adapters.py"
+   ],
+   "ms": 42
+  },
+  {
+   "task": "django__django-16816",
+   "slice": "dev",
+   "repo": "django/django",
+   "rank": null,
+   "top": [
+    "django/template/loader_tags.py",
+    "django/contrib/admin/utils.py",
+    "django/contrib/admin/templatetags/admin_list.py",
+    "django/template/base.py",
+    "django/template/response.py"
+   ],
+   "gold": [
+    "django/contrib/admin/checks.py"
+   ],
+   "ms": 598
+  },
+  {
+   "task": "sympy__sympy-14308",
+   "slice": "dev",
+   "repo": "sympy/sympy",
+   "rank": 4,
+   "top": [
+    "sympy/vector/coordsysrect.py",
+    "sympy/vector/operators.py",
+    "sympy/diffgeom/diffgeom.py",
+    "sympy/printing/pretty/pretty.py",
+    "sympy/printing/pretty/stringpict.py"
+   ],
+   "gold": [
+    "sympy/printing/pretty/pretty.py"
+   ],
+   "ms": 904
+  },
+  {
+   "task": "django__django-12856",
+   "slice": "dev",
+   "repo": "django/django",
+   "rank": 2,
+   "top": [
+    "django/db/models/constraints.py",
+    "django/db/models/base.py",
+    "django/db/models/fields/related.py",
+    "django/db/models/options.py",
+    "django/db/backends/base/schema.py"
+   ],
+   "gold": [
+    "django/db/models/base.py"
+   ],
+   "ms": 490
+  },
+  {
+   "task": "django__django-15061",
+   "slice": "dev",
+   "repo": "django/django",
+   "rank": 1,
+   "top": [
+    "django/forms/widgets.py",
+    "django/forms/boundfield.py",
+    "django/contrib/postgres/forms/array.py",
+    "django/contrib/admin/widgets.py",
+    "django/forms/models.py"
+   ],
+   "gold": [
+    "django/forms/widgets.py"
+   ],
+   "ms": 570
+  },
+  {
+   "task": "scikit-learn__scikit-learn-10949",
+   "slice": "dev",
+   "repo": "scikit-learn/scikit-learn",
+   "rank": 1,
+   "top": [
+    "sklearn/utils/validation.py",
+    "sklearn/exceptions.py",
+    "sklearn/utils/__init__.py",
+    "sklearn/utils/estimator_checks.py",
+    "sklearn/utils/mocking.py"
+   ],
+   "gold": [
+    "sklearn/utils/validation.py"
+   ],
+   "ms": 191
+  },
+  {
+   "task": "pytest-dev__pytest-6116",
+   "slice": "dev",
+   "repo": "pytest-dev/pytest",
+   "rank": null,
+   "top": [
+    "src/_pytest/python.py",
+    "src/_pytest/config/argparsing.py",
+    "src/_pytest/debugging.py",
+    "src/_pytest/pytester.py",
+    "src/_pytest/python_api.py"
+   ],
+   "gold": [
+    "src/_pytest/main.py"
+   ],
+   "ms": 74
+  },
+  {
+   "task": "pytest-dev__pytest-7168",
+   "slice": "dev",
+   "repo": "pytest-dev/pytest",
+   "rank": 2,
+   "top": [
+    "src/_pytest/_code/code.py",
+    "src/_pytest/_io/saferepr.py",
+    "src/_pytest/reports.py",
+    "src/_pytest/runner.py",
+    "src/_pytest/main.py"
+   ],
+   "gold": [
+    "src/_pytest/_io/saferepr.py"
+   ],
+   "ms": 81
+  },
+  {
+   "task": "sphinx-doc__sphinx-7686",
+   "slice": "dev",
+   "repo": "sphinx-doc/sphinx",
+   "rank": 3,
+   "top": [
+    "doc/usage/extensions/example_google.py",
+    "sphinx/ext/autosummary/__init__.py",
+    "sphinx/ext/autosummary/generate.py",
+    "doc/usage/extensions/example_numpy.py",
+    "sphinx/ext/autodoc/__init__.py"
+   ],
+   "gold": [
+    "sphinx/ext/autosummary/generate.py"
+   ],
+   "ms": 126
+  },
+  {
+   "task": "django__django-13710",
+   "slice": "dev",
+   "repo": "django/django",
+   "rank": 1,
+   "top": [
+    "django/contrib/admin/options.py",
+    "django/db/models/options.py",
+    "django/contrib/sessions/base_session.py",
+    "django/forms/models.py",
+    "django/contrib/admin/utils.py"
+   ],
+   "gold": [
+    "django/contrib/admin/options.py"
+   ],
+   "ms": 552
+  },
+  {
+   "task": "django__django-14608",
+   "slice": "dev",
+   "repo": "django/django",
+   "rank": 2,
+   "top": [
+    "django/forms/forms.py",
+    "django/forms/formsets.py",
+    "django/contrib/admin/helpers.py",
+    "django/forms/models.py",
+    "django/forms/utils.py"
+   ],
+   "gold": [
+    "django/forms/formsets.py"
+   ],
+   "ms": 562
+  },
+  {
+   "task": "django__django-16046",
+   "slice": "dev",
+   "repo": "django/django",
+   "rank": 3,
+   "top": [
+    "django/contrib/admin/utils.py",
+    "django/contrib/admin/checks.py",
+    "django/utils/numberformat.py",
+    "django/contrib/admin/views/main.py",
+    "django/contrib/admin/options.py"
+   ],
+   "gold": [
+    "django/utils/numberformat.py"
+   ],
+   "ms": 560
+  },
+  {
+   "task": "django__django-10914",
+   "slice": "dev",
+   "repo": "django/django",
+   "rank": null,
+   "top": [
+    "django/core/files/uploadedfile.py",
+    "django/core/files/storage.py",
+    "django/core/files/uploadhandler.py",
+    "django/core/files/temp.py",
+    "django/core/exceptions.py"
+   ],
+   "gold": [
+    "django/conf/global_settings.py"
+   ],
+   "ms": 472
+  },
+  {
+   "task": "sphinx-doc__sphinx-11445",
+   "slice": "dev",
+   "repo": "sphinx-doc/sphinx",
+   "rank": 9,
+   "top": [
+    "sphinx/cmd/quickstart.py",
+    "sphinx/cmd/build.py",
+    "sphinx/domains/python.py",
+    "sphinx/application.py",
+    "sphinx/builders/html/__init__.py"
+   ],
+   "gold": [
+    "sphinx/util/rst.py"
+   ],
+   "ms": 133
+  },
+  {
+   "task": "sympy__sympy-17022",
+   "slice": "dev",
+   "repo": "sympy/sympy",
+   "rank": null,
+   "top": [
+    "sympy/utilities/codegen.py",
+    "sympy/printing/rust.py",
+    "sympy/printing/julia.py",
+    "sympy/printing/fcode.py",
+    "sympy/printing/codeprinter.py"
+   ],
+   "gold": [
+    "sympy/printing/pycode.py"
+   ],
+   "ms": 1110
+  },
+  {
+   "task": "sympy__sympy-15609",
+   "slice": "dev",
+   "repo": "sympy/sympy",
+   "rank": 6,
+   "top": [
+    "sympy/printing/ccode.py",
+    "sympy/interactive/printing.py",
+    "sympy/printing/rcode.py",
+    "sympy/printing/jscode.py",
+    "sympy/printing/rust.py"
+   ],
+   "gold": [
+    "sympy/printing/latex.py"
+   ],
+   "ms": 1111
+  },
+  {
+   "task": "sympy__sympy-15345",
+   "slice": "dev",
+   "repo": "sympy/sympy",
+   "rank": 1,
+   "top": [
+    "sympy/printing/mathematica.py",
+    "sympy/utilities/runtests.py",
+    "sympy/parsing/mathematica.py",
+    "sympy/interactive/session.py",
+    "sympy/utilities/codegen.py"
+   ],
+   "gold": [
+    "sympy/printing/mathematica.py"
+   ],
+   "ms": 1199
+  },
+  {
+   "task": "pylint-dev__pylint-7993",
+   "slice": "dev",
+   "repo": "pylint-dev/pylint",
+   "rank": 1,
+   "top": [
+    "pylint/reporters/text.py",
+    "pylint/lint/pylinter.py",
+    "pylint/reporters/base_reporter.py",
+    "pylint/config/help_formatter.py",
+    "pylint/testutils/functional/lint_module_output_update.py"
+   ],
+   "gold": [
+    "pylint/reporters/text.py"
+   ],
+   "ms": 137
+  },
+  {
+   "task": "django__django-11283",
+   "slice": "dev",
+   "repo": "django/django",
+   "rank": 1,
+   "top": [
+    "django/contrib/auth/migrations/0011_update_proxy_permissions.py",
+    "django/contrib/auth/models.py",
+    "django/db/migrations/executor.py",
+    "django/db/utils.py",
+    "django/contrib/auth/management/__init__.py"
+   ],
+   "gold": [
+    "django/contrib/auth/migrations/0011_update_proxy_permissions.py"
+   ],
+   "ms": 496
+  },
+  {
+   "task": "pytest-dev__pytest-7373",
+   "slice": "dev",
+   "repo": "pytest-dev/pytest",
+   "rank": 1,
+   "top": [
+    "src/_pytest/mark/evaluate.py",
+    "src/_pytest/pytester.py",
+    "src/_pytest/_code/code.py",
+    "src/_pytest/outcomes.py",
+    "src/_pytest/capture.py"
+   ],
+   "gold": [
+    "src/_pytest/mark/evaluate.py"
+   ],
+   "ms": 79
+  },
+  {
+   "task": "django__django-13925",
+   "slice": "dev",
+   "repo": "django/django",
+   "rank": 3,
+   "top": [
+    "django/apps/config.py",
+    "django/db/models/fields/__init__.py",
+    "django/db/models/base.py",
+    "django/db/models/options.py",
+    "django/core/management/base.py"
+   ],
+   "gold": [
+    "django/db/models/base.py"
+   ],
+   "ms": 517
+  },
+  {
+   "task": "django__django-12308",
+   "slice": "dev",
+   "repo": "django/django",
+   "rank": 2,
+   "top": [
+    "django/forms/fields.py",
+    "django/contrib/admin/utils.py",
+    "django/contrib/postgres/forms/hstore.py",
+    "django/contrib/postgres/forms/ranges.py",
+    "django/forms/models.py"
+   ],
+   "gold": [
+    "django/contrib/admin/utils.py"
+   ],
+   "ms": 485
+  },
+  {
+   "task": "pydata__xarray-5131",
+   "slice": "dev",
+   "repo": "pydata/xarray",
+   "rank": 2,
+   "top": [
+    "xarray/core/computation.py",
+    "xarray/core/groupby.py",
+    "xarray/core/dataset.py",
+    "xarray/core/accessor_str.py",
+    "xarray/core/combine.py"
+   ],
+   "gold": [
+    "xarray/core/groupby.py"
+   ],
+   "ms": 126
+  },
+  {
+   "task": "pytest-dev__pytest-8365",
+   "slice": "dev",
+   "repo": "pytest-dev/pytest",
+   "rank": 1,
+   "top": [
+    "src/_pytest/tmpdir.py",
+    "src/_pytest/pathlib.py",
+    "src/_pytest/pytester.py",
+    "src/_pytest/assertion/rewrite.py",
+    "src/_pytest/logging.py"
+   ],
+   "gold": [
+    "src/_pytest/tmpdir.py"
+   ],
+   "ms": 82
+  },
+  {
+   "task": "sphinx-doc__sphinx-8474",
+   "slice": "dev",
+   "repo": "sphinx-doc/sphinx",
+   "rank": 8,
+   "top": [
+    "sphinx/ext/autodoc/__init__.py",
+    "sphinx/environment/collectors/__init__.py",
+    "sphinx/builders/singlehtml.py",
+    "sphinx/writers/latex.py",
+    "sphinx/cmd/build.py"
+   ],
+   "gold": [
+    "sphinx/domains/std.py"
+   ],
+   "ms": 152
+  },
+  {
+   "task": "django__django-15400",
+   "slice": "dev",
+   "repo": "django/django",
+   "rank": 1,
+   "top": [
+    "django/utils/functional.py",
+    "django/db/models/manager.py",
+    "django/utils/deprecation.py",
+    "django/contrib/gis/geos/mutable_list.py",
+    "django/conf/__init__.py"
+   ],
+   "gold": [
+    "django/utils/functional.py"
+   ],
+   "ms": 541
+  }
+ ]
+}

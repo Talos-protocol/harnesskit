@@ -1,0 +1,92 @@
+{
+ "release": "release-1",
+ "verdict": "INCOMPLETE",
+ "tier_a": [
+  {
+   "check": "components_regression",
+   "status": "pass",
+   "value": 0,
+   "detail": "regression check: OK (19 metrics compared with evals/results/latest.json)"
+  },
+  {
+   "check": "grader_sanity",
+   "status": "pass",
+   "value": 170,
+   "detail": "oracle resolves and the empty answer fails on all 170 plucked tasks"
+  },
+  {
+   "check": "suite_fresh",
+   "status": "pass",
+   "value": 105,
+   "detail": "suite.json is current"
+  },
+  {
+   "check": "engine_localization_floor",
+   "status": "pass",
+   "value": 0.833,
+   "detail": "engine locate Acc@5 on the holdout triage tasks (min 0.75); Acc@1 0.6"
+  }
+ ],
+ "tier_b": [
+  {
+   "check": "research: recorded",
+   "status": "missing",
+   "value": 0,
+   "detail": "no trials recorded for release-1-research-modal"
+  },
+  {
+   "check": "triage: recorded",
+   "status": "missing",
+   "value": 0,
+   "detail": "no trials recorded for release-1-triage-modal"
+  },
+  {
+   "check": "coding: recorded",
+   "status": "missing",
+   "value": 0,
+   "detail": "no trials recorded for release-1-coding-modal"
+  },
+  {
+   "check": "multi: recorded",
+   "status": "missing",
+   "value": 0,
+   "detail": "no trials recorded for release-1-multi-modal"
+  },
+  {
+   "check": "hard checks: false rejections",
+   "status": "missing",
+   "value": null,
+   "detail": "no release journals fetched yet"
+  },
+  {
+   "check": "pooled: no harm",
+   "status": "missing",
+   "value": null,
+   "detail": "no release runs recorded"
+  },
+  {
+   "check": "pooled: lift",
+   "status": "missing",
+   "value": null,
+   "detail": "no release runs recorded"
+  }
+ ],
+ "per_harness": {
+  "research": {
+   "experiment": "release-1-research-modal",
+   "status": "not run"
+  },
+  "triage": {
+   "experiment": "release-1-triage-modal",
+   "status": "not run"
+  },
+  "coding": {
+   "experiment": "release-1-coding-modal",
+   "status": "not run"
+  },
+  "multi": {
+   "experiment": "release-1-multi-modal",
+   "status": "not run"
+  }
+ }
+}
