@@ -23,6 +23,7 @@ export const BENCHMARKS: Record<string, () => Benchmark> = {
   "swe-bench-lite-loc": () => new SweBenchLiteLoc(),
   "musique-ans": () => new MusiqueAns(),
   "musique-ans-200": () => new MusiqueAns(200),
+  "musique-ans-400": () => new MusiqueAns(400),
   classeval: () => new ClassEval(),
 };
 

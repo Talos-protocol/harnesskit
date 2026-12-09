@@ -10,7 +10,7 @@ import type { MemoryMode } from "../../memory/index.ts";
 import { RECIPE_MEMORY_MODE } from "../platform.ts";
 import { RuleDecider } from "../../kernel/decisions.ts";
 import { acceptsHostResults, researchTools, restoreHostSources, type Document, type SourceProvider, type SourceType } from "./sources.ts";
-import { evidenceRun, evidenceTools, registerText, snapshotRegister, terminals, type EvidenceRun } from "./evidence.ts";
+import { evidenceRun, evidenceTools, landAnswer, registerText, snapshotRegister, terminals, type EvidenceRun } from "./evidence.ts";
 import type { RequirementRegister } from "../../engine/index.ts";
 
 /** The quote and citation checks moved to verify (gates `research.quotes`, `research.citations`); re-exported for existing imports. */
@@ -421,7 +421,10 @@ export const researchHarness = defineHarness<ResearchInput, ResearchCase, Resear
             confidence: out.confidence,
           };
         });
-        const answer = cleanAnswer(out.answer);
+        // Land the answer in the wording of the passages its last hop cited (doc 24 §6).
+        const last = terminals(chain.register).at(-1);
+        const landed = landAnswer(cleanAnswer(out.answer), (last?.evidence ?? []).map((id) => chain.passages[id]?.text).filter((t): t is string => !!t));
+        const answer = landed.answer;
         const support = s.support() ?? "verified";
         s.case.set("claims", [...st.claims]);
         s.case.set("answer", answer);
@@ -429,7 +432,7 @@ export const researchHarness = defineHarness<ResearchInput, ResearchCase, Resear
         s.case.set("confidence", out.confidence);
         st.cited = st.claims.map((c) => c.id);
         const hops = chain.register.items.map((it) => `- ${it.id} ${it.text}${it.answer ? ` → ${it.answer}` : ""}${it.status === "retired" ? ` (retired: ${it.reason ?? ""})` : ""}`).join("\n");
-        const body = `Answer: ${answer}\n\n${out.explanation.trim()}\n\nHops:\n${hops}${support === "verified" ? "" : `\n\nSupport: ${support}.`}`;
+        const body = `Answer: ${answer}\n\n${out.explanation.trim()}\n\nHops:\n${hops}${landed.from ? `\n\n(Answer landed in the source's wording; submitted as "${landed.from}".)` : ""}${support === "verified" ? "" : `\n\nSupport: ${support}.`}`;
         s.case.set("report", renderReport(s.input.question, body, st.claims, []));
       },
       next: () => DONE,

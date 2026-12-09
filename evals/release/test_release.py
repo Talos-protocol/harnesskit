@@ -14,9 +14,10 @@ import pluck  # noqa: E402
 
 class Pluck(unittest.TestCase):
     def test_deterministic_disjoint_and_never_run(self):
-        a, b = pluck.build(), pluck.build()
+        rounds = pluck.PRE_ROUNDS_FIELD  # release-1 was plucked from these rounds
+        a, b = pluck.build(rounds), pluck.build(rounds)
         self.assertEqual(a, b)
-        seen, _ = pluck.history()
+        seen, _ = pluck.history(rounds)
         hs = a["harnesses"]
         for name, h in hs.items():
             self.assertEqual(len(h["holdout"]), pluck.SIZES[name])

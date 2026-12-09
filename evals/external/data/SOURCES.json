@@ -9,14 +9,14 @@
  },
  "musique-ans": {
   "license": "CC BY 4.0 (Trivedi et al., TACL 2022)",
-  "selection": "answerable dev questions ordered by sha256('hk-lift-2026-12-08|' + id), first 200",
+  "selection": "answerable dev questions ordered by sha256('hk-lift-2026-12-08|' + id), first 400",
   "sha256": "15fa63794d18a94ce12411aca6e2327e65b6e83b0b1490efab3f1962e48abf3b",
   "source": "https://huggingface.co/datasets/bdsaglam/musique/resolve/22873a405dd809893b22ada0b499299fb612d2df/musique_ans_v1.0_dev.jsonl"
  },
  "outputs_sha256": {
   "aider-polyglot-python/": "63b05dbb479cfd02c48ddc481819cc2e36018390233dcfe0c810955f545ca765",
   "classeval/tasks.jsonl": "e50e504f4595439ccb2b38408a931d01c723348233a62f1176e199718e0dbb87",
-  "musique-ans/tasks.jsonl": "ff93fad58957cb04e422b819751d9a0acc2eba630dd729b62b0b52320eddcd2f",
+  "musique-ans/tasks.jsonl": "cff2c1b09a8903fe991be1c67605f4494d0cdf52f9007b248b26d2e5326a180e",
   "swe-bench-lite-loc/tasks.jsonl": "13415a416fd850de7dab22e835e1f461878e0e563918d3e889fa9a9648384895"
  },
  "swe-bench-lite-loc": {
