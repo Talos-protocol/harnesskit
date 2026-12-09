@@ -1,12 +1,12 @@
 {
  "release": "release-1",
- "verdict": "INCOMPLETE",
+ "verdict": "NO-GO",
  "tier_a": [
   {
    "check": "components_regression",
-   "status": "pass",
-   "value": 0,
-   "detail": "regression check: OK (19 metrics compared with evals/results/latest.json)"
+   "status": "missing",
+   "value": null,
+   "detail": "skipped (--skip-components)"
   },
   {
    "check": "grader_sanity",
@@ -30,63 +30,351 @@
  "tier_b": [
   {
    "check": "research: recorded",
-   "status": "missing",
-   "value": 0,
-   "detail": "no trials recorded for release-1-research-modal"
+   "status": "pass",
+   "value": "160/160",
+   "detail": "graded trials / pre-registered trials"
+  },
+  {
+   "check": "research: infrastructure errors",
+   "status": "pass",
+   "value": 0.0,
+   "detail": "0 of 160 trials (max 0.02)"
+  },
+  {
+   "check": "research: no harm",
+   "status": "fail",
+   "value": -0.1625,
+   "detail": "delta -0.0875 (90% CI (-0.1625, -0.0125)), lower bound must be >= -0.1"
+  },
+  {
+   "check": "research: reliability pass^2",
+   "status": "pass",
+   "value": -0.1,
+   "detail": "pass^2 bare 0.475 harnessed 0.375 over 40 tasks with 2 trials"
+  },
+  {
+   "check": "research: runs ended failed",
+   "status": "pass",
+   "value": 0.0,
+   "detail": "0 of 80 harnessed trials"
+  },
+  {
+   "check": "research: support calibration",
+   "status": "pass",
+   "value": {
+    "verified": [
+     0.484,
+     64
+    ],
+    "partial": [
+     0.438,
+     16
+    ]
+   },
+   "detail": "resolve rate (trials) per support label; verified should resolve at least as often as unverified"
+  },
+  {
+   "check": "research: token ratio",
+   "status": "pass",
+   "value": 0.305,
+   "detail": "harnessed / bare mean tokens per trial (warn > 1.5, fail > 2.5)"
   },
   {
    "check": "triage: recorded",
-   "status": "missing",
-   "value": 0,
-   "detail": "no trials recorded for release-1-triage-modal"
+   "status": "pass",
+   "value": "120/120",
+   "detail": "graded trials / pre-registered trials"
+  },
+  {
+   "check": "triage: infrastructure errors",
+   "status": "pass",
+   "value": 0.0,
+   "detail": "0 of 120 trials (max 0.02)"
+  },
+  {
+   "check": "triage: no harm",
+   "status": "pass",
+   "value": -0.05,
+   "detail": "delta 0.0333 (90% CI (-0.05, 0.1167)), lower bound must be >= -0.1"
+  },
+  {
+   "check": "triage: reliability pass^2",
+   "status": "pass",
+   "value": 0.067,
+   "detail": "pass^2 bare 0.7 harnessed 0.767 over 30 tasks with 2 trials"
+  },
+  {
+   "check": "triage: runs ended failed",
+   "status": "pass",
+   "value": 0.017,
+   "detail": "1 of 60 harnessed trials"
+  },
+  {
+   "check": "triage: support calibration",
+   "status": "pass",
+   "value": {
+    "verified": [
+     0.817,
+     60
+    ]
+   },
+   "detail": "resolve rate (trials) per support label; verified should resolve at least as often as unverified"
+  },
+  {
+   "check": "triage: token ratio",
+   "status": "pass",
+   "value": 1.086,
+   "detail": "harnessed / bare mean tokens per trial (warn > 1.5, fail > 2.5)"
   },
   {
    "check": "coding: recorded",
    "status": "missing",
-   "value": 0,
-   "detail": "no trials recorded for release-1-coding-modal"
+   "value": "73/80",
+   "detail": "graded trials / pre-registered trials"
+  },
+  {
+   "check": "coding: infrastructure errors",
+   "status": "pass",
+   "value": 0.0,
+   "detail": "0 of 73 trials (max 0.02)"
+  },
+  {
+   "check": "coding: no harm",
+   "status": "pass",
+   "value": -0.0278,
+   "detail": "delta 0.0833 (90% CI (-0.0278, 0.1944)), lower bound must be >= -0.1"
+  },
+  {
+   "check": "coding: reliability pass^2",
+   "status": "pass",
+   "value": 0.167,
+   "detail": "pass^2 bare 0.444 harnessed 0.611 over 18 tasks with 2 trials"
+  },
+  {
+   "check": "coding: runs ended failed",
+   "status": "pass",
+   "value": 0.0,
+   "detail": "0 of 36 harnessed trials"
+  },
+  {
+   "check": "coding: support calibration",
+   "status": "pass",
+   "value": {
+    "verified": [
+     0.65,
+     20
+    ],
+    "partial": [
+     0.562,
+     16
+    ]
+   },
+   "detail": "resolve rate (trials) per support label; verified should resolve at least as often as unverified"
+  },
+  {
+   "check": "coding: token ratio",
+   "status": "fail",
+   "value": 3.249,
+   "detail": "harnessed / bare mean tokens per trial (warn > 1.5, fail > 2.5)"
   },
   {
    "check": "multi: recorded",
    "status": "missing",
-   "value": 0,
-   "detail": "no trials recorded for release-1-multi-modal"
+   "value": "56/60",
+   "detail": "graded trials / pre-registered trials"
+  },
+  {
+   "check": "multi: infrastructure errors",
+   "status": "pass",
+   "value": 0.0,
+   "detail": "0 of 56 trials (max 0.02)"
+  },
+  {
+   "check": "multi: no harm",
+   "status": "fail",
+   "value": -0.7143,
+   "detail": "delta -0.5 (90% CI (-0.7143, -0.2857)), lower bound must be >= -0.1"
+  },
+  {
+   "check": "multi: reliability pass^2",
+   "status": "fail",
+   "value": -0.5,
+   "detail": "pass^2 bare 0.5 harnessed 0.0 over 14 tasks with 2 trials"
+  },
+  {
+   "check": "multi: runs ended failed",
+   "status": "fail",
+   "value": 0.75,
+   "detail": "21 of 28 harnessed trials"
+  },
+  {
+   "check": "multi: support calibration",
+   "status": "pass",
+   "value": {
+    "unverified": [
+     0.0,
+     3
+    ],
+    "verified": [
+     0.059,
+     17
+    ],
+    "partial": [
+     0.0,
+     8
+    ]
+   },
+   "detail": "resolve rate (trials) per support label; verified should resolve at least as often as unverified"
+  },
+  {
+   "check": "multi: token ratio",
+   "status": "fail",
+   "value": 5.341,
+   "detail": "harnessed / bare mean tokens per trial (warn > 1.5, fail > 2.5)"
   },
   {
    "check": "hard checks: false rejections",
-   "status": "missing",
-   "value": null,
-   "detail": "no release journals fetched yet"
+   "status": "pass",
+   "value": 0.0,
+   "detail": "0 of 10 hard rejections were of right work; all rejections: 7 of 26"
   },
   {
    "check": "pooled: no harm",
-   "status": "missing",
-   "value": null,
-   "detail": "no release runs recorded"
+   "status": "fail",
+   "value": -0.1373,
+   "detail": "delta -0.0784 over 102 tasks (90% CI (-0.1373, -0.0196)), lower bound must be >= -0.05"
   },
   {
    "check": "pooled: lift",
-   "status": "missing",
-   "value": null,
-   "detail": "no release runs recorded"
+   "status": "fail",
+   "value": -0.0784,
+   "detail": "point estimate must be >= 0.0"
   }
  ],
  "per_harness": {
   "research": {
    "experiment": "release-1-research-modal",
-   "status": "not run"
+   "tasks": 40,
+   "resolve_bare": 0.562,
+   "resolve_harnessed": 0.475,
+   "delta": -0.0875,
+   "ci90": [
+    -0.1625,
+    -0.0125
+   ],
+   "pass_hat_2": {
+    "bare": 0.475,
+    "harnessed": 0.375
+   },
+   "pass_at_2": {
+    "bare": 0.65,
+    "harnessed": 0.575
+   },
+   "failed_runs": 0,
+   "support": {
+    "verified": [
+     0.484,
+     64
+    ],
+    "partial": [
+     0.438,
+     16
+    ]
+   },
+   "token_ratio": 0.305
   },
   "triage": {
    "experiment": "release-1-triage-modal",
-   "status": "not run"
+   "tasks": 30,
+   "resolve_bare": 0.783,
+   "resolve_harnessed": 0.817,
+   "delta": 0.0333,
+   "ci90": [
+    -0.05,
+    0.1167
+   ],
+   "pass_hat_2": {
+    "bare": 0.7,
+    "harnessed": 0.767
+   },
+   "pass_at_2": {
+    "bare": 0.867,
+    "harnessed": 0.867
+   },
+   "failed_runs": 1,
+   "support": {
+    "verified": [
+     0.817,
+     60
+    ]
+   },
+   "token_ratio": 1.086
   },
   "coding": {
    "experiment": "release-1-coding-modal",
-   "status": "not run"
+   "tasks": 18,
+   "resolve_bare": 0.528,
+   "resolve_harnessed": 0.611,
+   "delta": 0.0833,
+   "ci90": [
+    -0.0278,
+    0.1944
+   ],
+   "pass_hat_2": {
+    "bare": 0.444,
+    "harnessed": 0.611
+   },
+   "pass_at_2": {
+    "bare": 0.611,
+    "harnessed": 0.611
+   },
+   "failed_runs": 0,
+   "support": {
+    "verified": [
+     0.65,
+     20
+    ],
+    "partial": [
+     0.562,
+     16
+    ]
+   },
+   "token_ratio": 3.249
   },
   "multi": {
-   "experiment": "release-1-multi-modal",
-   "status": "not run"
+   "experiment": "release-1b-multi-modal",
+   "tasks": 14,
+   "resolve_bare": 0.536,
+   "resolve_harnessed": 0.036,
+   "delta": -0.5,
+   "ci90": [
+    -0.7143,
+    -0.2857
+   ],
+   "pass_hat_2": {
+    "bare": 0.5,
+    "harnessed": 0.0
+   },
+   "pass_at_2": {
+    "bare": 0.571,
+    "harnessed": 0.071
+   },
+   "failed_runs": 21,
+   "support": {
+    "unverified": [
+     0.0,
+     3
+    ],
+    "verified": [
+     0.059,
+     17
+    ],
+    "partial": [
+     0.0,
+     8
+    ]
+   },
+   "token_ratio": 5.341
   }
  }
 }

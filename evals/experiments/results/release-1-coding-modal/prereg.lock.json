@@ -1,0 +1,7 @@
+{
+  "experiment": "release-1-coding-modal",
+  "prereg_sha256": "251005168f62fb94e23cc0df5ab9c62873a7abba72b2bd8cdd6b02128e3efe1d",
+  "locked_at": "2026-12-09T12:08:55.669Z",
+  "git_sha": "64718f13370b0dea72cca54cf9b8b500626621e3",
+  "file": "evals/experiments/release-1-coding-modal.json"
+}
