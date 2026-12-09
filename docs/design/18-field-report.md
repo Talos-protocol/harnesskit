@@ -188,7 +188,8 @@ Limits of this round:
 - A complete, registered round: coding has 4 and 5 paired tasks.
 - ClassEval (multi-task recipe): registered on Kaggle, not run.
 - Adaptive strategy on a second model; adaptive vs pipeline on the same model.
-- Counting how many gate rejections were false, and fixing the gate.
+- ~~Counting how many gate rejections were false, and fixing the gate.~~ Done in doc 22: 70 of 172
+  rejections were of right work, and the gate policy now separates hard, soft and inconclusive results.
 - A real run of the optimize loop.
 - Escalation into heavier phases; candidates for research and triage (doc 17 §4).
 

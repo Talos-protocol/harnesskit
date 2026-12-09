@@ -287,7 +287,8 @@ const answerGate: Gate<ResearchInput, ResearchCase, ResearchState, AnswerOut> = 
     if (res.rejected.length === 0 && res.claims.length > 0) return { pass: true, evidence };
     // The decider accepts this without a retry; the case records how well the answer is supported.
     const why = res.rejected.length ? res.rejected.map((r) => `- "${r.text}": ${r.reason}`).join("\n") : "- no claims were given";
-    return { pass: false, evidence: { ...evidence, kind: "unverified" }, feedback: `Some quotes did not verify against the sources:\n${why}\nCopy each quote exactly from a source you fetched, then call submit_answer again.` };
+    // Soft: the answer may be right with a misquoted source (replay of the Modal round: 24 of 62 such rejections were right answers).
+    return { pass: false, hard: false, kind: "unverified", evidence: { ...evidence, kind: "unverified" }, feedback: `Some quotes did not verify against the sources:\n${why}\nCopy each quote exactly from a source you fetched, then call submit_answer again.` };
   },
 };
 

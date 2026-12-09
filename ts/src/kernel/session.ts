@@ -7,7 +7,7 @@ import { DurableContext, UnknownOutcome } from "../durable/context.ts";
 import { FileJournalStore, type JournalStore } from "../durable/journal.ts";
 import { recordRunEnv } from "../env/probe.ts";
 import { CaseFile, PhaseFailed, submitTool, type Profile } from "../harnesses/common.ts";
-import { openMemory, type Memory, type MemoryMode } from "../memory/index.ts";
+import { openMemory, type CheckCalibration, type CheckStat, type Memory, type MemoryMode } from "../memory/index.ts";
 import { runToolCall } from "../runtime/loop.ts";
 import { createRedactor, identityRedactor, type Redactor } from "../runtime/redact.ts";
 import type { Tool } from "../runtime/tool.ts";
@@ -20,6 +20,7 @@ import {
   isCodePhase,
   type AgentPhase,
   type Budgets,
+  type CheckPolicy,
   type DomainEvent,
   type Driver,
   type GuardDecision,
@@ -27,6 +28,7 @@ import {
   type Next,
   type RunOutcome,
   type SessionContext,
+  type Support,
   type ToolCallRecord,
 } from "./harness.ts";
 import { coercePayload, validatePayload } from "./schema.ts";
@@ -177,7 +179,27 @@ export class RequestConflict extends Error {
 export type Attempt = { outcome: string; steps: number; payload?: unknown; messages?: Message[] };
 
 type RequestOp = "call_tool" | "submit" | "verify" | "finish";
-type Cur = { id: string; label: string; attempt: number; brief: string; calls: number; log: ToolCallRecord[]; feedback?: string };
+/** One submission of a phase entry, kept so the best one can be submitted when retries run out. */
+type Try = { attempt: number; payload: unknown; hash: string; hard: number; soft: number; doubts: number; rejected: { gate: string; kind: string }[] };
+type Cur = {
+  id: string;
+  label: string;
+  attempt: number;
+  brief: string;
+  calls: number;
+  log: ToolCallRecord[];
+  feedback?: string;
+  /** Submissions so far in this entry. */
+  tries: Try[];
+  /** Rejections per `gate|kind` in this entry (escalation). */
+  rejections: Map<string, number>;
+  /** Feedback rounds spent on soft failures only. */
+  softRounds: number;
+};
+/** A blocking or soft failure of one gate on one submission. */
+type Failure = { gate: string; kind: string; hard: boolean; feedback: string };
+
+const CHECK_DEFAULTS: Required<CheckPolicy> = { minSamples: 8, minPrecision: 0.5, record: true };
 type SessionFile = { harness: string; version: string; driver: Driver; profile: Profile; input: unknown };
 type SkillSet = { harness: string; pack: SkillPack; served: Skill[] };
 type Resolved = { input: unknown; runId: string; runDir: string; driver: Driver; profile: Profile; started: Record<string, unknown> | undefined };
@@ -209,6 +231,13 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
   private readonly toolCache = new Map<string, Tool[]>();
   private readonly requests = new Map<string, { fingerprint: string; result: unknown }>();
   private readonly gateLog: GateRecord[] = [];
+  /** Support of the last accepted submission per phase label. */
+  private readonly supportLog = new Map<string, Support>();
+  /** Gate calibration read from memory at boot (empty without memory or with `checks: false`). */
+  private calibration: CheckCalibration = {};
+  /** Every rejection of the run with the payload it judged, and every payload accepted with full support (run-level labels). */
+  private readonly rejectionLog: { phase: string; gate: string; kind: string; hash: string; labelled: boolean }[] = [];
+  private readonly verifiedLog = new Set<string>();
   private queue: Promise<unknown> = Promise.resolve();
   private readonly readOnly: boolean;
   private opened = false;
@@ -582,6 +611,7 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
       },
       step: (name, input, fn, opts) => this.ctx.activity(name, input, fn, opts),
       verdict: (gate, pass, evidence, phase) => this.recordVerdict(phase ?? this.label ?? "run", gate, pass, evidence),
+      support: (phase) => this.supportLog.get(phase ?? this.label ?? ""),
       decide: (point, obs) => decide(this.ctx, this.decider, point, obs),
       event: (type, data) => {
         if (!DOMAIN_EVENTS.has(type)) throw new Error(`${spec.name}: ${type} is a kernel lifecycle event; recipes may write ${[...DOMAIN_EVENTS].join(", ")}`);
@@ -611,6 +641,7 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
       env_hash: envHash,
     });
     await this.guarded(async () => {
+      if (spec.memory && spec.checks !== false && this.memory.mode !== "off") this.calibration = await this.memory.checks.calibration();
       await spec.setup?.(this.sctx);
       await this.enter(typeof spec.start === "function" ? spec.start(this.sctx) : spec.start);
     });
@@ -633,7 +664,7 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
       }
       const b = brief ?? phase.brief?.(this.sctx);
       if (b === undefined) throw new Error(`${this.harness.spec.name}: phase ${to} has no brief and the transition gave none`);
-      this.cur = { id: to, label: this.label, attempt: 1, brief: b, calls: 0, log: [] };
+      this.cur = { id: to, label: this.label, attempt: 1, brief: b, calls: 0, log: [], tries: [], rejections: new Map(), softRounds: 0 };
       this.ctx.emit("phase.started", { phase: this.label });
       return;
     }
@@ -648,24 +679,74 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
     if (attempt.payload === undefined) throw new PhaseFailed(cur.label, `ended with ${attempt.outcome} without calling ${phase.submit.name}`);
     const coerced = coercePayload(submitTool(phase.submit.name, phase.submit.description, phase.submit.schema).spec.input_schema, attempt.payload);
     const payload = phase.submit.repair ? phase.submit.repair(coerced, this.input) : coerced;
+    const max = this.budgets(cur.id).maxAttempts ?? 1;
+    const failures: Failure[] = [];
+    // Doubts: checks that could not run, advisory (calibrated) failures and failures a decider accepted.
+    let doubts = 0;
+    const payloadHash = hash(payload ?? null);
     for (const gate of phase.gates ?? []) {
       const r = await gate.check(this.sctx, payload);
-      this.recordVerdict(cur.label, gate.id, r.pass, r.evidence);
-      if (!r.pass) {
-        const max = this.budgets(cur.id).maxAttempts ?? 1;
-        const d = await decide(this.ctx, this.decider, "gate", { phase: cur.label, gate: gate.id, attempt: cur.attempt, maxAttempts: max, evidence: r.evidence ?? {} });
-        if (d?.action === "accept") {
-          this.recordVerdict(cur.label, `${gate.id}.accepted`, true, { reason: d.reason });
-          continue;
-        }
-        if (cur.attempt >= max) throw new PhaseFailed(cur.label, phase.exhausted?.(this.sctx) ?? `gate ${gate.id} still failing after ${max} attempt(s)`);
-        cur.attempt++;
-        cur.calls = 0;
-        cur.feedback = r.feedback;
-        this.ctx.emit("phase.started", { phase: cur.label });
-        return { status: "feedback", phase: cur.label, attempt: cur.attempt, feedback: r.feedback };
+      if (r.pass) {
+        this.recordVerdict(cur.label, gate.id, true, r.evidence);
+        continue;
       }
+      const given = r.kind ?? (typeof r.evidence?.["kind"] === "string" ? (r.evidence["kind"] as string) : undefined);
+      const kind = given ?? "failed";
+      if (r.inconclusive) {
+        this.recordVerdict(cur.label, gate.id, false, { ...r.evidence, kind, status: "inconclusive" });
+        doubts++;
+        continue;
+      }
+      const hard = r.hard ?? gate.hard ?? true;
+      if (this.advisory(gate.id, kind)) {
+        const c = this.calibration[`${gate.id}|${kind}`]!;
+        this.recordVerdict(cur.label, gate.id, false, { ...r.evidence, kind, hard, status: "advisory", calibration: c });
+        doubts++;
+        continue;
+      }
+      this.recordVerdict(cur.label, gate.id, false, { ...r.evidence, ...(given !== undefined ? { kind } : {}), ...(r.hard !== undefined || gate.hard !== undefined ? { hard } : {}) });
+      this.rejectionLog.push({ phase: cur.label, gate: gate.id, kind, hash: payloadHash, labelled: phase.submitBest !== "latest" });
+      // A decider may accept a soft failure; a hard one is objective evidence and is never waved through.
+      const d = hard ? undefined : await decide(this.ctx, this.decider, "gate", { phase: cur.label, gate: gate.id, attempt: cur.attempt, maxAttempts: max, evidence: { ...(r.evidence ?? {}), ...(given !== undefined ? { kind } : {}) } });
+      if (d?.action === "accept") {
+        this.recordVerdict(cur.label, `${gate.id}.accepted`, true, { reason: d.reason });
+        doubts++;
+        continue;
+      }
+      failures.push({ gate: gate.id, kind, hard, feedback: r.feedback });
+      if (hard) break;
     }
+    const hardFails = failures.filter((f) => f.hard).length;
+    cur.tries.push({ attempt: cur.attempt, payload, hash: payloadHash, hard: hardFails, soft: failures.length - hardFails, doubts, rejected: failures.map((f) => ({ gate: f.gate, kind: f.kind })) });
+    if (failures.length === 0) return this.acceptPayload(cur, phase, payload, doubts > 0 ? "partial" : "verified");
+
+    for (const f of failures) cur.rejections.set(`${f.gate}|${f.kind}`, (cur.rejections.get(`${f.gate}|${f.kind}`) ?? 0) + 1);
+    const softOnly = hardFails === 0;
+    if (softOnly) cur.softRounds++;
+    const softRetries = phase.softRetries ?? 2;
+    const out = cur.attempt >= max || (softOnly && cur.softRounds > softRetries);
+    if (out) {
+      const best = this.bestTry(cur, phase);
+      if (best) {
+        this.recordVerdict(cur.label, "best_attempt", true, { attempt: best.attempt, of: cur.attempt, soft_failures: best.soft, rejected: best.rejected });
+        return this.acceptPayload(cur, phase, best.payload, best.soft > 0 ? "unverified" : "partial");
+      }
+      const f = failures[0]!;
+      throw new PhaseFailed(cur.label, phase.exhausted?.(this.sctx) ?? `gate ${f.gate} still failing after ${cur.attempt} attempt(s)`);
+    }
+    const feedback = failures.map((f) => this.feedbackFor(cur, phase, f, softRetries)).join("\n\n");
+    cur.attempt++;
+    cur.calls = 0;
+    cur.feedback = feedback;
+    this.ctx.emit("phase.started", { phase: cur.label });
+    return { status: "feedback", phase: cur.label, attempt: cur.attempt, feedback };
+  }
+
+  /** Accept a submission: record how well it is supported, run the phase's `accept`, and move on. */
+  private async acceptPayload(cur: Cur, phase: AgentPhase<I, C, S>, payload: unknown, support: Support): Promise<SubmitResult> {
+    this.supportLog.set(cur.label, support);
+    if (support === "verified") this.verifiedLog.add(`${cur.label}|${hash(payload ?? null)}`);
+    else this.recordVerdict(cur.label, "support", support !== "unverified", { support });
     await phase.accept?.(this.sctx, payload);
     await this.enter(await phase.next(this.sctx, payload));
     // A failing transition or code phase throws PhaseFailed (handled by settle); reaching here, the run is active or succeeded.
@@ -674,13 +755,85 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
     return { status: "accepted", phase: cur.label, next: this.cur?.label ?? null, state: "active" };
   }
 
+  /** The submission to fall back on: no hard failure, the fewest soft ones, then the fewest doubts, the latest on a tie. */
+  private bestTry(cur: Cur, phase: AgentPhase<I, C, S>): Try | undefined {
+    const mode = phase.submitBest ?? "best";
+    if (mode === false) return undefined;
+    const pool = (mode === "latest" ? cur.tries.slice(-1) : cur.tries).filter((t) => t.hard === 0);
+    return pool.reduce<Try | undefined>((b, t) => (!b || t.soft < b.soft || (t.soft === b.soft && t.doubts <= b.doubts) ? t : b), undefined);
+  }
+
+  /** Feedback for one failure: the gate's own text, escalated from the second rejection of the same gate and kind. */
+  private feedbackFor(cur: Cur, phase: AgentPhase<I, C, S>, f: Failure, softRetries: number): string {
+    const n = cur.rejections.get(`${f.gate}|${f.kind}`) ?? 1;
+    const parts: string[] = [];
+    if (n >= 2) {
+      const alt = phase.escalate?.(this.sctx, { gate: f.gate, kind: f.kind, hard: f.hard, count: n, feedback: f.feedback });
+      parts.push(
+        alt ??
+          `[harness] The check ${f.gate} failed ${n} times for the same reason (${f.kind}). Repeating the same fix will not work: re-read the failing output, question the assumption behind your last change (including whether the check's evidence, such as a test you wrote, is itself wrong), and take a different route.`,
+      );
+    }
+    parts.push(f.feedback);
+    if (!f.hard) {
+      const left = Math.max(0, softRetries - cur.softRounds);
+      parts.push(left > 0 ? `[harness] This check is advisory: after ${left} more failing attempt(s) your best attempt is submitted as unverified.` : "[harness] This check is advisory: if it fails again, your best attempt is submitted as unverified.");
+    }
+    return parts.join("\n\n");
+  }
+
+  /** A (gate, kind) whose past rejections were mostly of work that was right: journaled, but it neither blocks nor retries. */
+  private advisory(gate: string, kind: string): boolean {
+    const spec = this.harness.spec;
+    if (!spec.memory || spec.checks === false) return false;
+    const p = { ...CHECK_DEFAULTS, ...(spec.checks ?? {}) };
+    const c = this.calibration[`${gate}|${kind}`];
+    return !!c && c.rejections >= p.minSamples && c.precision !== null && c.precision < p.minPrecision;
+  }
+
+  /**
+   * This run's evidence about its own checks: a rejection of a payload that was later accepted with
+   * every gate passing (the same work, judged right after all) is a false rejection. Phases whose
+   * work lives outside the payload (`submitBest: "latest"`) are not labelled.
+   */
+  private runCheckStats(): CheckStat[] {
+    const by = new Map<string, CheckStat>();
+    for (const r of this.rejectionLog) {
+      if (!r.labelled) continue;
+      const key = `${r.gate}|${r.kind}`;
+      const st = by.get(key) ?? { gate: r.gate, kind: r.kind, rejections: 0, false_rejections: 0, source: "run" as const };
+      st.rejections++;
+      if (this.verifiedLog.has(`${r.phase}|${r.hash}`)) st.false_rejections++;
+      by.set(key, st);
+    }
+    return [...by.values()];
+  }
+
   private async finishRun(outcome: RunOutcome, reason?: string): Promise<void> {
     const extra = (await this.harness.spec.teardown?.(this.sctx, { outcome, ...(reason !== undefined ? { reason } : {}) })) ?? {};
-    this.ctx.emit("run.finished", { outcome, ...(reason !== undefined ? { reason } : {}), ...extra });
+    await this.recordChecks();
+    // Support is reported when some accepted submission was less than verified.
+    const weak = [...this.supportLog.values()].some((v) => v !== "verified");
+    this.ctx.emit("run.finished", { outcome, ...(reason !== undefined ? { reason } : {}), ...(weak ? { support: Object.fromEntries(this.supportLog) } : {}), ...extra });
     this.cur = null;
     this.phaseId = null;
     this.label = null;
     this.end = { state: outcome === "success" ? "succeeded" : outcome, ...(reason !== undefined ? { reason } : {}), data: extra };
+  }
+
+  /** Write this run's check tallies to memory (live memory, `checks.record` on). Journaled, so a resumed run does not write twice. */
+  private async recordChecks(): Promise<void> {
+    const spec = this.harness.spec;
+    if (!spec.memory || spec.checks === false || this.memory.mode !== "live" || this.readOnly) return;
+    if (!({ ...CHECK_DEFAULTS, ...(spec.checks ?? {}) }).record) return;
+    const stats = this.runCheckStats();
+    if (!stats.length) return;
+    await this.ctx.activity(
+      "checks.record",
+      { stats },
+      async () => ({ written: await this.memory.checks.record(stats, { run_id: this.runId, source: "agent", evidence: [`run:${this.runId}`], ts: new Date().toISOString() }) }),
+      { effect: "idempotent_external" },
+    );
   }
 
   /** Run `fn`; a PhaseFailed ends the run as failed, an UnknownOutcome suspends it (and is rethrown). */

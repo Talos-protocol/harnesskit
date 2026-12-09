@@ -751,7 +751,7 @@ impl Memory {
         }
         Ok(v.into_iter()
             .take(q.limit.unwrap_or(100).min(10_000))
-            .map(|it| self.hit(it, pin, code, false, None, None))
+            .map(|it| self.hit(it, pin, code, q.include_detail, None, None))
             .collect())
     }
 }

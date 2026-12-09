@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import type { CommandContext, CommandSpec } from "../lib/command.ts";
 import { CliError } from "../lib/errors.ts";
 import { plural, truncate } from "../lib/output.ts";
@@ -161,12 +163,98 @@ const consolidate: CommandSpec = {
   },
 };
 
+/** Which harness a replay's benchmark exercises (evals/gates/replay.py names benchmarks, not harnesses). */
+const BENCH_HARNESS: Record<string, string> = { musique: "deep-research", "swe-loc": "bug-triage", polyglot: "coding" };
+const CALIBRATED = ["coding", "bug-triage", "deep-research", "multi-agent"];
+
+type ReplayRow = { bench: string; gate: string; kind: string; rejected: number; false_rejections: number };
+
+const calibrate: CommandSpec = {
+  name: "calibrate",
+  summary: "Import labelled gate precision from a replay, or show each harness's gate calibration",
+  description: [
+    "A gate whose past rejections were mostly of work that was right becomes advisory (doc 22 §5):",
+    "its failures are journaled but neither block nor retry. `evals/gates/replay.py` labels every",
+    "rejection of a benchmark round against the benchmark's ground truth; this imports those labels.",
+    "Runs add their own evidence as they finish (live memory). Without a file, prints the calibration.",
+  ].join("\n"),
+  args: [{ name: "file", description: "A replay JSON written by `python3 evals/gates/replay.py --out <file>`." }],
+  flags: [{ name: "harness", type: "string", valueName: "name", description: "Import every row for this harness, or show only this harness." }],
+  examples: [
+    { description: "Import a replay of a benchmark round", command: "harnesskit memory calibrate evals/gates/results/modal-round.json" },
+    { description: "Show the current calibration", command: "harnesskit memory calibrate" },
+  ],
+  async run(ctx) {
+    const { ui } = ctx;
+    const c = ui.c;
+    const mod: MemoryMod = await import("../../../ts/src/memory/index.ts");
+    const only = str(ctx, "harness");
+    const imported: Record<string, number> = {};
+    if (ctx.args[0]) {
+      const path = resolve(ctx.cwd, ctx.args[0]);
+      let rows: ReplayRow[];
+      try {
+        rows = (JSON.parse(readFileSync(path, "utf8")) as { summary: { gates: ReplayRow[] } }).summary.gates;
+      } catch (e) {
+        throw new CliError(`Could not read the replay ${displayPath(path)}: ${e instanceof Error ? e.message : String(e)}.`, { hint: "Write one with `python3 evals/gates/replay.py --out <file>`.", code: "usage" });
+      }
+      const by = new Map<string, ReplayRow[]>();
+      for (const r of rows) {
+        const h = only ?? BENCH_HARNESS[r.bench];
+        if (!h || r.kind === "*" || r.kind === "-" || !(r.rejected > 0)) continue;
+        by.set(h, [...(by.get(h) ?? []), r]);
+      }
+      for (const [h, rs] of by) {
+        const mem = mod.openMemory({ root: ctx.cwd, harness: h, mode: "live" });
+        try {
+          imported[h] = await mem.checks.record(
+            rs.map((r) => ({ gate: r.gate, kind: r.kind, rejections: r.rejected, false_rejections: r.false_rejections, source: "replay" as const })),
+            { run_id: `replay:${displayPath(path)}`, source: "import", evidence: [displayPath(path)], ts: new Date().toISOString() },
+          );
+        } finally {
+          await mem.close();
+        }
+      }
+    }
+    const report: Record<string, Record<string, { rejections: number; false_rejections: number; precision: number | null }>> = {};
+    for (const h of only ? [only] : CALIBRATED) {
+      const mem = mod.openMemory({ root: ctx.cwd, harness: h, mode: "live" });
+      try {
+        const cal = await mem.checks.calibration();
+        if (Object.keys(cal).length) report[h] = cal;
+      } finally {
+        await mem.close();
+      }
+    }
+    if (ui.opts.json) {
+      ui.json({ root: ctx.cwd, imported, calibration: report });
+      return 0;
+    }
+    for (const [h, n] of Object.entries(imported)) ui.success(`Imported ${plural(n, "tally", "tallies")} for ${h}`);
+    if (!Object.keys(report).length) {
+      ui.log("No gate calibration yet. Import a replay, or let runs with live memory record their own.");
+      return 0;
+    }
+    for (const [h, cal] of Object.entries(report)) {
+      ui.log(c.bold(h));
+      for (const [key, v] of Object.entries(cal).sort()) {
+        if (key.endsWith("|*")) continue;
+        const [gate, kind] = key.split("|");
+        const p = v.precision === null ? "—" : `${Math.round(v.precision * 100)}%`;
+        const weak = v.rejections >= 8 && v.precision !== null && v.precision < 0.5;
+        ui.log(`  ${gate} ${c.dim(kind!)}  ${v.rejections} rejected, ${v.false_rejections} right  precision ${weak ? c.yellow(p) : p}${weak ? c.yellow("  advisory") : ""}`);
+      }
+    }
+    return 0;
+  },
+};
+
 export const memory: CommandSpec = {
   name: "memory",
   group: "project",
   summary: "Review, approve, reject and consolidate the project's memory",
   defaultSubcommand: "review",
-  subcommands: [review, approve, reject, consolidate],
+  subcommands: [review, approve, reject, consolidate, calibrate],
   examples: [
     { description: "What is waiting for review", command: "harnesskit memory review" },
     { description: "Promote a quarantined item", command: "harnesskit memory approve q-81be" },

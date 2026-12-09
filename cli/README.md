@@ -271,7 +271,7 @@ Statuses:
 
 `runs resume` re-runs the saved invocation with the same run id. Journaled steps are replayed, not re-executed. Runs started by `ts/src/cli.ts` or by code have no `invocation.json`; re-run the original command with `--run-id <id>` instead.
 
-### `memory review | approve <id> | reject <id> | consolidate`
+### `memory review | approve <id> | reject <id> | consolidate | calibrate [file]`
 
 Human review of the project's memory (`docs/design/21-memory-engine.md`, `ts/src/memory/`). Memory lives in SQLite at `.harness/memory/memory.db`: an `ops` table (every change, in order) and an `items` table (the current state of each memory). Agents never write memory directly: they propose, and the engine's write gate decides. A note an agent proposes waits until a second independent run proposes the same note or a person approves it; content from an untrusted source (an issue body, a web page) or that looks like an injection is quarantined until a person approves it; secrets are rejected.
 
@@ -282,6 +282,8 @@ harnesskit memory approve m3f2a9c1d    # serve it from now on (the reason is rec
 harnesskit memory approve m3f2 --note "checked against the migration docs"
 harnesskit memory reject m81be         # retire it (kept in history, never served)
 harnesskit memory consolidate          # promote, expire, retire harmful procedures, re-anchor, report stale notes
+harnesskit memory calibrate evals/gates/results/modal-round.json   # import replayed gate precision
+harnesskit memory calibrate            # show precision per harness, gate and rejection kind
 sqlite3 .harness/memory/memory.db "select kind, status, text from items order by seq desc limit 20"
 ```
 
@@ -290,6 +292,7 @@ sqlite3 .harness/memory/memory.db "select kind, status, text from items order by
 - Ids accept a unique prefix. An unknown or ambiguous id exits 1 with the ids to choose from (`harnesskit memory review`).
 - `consolidate` runs the engine's consolidation (no model) and prints its report: promoted, expired, harmful procedures retired, items re-anchored to code that moved, stale notes with their changed anchors, and what is still pending or quarantined. `--json` prints the `ConsolidationReport`.
 - Several processes (harness runs, the CLI, host agents) can use the same memory at once: SQLite serializes writes, and each engine picks up the others' writes before answering.
+- `calibrate <replay.json>` imports labelled gate precision from `python3 evals/gates/replay.py --out <file>` (`docs/design/22-gate-policy.md`). Each row is a gate and rejection kind, with how many of its rejections were of work that was right. `calibrate` alone prints each harness's calibration. A (gate, kind) with at least 8 rejections and under 50% precision is marked `advisory`: runs then journal its failures without blocking or retrying. `--harness <name>` imports every row for that harness, or shows only it.
 
 ### `engine status | mcp | index`
 

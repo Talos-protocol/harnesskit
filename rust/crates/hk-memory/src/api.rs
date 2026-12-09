@@ -375,6 +375,8 @@ pub struct ListQuery {
     pub as_of: Option<u64>,
     /// Most items. Default 100.
     pub limit: Option<usize>,
+    /// Return each item's `detail`.
+    pub include_detail: bool,
 }
 
 /// On-disk state.

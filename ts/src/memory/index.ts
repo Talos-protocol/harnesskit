@@ -93,6 +93,32 @@ export type MemoryReview = {
   reject(id: string): Promise<ReviewRejection>;
 };
 
+/**
+ * One (gate, kind) tally: how many rejections it made and how many of them were of work that was in
+ * fact right. `source` says how the labels were obtained: `replay` (an offline replay against a
+ * benchmark's ground truth, exact) or `run` (a run's own evidence: the work it rejected was later
+ * accepted unchanged).
+ */
+export type CheckStat = { gate: string; kind: string; rejections: number; false_rejections: number; source: "replay" | "run" };
+
+/** Calibration per `gate|kind` (and `gate|*` for the gate overall): summed tallies and precision (null without rejections). */
+export type CheckCalibration = Record<string, { rejections: number; false_rejections: number; precision: number | null }>;
+
+export type CheckMemory = {
+  /** This harness's tallies, summed over the most recent records (journaled read). */
+  calibration(): Promise<CheckCalibration>;
+  /** Store tallies (live memory only; skipped when off, throws when frozen). Returns how many were written. */
+  record(stats: CheckStat[], provenance: Provenance): Promise<number>;
+};
+
+/** Facts about the repository the harness learns once and reuses (`test_command`, `lint_command`, …). */
+export type FactMemory = {
+  /** The current value for `key`, or undefined (journaled read). */
+  get(key: string): Promise<string | undefined>;
+  /** Set `key`; a newer value supersedes the older one. Live memory only. */
+  set(key: string, value: string, provenance: Provenance): Promise<ProposalResult>;
+};
+
 export type Memory = {
   readonly mode: MemoryMode;
   readonly harness: string;
@@ -100,6 +126,10 @@ export type Memory = {
   readonly project: ProjectMemory;
   readonly procedural: ProceduralMemory;
   readonly episodic: EpisodicMemory;
+  /** Gate calibration (doc 22 §5). */
+  readonly checks: CheckMemory;
+  /** Repository facts. */
+  readonly facts: FactMemory;
   /**
    * The memory the run reads: `hk-memory:<seq>:<head>` (a log position and its chain hash). Frozen:
    * the position pinned at open. Live: the current one (record it in the run manifest). Off: `"off"`.
@@ -129,6 +159,11 @@ const INDEX_LINES = 200;
 const SNAPSHOT = /^hk-memory:(\d+):([0-9a-f]*)$/;
 
 const harnessTag = (h: string) => `harness:${h}`;
+const CHECK_TAG = "check";
+const CHECK_SCOPE = "checks";
+/** Calibration sums the most recent records only, so a check's standing follows recent behaviour. */
+const CHECK_WINDOW = 2000;
+const FACT_TAG = "repo-fact";
 const phaseTag = (p: string) => `phase:${p}`;
 
 function hookOf(body: string): string {
@@ -425,6 +460,76 @@ export function openMemory(opts: MemoryOptions): Memory {
     search: (q, k = DEFAULT_K) => journaled("episodes.search", { q, k }, async () => (await raw.search(q, k, ["episode"])).map((h) => episodeOf(h, harness))),
   };
 
+  const checks: CheckMemory = {
+    calibration: () =>
+      journaled("checks.calibration", {}, async () => {
+        const out: CheckCalibration = {};
+        if (off) return out;
+        const ws = await engine();
+        const at = await asOf();
+        const items = await ws.memory.list({ kinds: ["event"], statuses: ["active"], tags: [harnessTag(harness), CHECK_TAG], order: "newest", limit: CHECK_WINDOW, includeDetail: true, ...(at !== undefined ? { asOf: at } : {}) });
+        for (const h of items) {
+          let st: Partial<CheckStat>;
+          try {
+            st = JSON.parse(h.detail ?? "{}") as Partial<CheckStat>;
+          } catch {
+            continue;
+          }
+          if (typeof st.gate !== "string" || typeof st.kind !== "string") continue;
+          const rej = Math.max(0, Number(st.rejections) || 0);
+          const fr = Math.min(rej, Math.max(0, Number(st.false_rejections) || 0));
+          for (const key of [`${st.gate}|${st.kind}`, `${st.gate}|*`]) {
+            const c = (out[key] ??= { rejections: 0, false_rejections: 0, precision: null });
+            c.rejections += rej;
+            c.false_rejections += fr;
+            c.precision = c.rejections ? Math.round(((c.rejections - c.false_rejections) / c.rejections) * 1000) / 1000 : null;
+          }
+        }
+        return out;
+      }),
+    record: (stats, prov) =>
+      write("checks.record", 0, async (ws) => {
+        const rows = stats.filter((st) => st.rejections > 0);
+        if (!rows.length) return 0;
+        const now = clock();
+        const r = await ws.memory.remember(
+          rows.map((st) => ({
+            kind: "event" as const,
+            scope: CHECK_SCOPE,
+            title: `check ${st.gate} (${st.kind})`,
+            text: `Check ${st.gate}, kind ${st.kind}: ${st.rejections} rejection(s), ${st.false_rejections} of work that was right (${st.source}, run ${prov.run_id}).`,
+            detail: JSON.stringify({ gate: st.gate, kind: st.kind, rejections: st.rejections, false_rejections: st.false_rejections, source: st.source }),
+            tags: [harnessTag(harness), CHECK_TAG, `gate:${st.gate}`],
+            session: prov.run_id,
+            provenance: wireProvenance(prov),
+          })),
+          { now },
+        );
+        return r.results.filter((w) => w.status === "added").length;
+      }),
+  };
+
+  const factKey = (key: string) => `repo.${slug(key)}`;
+  const facts: FactMemory = {
+    get: (key) =>
+      journaled("facts.get", { key }, async () => {
+        if (off) return undefined;
+        const ws = await engine();
+        const at = await asOf();
+        const items = await ws.memory.list({ kinds: ["fact"], statuses: ["active"], tags: [FACT_TAG, `fact:${slug(key)}`], order: "newest", limit: 5, includeDetail: true, ...(at !== undefined ? { asOf: at } : {}) });
+        const h = items.find((i) => !i.superseded_by && i.key === factKey(key));
+        return h?.detail ?? undefined;
+      }),
+    set: (key, value, prov) =>
+      write("facts.set", skipped, async (ws) => {
+        const r = await ws.memory.remember(
+          { kind: "fact", key: factKey(key), title: `repository ${key}`, text: `The repository's ${key.replace(/_/g, " ")} is: ${value}`, detail: value, tags: [FACT_TAG, `fact:${slug(key)}`], provenance: wireProvenance(prov) },
+          { now: clock() },
+        );
+        return proposalOf(r.results[0]!, "accepted");
+      }),
+  };
+
   const findReviewable = async (ws: Workspace, id: string): Promise<MemoryHit> => {
     const items = await ws.memory.list({ statuses: ["proposed", "quarantined"], limit: 10_000 });
     const exact = items.find((h) => h.id === id);
@@ -486,6 +591,8 @@ export function openMemory(opts: MemoryOptions): Memory {
     project,
     procedural,
     episodic,
+    checks,
+    facts,
     snapshot: snapshotId,
     consolidate: () =>
       write("consolidate", emptyReport(), async (ws) => {

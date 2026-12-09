@@ -822,6 +822,24 @@ fn list_filters_by_tags_orders_by_feedback_and_pins() {
         )
         .unwrap();
     assert!(pinned.iter().all(|h| h.helpful == 0 && h.harmful == 0));
+    // `detail` is left out unless asked for.
+    let mut x = draft(Kind::Event, "check tally", "r2");
+    x.detail = Some("{\"gate\":\"g\"}".into());
+    x.tags = vec!["check".into()];
+    m.remember(vec![x], None, now).unwrap();
+    let tagged = ListQuery {
+        tags: vec!["check".into()],
+        ..Default::default()
+    };
+    assert_eq!(m.list(&tagged, None).unwrap()[0].detail, None);
+    let with = ListQuery {
+        include_detail: true,
+        ..tagged
+    };
+    assert_eq!(
+        m.list(&with, None).unwrap()[0].detail.as_deref(),
+        Some("{\"gate\":\"g\"}")
+    );
     assert!(m
         .list(
             &ListQuery {

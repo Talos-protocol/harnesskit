@@ -67,3 +67,29 @@ test("adaptive triage: a duplicate must name an issue in the tracker; a reproduc
   assert.equal(real.case.repro?.status, "yes");
   assert.equal(real.decision?.state, "ready-for-agent", "reproduced with a confident root cause");
 });
+
+test("adaptive triage: a location missing its prefix, or given as a module or a symbol, is resolved through the code index", async () => {
+  for (const [given, run] of [
+    ["export/report.js:2", "tr1"],
+    ["src.export.report", "tr2"],
+    ["summarize", "tr3"],
+  ] as const) {
+    const { ws, trackerPath, issue } = await setup("empty-report-crash");
+    const adapter = new PhaseScriptAdapter({ investigate: [call("submit_triage", { ...decision(), hypotheses: [hyp(given)], reproduced: false, repro_command: null })] });
+    const out = await runTriageAgent({ repo: ws, issue, trackerPath, models: { main: "scripted:oracle" }, adapter, runId: run, strategy: "adaptive" });
+    assert.equal(out.outcome, "success", `${given}: ${out.reason}`);
+    assert.match(String(out.case.root_cause?.[0]?.locations[0]), /^src\/export\/report\.js(:2)?$/, given);
+    assert.equal(adapter.seen.length, 1, `${given}: accepted on the first submission, no retry`);
+  }
+});
+
+test("adaptive triage: an unknown duplicate claim is dropped when the triage has its own root cause; the localization stands", async () => {
+  const { ws, trackerPath, issue } = await setup("empty-report-crash");
+  const adapter = new PhaseScriptAdapter({ investigate: [call("submit_triage", { ...decision({ duplicate_of: "9999" }), hypotheses: [hyp("src/export/report.js:2")], reproduced: false, repro_command: null })] });
+  const out = await runTriageAgent({ repo: ws, issue, trackerPath, models: { main: "scripted:oracle" }, adapter, runId: "td1", strategy: "adaptive" });
+  assert.equal(out.outcome, "success", out.reason);
+  assert.equal(out.decision?.duplicate_of, undefined);
+  assert.equal(out.case.root_cause?.[0]?.locations[0], "src/export/report.js:2");
+  const j = readFileSync(join(out.runDir, "journal.jsonl"), "utf8");
+  assert.match(j, /"gate":"investigation","pass":true[^\n]*"duplicate_dropped":"9999"/);
+});

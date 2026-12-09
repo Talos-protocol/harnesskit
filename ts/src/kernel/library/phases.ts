@@ -33,6 +33,11 @@ export type BootstrapResult = {
 export type BootstrapOptions<I = any, C extends Record<string, unknown> = any, S = any> = {
   /** Commands that override detection, e.g. from the run input. */
   commands?: (s: SessionContext<I, C, S>) => { test?: string; lint?: string } | undefined;
+  /**
+   * Commands to use when detection finds none, e.g. what memory remembers from an earlier run
+   * (`s.memory.facts`). Lower priority than `commands` and detection.
+   */
+  fallback?: (s: SessionContext<I, C, S>) => Promise<{ test?: string; lint?: string } | undefined>;
   /** Run the test command once as the baseline. Default true. */
   baseline?: boolean;
   /** Build the repository map. Default true. */
@@ -61,7 +66,16 @@ function bootstrap<I = any, C extends Record<string, unknown> = any, S = any>(op
     const sb = s.sandbox;
     const record = opts.record !== false;
     const kase = s.case as unknown as { set(field: string, value: unknown): void };
-    const commands = await s.step("bootstrap.commands", { repo: "." }, async () => detectCommands(sb.root, opts.commands?.(s)), { effect: "pure" });
+    const fallback = opts.fallback ? await opts.fallback(s) : undefined;
+    const commands = await s.step(
+      "bootstrap.commands",
+      { repo: ".", ...(fallback ? { fallback } : {}) },
+      async () => {
+        const c = detectCommands(sb.root, opts.commands?.(s));
+        return { test: c.test ?? fallback?.test ?? null, lint: c.lint ?? fallback?.lint ?? null };
+      },
+      { effect: "pure" },
+    );
     if (record) kase.set("commands", commands);
     const test = commands.test;
     const baseline =

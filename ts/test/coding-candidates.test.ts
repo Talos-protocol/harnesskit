@@ -43,7 +43,9 @@ test("candidates: the wrong solution that passes only its own weak test loses to
   const out = await runCodingCandidates({ repo, task: "add(2, 3) returns -1 instead of 5. Fix it.", models: { main: "scripted:test" }, adapter: adapters[0]!, adapters, candidates: 3, runId: "cand", commit: false });
   assert.equal(out.outcome, "success", out.reason);
   assert.equal(out.selection!.winner, "c2");
-  assert.deepEqual(out.selection!.scores, { c1: 1, c2: 2, c3: 2 });
+  // c1's test passes only on c1's code (weight 1); c2's and c3's pass on both right solutions (weight 2 each).
+  assert.deepEqual(out.selection!.weights, { c1: 1, c2: 2, c3: 2 });
+  assert.deepEqual(out.selection!.scores, { c1: 1, c2: 4, c3: 4 });
   assert.match(readFileSync(join(repo, "src/math.js"), "utf8"), /return a \+ b;/, "the winner's code is applied to the repository");
   assert.ok(existsSync(join(repo, "test/c2.test.js")), "with its tests");
   assert.ok(existsSync(join(repo, "test/c3.test.js")), "and the other candidates' tests that pass on it");

@@ -15,8 +15,11 @@ import { defaultRunId, runCodingAgent, type CodingConfig, type CodingOutcome } f
  * code and the tests it mapped its requirements to. Every candidate's tests
  * are then run against every candidate's code. The winner is the code that
  * passes the most candidates' tests (CodeT's dual execution agreement: wrong
- * solutions disagree with each other, right ones agree). Ties go to the
- * candidate that needed fewer attempts, then to the earlier one.
+ * solutions disagree with each other, right ones agree). A test suite counts
+ * as much as the number of candidates that pass it, so a suite every
+ * candidate fails (most likely a wrong test) counts for nothing. Ties go to
+ * the better-supported candidate (verified, partial, unverified), then to the
+ * one that needed fewer attempts, then to the earlier one.
  *
  * The winner's change is applied to the repository together with every other
  * candidate's tests that pass on it, so the kept test suite is the union the
@@ -34,11 +37,13 @@ export type CandidatesConfig = Omit<CodingConfig, "strategy"> & {
 
 export type Selection = {
   winner: string;
-  /** Candidate → how many candidates' tests its code passes (its own included). */
+  /** Candidate → the agreement-weighted count of candidates' tests its code passes (its own included). */
   scores: Record<string, number>;
+  /** Candidate's tests → on how many candidates' code they pass (their weight). */
+  weights: Record<string, number>;
   /** matrix[code][tests] = the tests' command exits 0 on that code. */
   matrix: Record<string, Record<string, boolean>>;
-  candidates: Record<string, { outcome: string; attempts: number | null; files: string[]; test_files: string[]; reason?: string }>;
+  candidates: Record<string, { outcome: string; attempts: number | null; files: string[]; test_files: string[]; support?: string; reason?: string }>;
 };
 
 export type CandidatesOutcome = CodingOutcome & { selection?: Selection };
@@ -106,11 +111,12 @@ export async function runCodingCandidates(cfg: CandidatesConfig): Promise<Candid
       const changed = r.outcome === "success" ? changedFiles(wts.get(id)!) : {};
       for (const k of Object.keys(dirty)) if (changed[k] === dirty[k]) delete changed[k];
       files.set(id, changed);
-      info[id] = { outcome: r.outcome, attempts: r.case.implementation?.attempts ?? null, files: Object.keys(changed).sort(), test_files: r.case.solution?.test_files ?? [], ...(r.reason ? { reason: r.reason } : {}) };
+      const support = r.case.solution?.support;
+      info[id] = { outcome: r.outcome, attempts: r.case.implementation?.attempts ?? null, files: Object.keys(changed).sort(), test_files: r.case.solution?.test_files ?? [], ...(support ? { support } : {}), ...(r.reason ? { reason: r.reason } : {}) };
       if (r.outcome === "success" && r.case.solution && Object.keys(changed).length > 0) ok.push(id);
     });
     if (ok.length === 0) {
-      const selection: Selection = { winner: "", scores: {}, matrix: {}, candidates: info };
+      const selection: Selection = { winner: "", scores: {}, weights: {}, matrix: {}, candidates: info };
       writeFileSync(join(runDir, "candidates.json"), JSON.stringify(selection, null, 2) + "\n");
       return { outcome: "failed", reason: `no candidate produced an accepted solution (${ids.map((id) => `${id}: ${info[id]!.reason ?? info[id]!.outcome}`).join("; ")})`, runId, runDir, case: runs[0]!.case, commits: [], selection };
     }
@@ -123,8 +129,8 @@ export async function runCodingCandidates(cfg: CandidatesConfig): Promise<Candid
       ok.map(async (code) => {
         matrix[code] = {};
         for (const tests of ok) {
-          if (tests === code) {
-            matrix[code]![tests] = true; // its own gate ran them
+          if (tests === code && info[code]!.support === "verified") {
+            matrix[code]![tests] = true; // its own gate ran them and they passed
             continue;
           }
           const scratch = mkdtempSync(join(tmpdir(), "hk-cross-"));
@@ -141,10 +147,13 @@ export async function runCodingCandidates(cfg: CandidatesConfig): Promise<Candid
         }
       }),
     );
-    const scores = Object.fromEntries(ok.map((c) => [c, ok.filter((t) => matrix[c]![t]).length]));
-    const winner = [...ok].sort((a, b) => scores[b]! - scores[a]! || (info[a]!.attempts ?? 99) - (info[b]!.attempts ?? 99) || ids.indexOf(a) - ids.indexOf(b))[0]!;
-    // Tie on score and attempts between a right and a wrong candidate cannot be told apart by tests; the order then decides.
-    const selection: Selection = { winner, scores, matrix, candidates: info };
+    // A suite weighs as many candidates as pass it: one that every candidate fails carries no signal.
+    const weights = Object.fromEntries(ok.map((t) => [t, ok.filter((c) => matrix[c]![t]).length]));
+    const scores = Object.fromEntries(ok.map((c) => [c, ok.filter((t) => matrix[c]![t]).reduce((n, t) => n + weights[t]!, 0)]));
+    const rank = (id: string) => ({ verified: 0, partial: 1, unverified: 2 })[info[id]!.support as "verified"] ?? 1;
+    const winner = [...ok].sort((a, b) => scores[b]! - scores[a]! || rank(a) - rank(b) || (info[a]!.attempts ?? 99) - (info[b]!.attempts ?? 99) || ids.indexOf(a) - ids.indexOf(b))[0]!;
+    // Tie on score, support and attempts between a right and a wrong candidate cannot be told apart by tests; the order then decides.
+    const selection: Selection = { winner, scores, weights, matrix, candidates: info };
     writeFileSync(join(runDir, "candidates.json"), JSON.stringify(selection, null, 2) + "\n");
 
     // Apply the winner, then the other candidates' tests that pass on it (never overwriting the winner's files).

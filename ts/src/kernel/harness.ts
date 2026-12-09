@@ -48,18 +48,69 @@ export type GuardDecision = { deny?: string };
  */
 export type Guard<I = any, C extends Record<string, unknown> = any, S = any> = (call: ToolCallPart, s: SessionContext<I, C, S>) => GuardDecision | Promise<GuardDecision>;
 
-/** A gate's verdict. `evidence` is journaled in the `verify.result` event; `feedback` goes back to the agent. */
-export type GateResult = { pass: true; evidence?: Record<string, unknown> } | { pass: false; feedback: string; evidence?: Record<string, unknown> };
+/**
+ * A gate's verdict. `evidence` is journaled in the `verify.result` event; `feedback` goes back to the agent.
+ *
+ * A failure says how much it can be trusted (doc 22):
+ * - `hard` (the gate's default unless it says otherwise): objective evidence the work is wrong, such as no
+ *   diff, a path that does not exist, or tests that passed before the change now failing. It blocks: the
+ *   phase retries, and when attempts run out the best attempt with no hard failure is submitted, or the run fails.
+ * - soft (`hard: false`): evidence the model produced or that may itself be wrong, such as the model's own
+ *   tests, a claimed reproduction, or a quote that did not verify. It earns feedback and a limited
+ *   number of retries; then the best attempt is submitted with a lower support label. It never fails a run.
+ * - `inconclusive`: the check could not run (missing dependency, wrong command, timeout). It neither passes
+ *   nor fails the work: the verdict is journaled, the support label drops, the remaining gates run.
+ *
+ * `kind` classifies the failure (`no_diff`, `broken_test`, …): escalation and calibration key on it.
+ */
+export type GateResult =
+  | { pass: true; evidence?: Record<string, unknown>; notes?: string[] }
+  | { pass: false; feedback: string; evidence?: Record<string, unknown>; kind?: string; hard?: boolean; inconclusive?: boolean };
 
 /**
  * Verification that must pass before a phase completes. Runs after the
- * submission is schema-valid; gates run in order and the first failure ends
- * the attempt. Side effects (running tests, reading the tree) go through
- * `s.step`, so they are journaled and never repeated on replay.
+ * submission is schema-valid; gates run in order. A hard failure ends the
+ * attempt; soft failures and inconclusive checks let the later gates run.
+ * Side effects (running tests, reading the tree) go through `s.step`, so they
+ * are journaled and never repeated on replay.
  */
 export type Gate<I = any, C extends Record<string, unknown> = any, S = any, P = any> = {
   id: string;
+  /** Whether this gate's failures block (default true). A result's own `hard` overrides it. */
+  hard?: boolean;
   check: (s: SessionContext<I, C, S>, payload: P) => Promise<GateResult>;
+};
+
+/**
+ * How well the accepted submission of a phase is supported by its checks.
+ * `verified`: every gate passed. `partial`: no hard failure, but a soft check failed or could not run, or a
+ * decider accepted a failure. `unverified`: submitted as the best attempt after its retries ran out.
+ */
+export type Support = "verified" | "partial" | "unverified";
+
+/** What the kernel tells a phase's `escalate` hook about a repeated rejection. */
+export type Escalation = {
+  gate: string;
+  kind: string;
+  hard: boolean;
+  /** How many times this gate failed with this kind in this phase entry (2 on the first escalation). */
+  count: number;
+  /** The gate's own feedback for this failure. */
+  feedback: string;
+};
+
+/**
+ * Gate calibration (doc 22 §5): a check whose rejections were mostly wrong in past runs is demoted
+ * to advisory, so its failures are journaled but neither block nor retry. Precision per (gate, kind)
+ * comes from memory: labelled offline replays (`harnesskit memory calibrate`) and this harness's runs.
+ */
+export type CheckPolicy = {
+  /** Rejections needed before a (gate, kind) can be demoted. Default 8. */
+  minSamples?: number;
+  /** Demote when the share of rejections of truly wrong work is below this. Default 0.5. */
+  minPrecision?: number;
+  /** Write each run's verdicts to memory when the run ends (live memory only). Default true. */
+  record?: boolean;
 };
 
 /** The structured output that ends a phase. The schema is the submit tool's input schema (an object). */
@@ -102,6 +153,21 @@ export type AgentPhase<I = any, C extends Record<string, unknown> = any, S = any
   budgets: Budgets | ((profile: Profile, s: SessionContext<I, C, S>) => Budgets);
   /** Failure message when `maxAttempts` attempts failed their gates. */
   exhausted?: (s: SessionContext<I, C, S>) => string;
+  /**
+   * When retries run out (`maxAttempts`, or `softRetries` for soft failures), submit the best attempt
+   * instead of failing: the one with no hard failure and the fewest soft ones (the latest on a tie).
+   * `"latest"`: only the latest attempt can be submitted (its state lives in the work tree, e.g. code).
+   * `false`: fail as before. Default `"best"`.
+   */
+  submitBest?: "best" | "latest" | false;
+  /** Feedback rounds for soft failures in one phase entry before the best attempt is submitted. Default 2. */
+  softRetries?: number;
+  /**
+   * The second and later rejection with the same gate and kind: return a different action for the
+   * agent (re-localize, switch to the issue's reproduction, …). Undefined keeps the kernel's generic
+   * "change approach" text. The gate's feedback is still included.
+   */
+  escalate?: (s: SessionContext<I, C, S>, e: Escalation) => string | undefined;
   /** Record the accepted submission (case file, recipe state). Runs after every gate passed. */
   accept?: (s: SessionContext<I, C, S>, payload: P) => void | Promise<void>;
   /** Choose the next phase. Throw `PhaseFailed` to end the run as failed. */
@@ -200,6 +266,8 @@ export type HarnessSpec<I, C extends Record<string, unknown>, S> = {
   skills?: SkillsSpec;
   /** Project and procedural memory: journaled reads (`s.memory`), `memory_search` / `memory_note` tools, playbook bullets in the context. */
   memory?: MemorySpec;
+  /** Gate calibration from memory (needs `memory`). Default on with the CheckPolicy defaults; `false` turns it off. */
+  checks?: CheckPolicy | false;
   /** ContextEngine settings for the embedded driver. */
   context?: ContextSpec;
   /** ToolRouter settings for the embedded driver. */
@@ -266,6 +334,11 @@ export interface SessionContext<I = any, C extends Record<string, unknown> = any
   step<T>(name: string, input: unknown, fn: (key: string) => Promise<T>, opts: { effect: Effect } & Partial<ActivityOptions<T>>): Promise<T>;
   /** Record a gate verdict from a code phase (agent-phase gates are recorded by the kernel). */
   verdict(gate: string, pass: boolean, evidence?: Record<string, unknown>, phase?: string): void;
+  /**
+   * How well the submission being accepted (in `accept` and `next`) or last accepted for `phase`
+   * (a label) is supported by its gates. Undefined before any acceptance of that phase.
+   */
+  support(phase?: string): Support | undefined;
   /** Journal a domain event (approvals, delegation, memory). Lifecycle events (run, phase, tool, activity, verify, case) belong to the kernel. */
   event(type: DomainEvent, data: Record<string, unknown>): void;
   /** Ask the run's decider (`spec.decisions`) at a decision point, journaled. Undefined: no decider or no answer (use the default). */

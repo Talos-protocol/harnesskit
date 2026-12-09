@@ -246,6 +246,8 @@ export class MemoryApi {
       order?: "newest" | "feedback";
       asOf?: number;
       limit?: number;
+      /** Return each item's `detail`. */
+      includeDetail?: boolean;
     } = {},
   ): Promise<MemoryHit[]> {
     const r = await this.t.request<{ items: MemoryHit[] }>(
@@ -260,6 +262,7 @@ export class MemoryApi {
         order: q.order,
         as_of: q.asOf,
         limit: q.limit,
+        include_detail: q.includeDetail,
       }),
     );
     return r.items;

@@ -42,6 +42,8 @@ import type { Redactor } from "../../runtime/redact.ts";
 import type { Sandbox } from "../../sandbox/sandbox.ts";
 import { codeTools, tail, type ReadTracker } from "../../tools/code.ts";
 import { citedPath, gates } from "../../verify/index.ts";
+import { classifyFailure, describeFailure, type FailureReport } from "../../verify/failures.ts";
+import { changedUnits, testReach, unitsAtFrames } from "../../verify/engine-checks.ts";
 import { RECIPE_MEMORY_MODE } from "../platform.ts";
 import * as P from "./prompts.ts";
 
@@ -149,9 +151,9 @@ export type CodingCase = {
   baseline?: { exit_code: number; output: string };
   localization?: Localization;
   spec?: Spec & { gate: string };
-  implementation?: { summary: string; attempts: number };
-  /** Adaptive strategy: the tests the accepted change is mapped to, and the command that runs them. */
-  solution?: { test_files: string[]; command: string; requirements: { requirement: string; test: string }[] };
+  implementation?: { summary: string; attempts: number; support?: string };
+  /** Adaptive strategy: the tests the accepted change is mapped to, the command that runs them, and how well the checks support it. */
+  solution?: { test_files: string[]; command: string; requirements: { requirement: string; test: string }[]; support?: string };
   reviews?: { round: number; lens: string; verdict: string; issues: Issue[] }[];
   result?: { outcome: "success" | "failed" | "abandoned"; reason?: string; commits: string[] };
 };
@@ -187,6 +189,12 @@ export type CodingState = {
   implSummary: string;
   /** Implementation attempts across every entry into the implement phase. */
   attempts: number;
+  /** Adaptive strategy: the work tree before the run (`refs/harnesskit/<run>/start`; null without git), what test validity runs against. */
+  startRef: string | null;
+  /** The last solution attempt's changed files and mapped-test result, shared by the solution gates of one attempt. */
+  solution: { changed: string[]; diff: string; tests: Record<string, string>; mapped: { exit_code: number; output: string; failure?: FailureReport } | null };
+  /** The test command came from memory (an earlier run), not from detection or the input. */
+  rememberedTest: boolean;
   /** What follows an accepted implementation: the next review round, or another commit round after hook feedback. */
   resume: "review" | "commit";
   round: number;
@@ -304,7 +312,7 @@ const implementationGate: Gate<CodingInput, CodingCase, CodingState, { summary: 
             await restoreProtected(s.sandbox, protectBase, tampered);
           }
         }
-        const none = { exit_code: 0, stdout: "", stderr: "" };
+        const none = { exit_code: 0, stdout: "", stderr: "", timed_out: false };
         const specRun = spec ? await s.sandbox.exec(spec.command) : none;
         const full = commands.test ? await s.sandbox.exec(commands.test) : none;
         const lint = commands.lint ? await s.sandbox.exec(commands.lint) : none;
@@ -312,6 +320,8 @@ const implementationGate: Gate<CodingInput, CodingCase, CodingState, { summary: 
           spec: specRun.exit_code,
           full: full.exit_code,
           lint: lint.exit_code,
+          spec_failure: specRun.exit_code !== 0 ? classify(s, specRun) : null,
+          full_failure: full.exit_code !== 0 ? classify(s, full) : null,
           output: s.redact(tail([specRun.stdout, specRun.stderr, full.stdout, full.stderr, lint.stdout, lint.stderr].join("\n"), 3000)),
           tampered,
         };
@@ -319,34 +329,70 @@ const implementationGate: Gate<CodingInput, CodingCase, CodingState, { summary: 
       { effect: "sandbox" },
     );
     const tampered = g.tampered ?? [];
-    const pass = tampered.length === 0 && g.spec === 0 && (baseline.exit_code !== 0 || g.full === 0) && g.lint === 0;
-    const evidence = { exit_codes: { spec: g.spec, full: g.full, lint: g.lint }, ...(tampered.length ? { tampered } : {}) };
+    const suite = judgeSuite({ baseline, preexisting: s.state.preexisting }, { exit_code: g.full, ...(g.full_failure ? { failure: g.full_failure } : {}) });
+    const pass = tampered.length === 0 && g.spec === 0 && suite.ok && g.lint === 0;
+    const evidence = { exit_codes: { spec: g.spec, full: g.full, lint: g.lint }, ...(tampered.length ? { tampered } : {}), ...(g.spec_failure ? { spec_failure: g.spec_failure.class } : {}), ...(!suite.ok ? { suite: suite.kind } : {}) };
     if (pass) return { pass: true, evidence };
     const tamperNote = tampered.length
       ? `Protected test files were changed (${tampered.map((t) => `${t.path}: ${t.status}`).join(", ")}). They have been restored to the spec version. Change the implementation, not the tests.\n`
       : "";
-    return { pass: false, evidence, feedback: `${tamperNote}Verification failed (spec exit ${g.spec}, full suite exit ${g.full}, lint exit ${g.lint}).\nOutput:\n${g.output}\nFix the problem, then submit again.` };
+    const feedback = `${tamperNote}Verification failed (spec exit ${g.spec}, full suite exit ${g.full}, lint exit ${g.lint}).\nOutput:\n${g.output}\nFix the problem, then submit again.`;
+    // Objective failures block: tampering, a regression in tests that passed before, code that does not parse.
+    if (tampered.length) return { pass: false, hard: true, kind: "tampered", evidence, feedback };
+    if (!suite.ok && suite.hard) return { pass: false, hard: true, kind: suite.kind, evidence, feedback };
+    if (g.spec_failure?.class === "syntax_error_in_code") return { pass: false, hard: true, kind: "syntax_error_in_code", evidence, feedback };
+    // The spec is the model's own test (checked to fail on the original code); lint may have failed before the run.
+    if (g.spec !== 0) {
+      if (g.spec_failure?.inconclusive) return { pass: false, inconclusive: true, kind: g.spec_failure.class, evidence, feedback };
+      return { pass: false, hard: false, kind: g.spec_failure?.class === "broken_test" ? "broken_test" : "spec_fails", evidence, feedback };
+    }
+    if (!suite.ok) return suite.inconclusive ? { pass: false, inconclusive: true, kind: suite.kind, evidence, feedback } : { pass: false, hard: false, kind: suite.kind, evidence, feedback };
+    return { pass: false, hard: false, kind: "lint", evidence, feedback };
   },
 };
 
 type Solution = { summary: string; requirements: { requirement: string; test: string }[]; test_files: string[]; command: string };
 
+/** Classify a failing run for this workspace: local modules are the repository's own top-level files and packages. */
+function classify(s: S, r: { exit_code: number; stdout: string; stderr: string; timed_out: boolean }): FailureReport {
+  return classifyFailure(r, { isTest: isTestPath, isLocalModule: (m) => s.sandbox.exists(`${m}.py`) || s.sandbox.exists(m) || s.sandbox.exists(`src/${m}`), root: s.sandbox.root });
+}
+
 /**
- * The adaptive strategy's outcome check. The change is real (a non-empty diff
- * outside harness files); every requirement the model lists names a test that
- * exists in the test files it lists; the mapped tests, the full suite (when it
- * passed at baseline) and lint pass. Process is not checked, only results.
+ * Judge the full test command against the baseline. Only tests that existed before the run count
+ * as objective: when they fail after passing at baseline, that is a regression (hard). Failures
+ * only in tests the run added are the model's own tests (soft); a suite that could not run is
+ * inconclusive. Without attribution (the runner names no failing files) the failure is soft.
  */
-const solutionGate: Gate<CodingInput, CodingCase, CodingState, Solution> = {
-  id: "solution",
+export function judgeSuite(
+  st: Pick<CodingState, "baseline" | "preexisting">,
+  r: { exit_code: number; failure?: FailureReport },
+): { ok: true } | { ok: false; hard: boolean; inconclusive: boolean; kind: string; why: string } {
+  if (r.exit_code === 0 || st.baseline.exit_code !== 0) return { ok: true };
+  const f = r.failure;
+  if (f?.inconclusive) return { ok: false, hard: false, inconclusive: true, kind: f.class, why: describeFailure(f) };
+  if (f?.class === "syntax_error_in_code") return { ok: false, hard: true, inconclusive: false, kind: "syntax_error_in_code", why: describeFailure(f) };
+  const pre = new Set(st.preexisting.map((p) => p.replace(/^\.\//, "")));
+  const files = f?.failed_files ?? [];
+  const regressed = files.filter((p) => pre.has(p) || [...pre].some((q) => q.endsWith(`/${p}`)));
+  if (regressed.length) return { ok: false, hard: true, inconclusive: false, kind: "regression", why: `tests that passed before the change now fail: ${regressed.join(", ")}` };
+  if (files.length) return { ok: false, hard: false, inconclusive: false, kind: "new_tests_fail", why: `only tests added in this run fail (${files.join(", ")})` };
+  return { ok: false, hard: false, inconclusive: false, kind: "suite_fails", why: f ? describeFailure(f) : "the full suite fails" };
+}
+
+/** `solution.diff` (hard): the change is real, a non-empty diff outside harness files. */
+const diffGate: Gate<CodingInput, CodingCase, CodingState, Solution> = {
+  id: "solution.diff",
+  hard: true,
   async check(s, out) {
     const st = s.state;
     st.attempts++;
     const g = await s.step(
-      "gate.solution",
-      { attempt: st.attempts, command: out.command, test_files: out.test_files },
+      "gate.solution.diff",
+      { attempt: st.attempts, test_files: out.test_files },
       async () => {
-        const diff = await s.sandbox.exec(`git add -A -N -- . && ${unstageManaged()} && git diff --name-only ${taskPathspec()}`);
+        const names = await s.sandbox.exec(`git add -A -N -- . && ${unstageManaged()} && git diff --name-only ${taskPathspec()}`);
+        const diff = await s.sandbox.exec(`git diff -U0 ${taskPathspec()}`);
         const tests: Record<string, string> = {};
         for (const f of out.test_files) {
           try {
@@ -355,37 +401,170 @@ const solutionGate: Gate<CodingInput, CodingCase, CodingState, Solution> = {
             tests[f] = "";
           }
         }
-        const none = { exit_code: 0, stdout: "", stderr: "" };
-        const mapped = out.command.trim() ? await s.sandbox.exec(out.command) : { exit_code: 1, stdout: "", stderr: "no test command given" };
+        return { changed: names.stdout.split("\n").filter(Boolean), diff: diff.stdout.slice(0, 200_000), tests };
+      },
+      { effect: "sandbox" },
+    );
+    st.solution = { changed: g.changed, diff: g.diff, tests: g.tests, mapped: null };
+    if (g.changed.length === 0) return { pass: false, kind: "no_diff", evidence: { changed: 0 }, feedback: "Nothing changed: the work tree has no diff. Make the change, then submit." };
+    return { pass: true, evidence: { changed: g.changed.length } };
+  },
+};
+
+/** `solution.suite`: the repository's own tests (regressions are hard) and lint (soft: it may have failed before). */
+const suiteGate: Gate<CodingInput, CodingCase, CodingState, Solution> = {
+  id: "solution.suite",
+  async check(s, out) {
+    const st = s.state;
+    const g = await s.step(
+      "gate.solution.suite",
+      { attempt: st.attempts },
+      async () => {
+        const none = { exit_code: 0, stdout: "", stderr: "", timed_out: false };
         const full = st.commands.test && st.commands.test !== out.command ? await s.sandbox.exec(st.commands.test) : none;
         const lint = st.commands.lint ? await s.sandbox.exec(st.commands.lint) : none;
         return {
-          changed: diff.stdout.split("\n").filter(Boolean),
-          tests,
-          mapped: mapped.exit_code,
           full: full.exit_code,
           lint: lint.exit_code,
-          output: s.redact(tail([mapped.stdout, mapped.stderr, full.stdout, full.stderr, lint.stdout, lint.stderr].join("\n"), 3000)),
+          failure: full.exit_code !== 0 ? classify(s, full) : null,
+          output: s.redact(tail([full.stdout, full.stderr, lint.stdout, lint.stderr].join("\n"), 3000)),
         };
       },
       { effect: "sandbox" },
     );
+    const evidence = { exit_codes: { full: g.full, lint: g.lint }, ...(g.failure ? { failure: g.failure.class } : {}) };
+    const j = judgeSuite(st, { exit_code: g.full, ...(g.failure ? { failure: g.failure } : {}) });
+    // Failures only in the run's own tests are solution.tests' to judge, not a second verdict here.
+    if (!j.ok && j.kind === "new_tests_fail") return { pass: true, evidence: { ...evidence, note: j.why } };
+    if (!j.ok) {
+      const feedback = `The full test suite fails: ${j.why}.\nOutput:\n${g.output}\nFix this, then call submit_solution again.`;
+      if (j.inconclusive) return { pass: false, inconclusive: true, kind: j.kind, evidence, feedback };
+      return { pass: false, hard: j.hard, kind: j.kind, evidence, feedback };
+    }
+    if (g.lint !== 0) return { pass: false, hard: false, kind: "lint", evidence, feedback: `Lint fails (exit ${g.lint}).\nOutput:\n${g.output}\nFix what your change introduced, then call submit_solution again.` };
+    return { pass: true, evidence };
+  },
+};
+
+/**
+ * `solution.tests` (soft): the model's own tests. Every requirement names a test in the listed
+ * files, and the mapped command passes. A failure is classified: a broken test (it cannot import,
+ * names something undefined) is the test's fault; a failure inside the changed code is evidence
+ * against the code. Both are soft, since the model wrote the tests; a command that cannot run is
+ * inconclusive.
+ */
+const testsGate: Gate<CodingInput, CodingCase, CodingState, Solution> = {
+  id: "solution.tests",
+  hard: false,
+  async check(s, out) {
+    const st = s.state;
     const problems: string[] = [];
-    if (g.changed.length === 0) problems.push("Nothing changed: the work tree has no diff. Make the change, then submit.");
-    const missingFiles = out.test_files.filter((f) => !g.tests[f]);
+    const tests = st.solution.tests;
+    const missingFiles = out.test_files.filter((f) => !tests[f]);
     if (out.test_files.length === 0) problems.push("test_files is empty: list the test files that check this change (write them if none exist).");
     if (missingFiles.length) problems.push(`These test files do not exist or are empty: ${missingFiles.join(", ")}.`);
-    const allTests = Object.values(g.tests).join("\n");
+    const allTests = Object.values(tests).join("\n");
     if (out.requirements.length === 0) problems.push("requirements is empty: list each requirement of the task with the test that checks it.");
     const unmapped = out.requirements.filter((r) => !r.test.trim() || !allTests.includes(r.test.trim()));
     if (unmapped.length) problems.push(`These requirements name a test that is not in the listed test files (give the test's exact name as written there, or write the test): ${unmapped.map((r) => `"${r.requirement}" → "${r.test}"`).join("; ")}.`);
-    const testsOk = g.mapped === 0 && (st.baseline.exit_code !== 0 || g.full === 0) && g.lint === 0;
-    if (!testsOk) problems.push(`Tests fail (mapped tests exit ${g.mapped}, full suite exit ${g.full}, lint exit ${g.lint}).\nOutput:\n${g.output}`);
-    const evidence = { exit_codes: { mapped: g.mapped, full: g.full, lint: g.lint }, changed: g.changed.length, requirements: out.requirements.length, unmapped: unmapped.length };
+    const g = await s.step(
+      "gate.solution.tests",
+      { attempt: st.attempts, command: out.command },
+      async () => {
+        const r = out.command.trim() ? await s.sandbox.exec(out.command) : { exit_code: 127, stdout: "", stderr: "no test command given", timed_out: false };
+        const failure = r.exit_code !== 0 ? classify(s, r) : null;
+        const frames = failure ? ((await unitsAtFrames(s.sandbox.root, failure.frames.slice(-6))) ?? null) : null;
+        return { exit_code: r.exit_code, failure, frames: frames?.map((f) => ({ path: f.path, line: f.line, ...(f.unit ? { unit: f.unit.id } : {}) })) ?? null, output: s.redact(tail(r.stdout + r.stderr, 3000)) };
+      },
+      { effect: "sandbox" },
+    );
+    st.solution.mapped = { exit_code: g.exit_code, output: g.output, ...(g.failure ? { failure: g.failure } : {}) };
+    const evidence = { exit_code: g.exit_code, requirements: out.requirements.length, unmapped: unmapped.length, ...(g.failure ? { failure: g.failure.class, frames: g.frames ?? [] } : {}) };
+    if (g.failure?.inconclusive) {
+      return { pass: false, inconclusive: true, kind: g.failure.class, evidence, feedback: `Your test command could not check the change: ${describeFailure(g.failure)}.` };
+    }
+    let kind = problems.length ? "unmapped" : "passed";
+    if (g.failure) {
+      const where = (g.frames ?? []).filter((f) => f.unit).at(-1);
+      const place = where ? ` (in ${where.unit}${isTestPath(where.path) ? ", a test file" : ""})` : "";
+      if (g.failure.class === "syntax_error_in_code") {
+        return { pass: false, hard: true, kind: "syntax_error_in_code", evidence, feedback: `The code does not parse: ${describeFailure(g.failure)}.\nOutput:\n${g.output}\nFix it, then call submit_solution again.` };
+      }
+      kind = g.failure.class === "broken_test" ? "broken_test" : "model_tests_fail";
+      problems.push(
+        g.failure.class === "broken_test"
+          ? `Your test is broken, not the code: ${describeFailure(g.failure)}${place}. Fix the test (imports, names, fixtures), not the implementation.\nOutput:\n${g.output}`
+          : `Your tests fail: ${describeFailure(g.failure)}${place}. Check whether the code or the test's expectation is wrong before changing either.\nOutput:\n${g.output}`,
+      );
+    }
     if (problems.length === 0) return { pass: true, evidence };
-    return { pass: false, evidence, feedback: `${problems.join("\n")}\nFix this, then call submit_solution again.` };
+    return { pass: false, kind, evidence, feedback: `${problems.join("\n")}\nFix this, then call submit_solution again.` };
   },
 };
+
+/**
+ * `solution.validity` (inconclusive only, never blocks): tests that pass on the original code prove
+ * nothing about the change, and tests that do not reach the changed code do not check it. Either
+ * lowers the support label; the agent is told once.
+ */
+const validityGate: Gate<CodingInput, CodingCase, CodingState, Solution> = {
+  id: "solution.validity",
+  hard: false,
+  async check(s, out) {
+    const st = s.state;
+    if (!st.solution.mapped || st.solution.mapped.exit_code !== 0 || !out.command.trim()) return { pass: true, evidence: { skipped: "tests do not pass yet" } };
+    const testFiles = Object.keys(st.solution.tests).filter((f) => st.solution.tests[f]);
+    const g = await s.step(
+      "gate.solution.validity",
+      { attempt: st.attempts, command: out.command, start: st.startRef },
+      async () => {
+        let original: { exit_code: number; failure: FailureReport | null } | null = null;
+        if (st.startRef && testFiles.length) {
+          // The model's tests on the code as it was before the run: a scratch copy of the start snapshot plus the test files.
+          const files = testFiles.map(shellArg).join(" ");
+          const r = await s.sandbox.exec(
+            `d="$(mktemp -d)" && git archive ${shellArg(st.startRef)} | tar -x -C "$d" && tar -cf - -- ${files} | tar -x -C "$d" && (cd "$d" && ${out.command}); ec=$?; rm -rf "$d"; exit $ec`,
+            { timeoutMs: 120_000 },
+          );
+          original = { exit_code: r.exit_code, failure: r.exit_code !== 0 ? classify(s, r) : null };
+        }
+        const changed = await changedUnits(s.sandbox.root, st.solution.diff, isTestPath);
+        const reach = changed && changed.length ? await testReach(s.sandbox.root, changed, st.solution.tests) : undefined;
+        return { original, reach: reach ?? null };
+      },
+      { effect: "sandbox" },
+    );
+    const evidence: Record<string, unknown> = { ...(g.original ? { original_exit: g.original.exit_code, ...(g.original.failure ? { original_failure: g.original.failure.class } : {}) } : {}), ...(g.reach ? { reach: g.reach } : {}) };
+    if (g.original && g.original.exit_code === 0) {
+      return { pass: false, inconclusive: true, kind: "vacuous_tests", evidence, feedback: "Your tests also pass on the original code, so they do not show that the change works." };
+    }
+    if (g.original?.failure?.inconclusive) return { pass: false, inconclusive: true, kind: `original_${g.original.failure.class}`, evidence, feedback: "Your tests could not run on the original code." };
+    if (g.reach && g.reach.reached.length === 0 && g.reach.unreached.length > 0) {
+      return { pass: false, inconclusive: true, kind: "uncovered_change", evidence, feedback: `Your tests do not reach the changed code (${g.reach.unreached.slice(0, 5).join(", ")}).` };
+    }
+    return { pass: true, evidence };
+  },
+};
+
+/**
+ * Classified escalation (doc 22 §5): from the second rejection of the same kind, a different action
+ * instead of the same feedback again. After the soft retries, the latest attempt is submitted.
+ */
+const SOLVE_ESCALATION: Record<string, (s: S, count: number) => string> = {
+  model_tests_fail: () =>
+    "[harness] Your code and your own tests have disagreed twice. Stop editing the implementation for a moment: re-read the task statement and decide, for the failing assertion, whether the expected value follows from the task. If it does not, the test is wrong: fix the test. If it does, use code_index (command expand) on the function under test to see what it calls before changing it.",
+  broken_test: () =>
+    "[harness] Your test is still broken before it reaches the code. Run only that test file, read the first error, and fix the test's imports, names or fixtures. Do not change the implementation for this.",
+  regression: () =>
+    "[harness] Tests that passed before your change still fail. Use code_index (command expand, direction in) on what the failing test calls to see which of your edits it reaches, then redo that part differently; do not edit the existing tests.",
+  unmapped: () =>
+    "[harness] The requirement-to-test mapping is still off. Open each listed test file and copy the test function names exactly as defined there into `requirements[].test`.",
+  no_diff: () => "[harness] You submitted twice without a change in the work tree. Make the edit with code_edit or code_create, then submit.",
+  syntax_error_in_code: () => "[harness] The code still does not parse. View the file around the reported line and fix the syntax before anything else.",
+};
+
+/** The adaptive strategy's outcome checks, in order: the diff (hard), the repository's suite, the model's tests, their validity. */
+const solutionGates = [diffGate, suiteGate, testsGate, validityGate];
 
 /* --------------------------------- phases ---------------------------------- */
 
@@ -512,6 +691,9 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
     implBase: "",
     implSummary: "",
     attempts: 0,
+    startRef: null,
+    solution: { changed: [], diff: "", tests: {}, mapped: null },
+    rememberedTest: false,
     resume: "review",
     round: 0,
     lenses: [],
@@ -539,16 +721,32 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
     caseView: ({ baseline, ...rest }) => ({ ...rest, ...(baseline ? { baseline: { exit_code: (baseline as { exit_code: number }).exit_code } } : {}) }),
   },
 
-  // P1 Bootstrap (code): commands, baseline, repository map, the tests that exist before the run (kernel library).
-  setup: phases.bootstrap<CodingInput, CodingCase, CodingState>({
-    commands: (s) => s.input.commands,
-    into(s, r) {
-      s.state.commands = r.commands;
-      s.state.baseline = r.baseline;
-      s.state.map = r.map;
-      s.state.preexisting = r.testFiles;
-    },
-  }).setup,
+  // P1 Bootstrap (code): commands (a test command remembered from an earlier run when none is detected),
+  // baseline, repository map, the tests that exist before the run (kernel library). The adaptive strategy
+  // also snapshots the work tree, which test validity runs the model's tests against.
+  async setup(s) {
+    let remembered: string | undefined;
+    await phases
+      .bootstrap<CodingInput, CodingCase, CodingState>({
+        commands: (s) => s.input.commands,
+        fallback: async (s) => {
+          if (s.memory.mode === "off") return undefined;
+          remembered = await s.memory.facts.get("test_command");
+          return remembered ? { test: remembered } : undefined;
+        },
+        into(s, r) {
+          s.state.commands = r.commands;
+          s.state.baseline = r.baseline;
+          s.state.map = r.map;
+          s.state.preexisting = r.testFiles;
+        },
+      })
+      .setup(s);
+    s.state.rememberedTest = remembered !== undefined && s.state.commands.test === remembered && !s.input.commands?.test;
+    if (s.input.strategy === "adaptive") {
+      s.state.startRef = await s.step("solve.snapshot", null, async () => snapshotWorkspace(s.sandbox, `${s.runId}/start`), { effect: "sandbox" });
+    }
+  },
 
   start: (s) => (s.input.strategy === "adaptive" ? "solve" : "intake"),
 
@@ -573,16 +771,29 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
           required: ["summary", "requirements", "test_files", "command"],
         },
       },
-      gates: [solutionGate],
+      gates: solutionGates,
       budgets: (_profile, s) => ({ maxSteps: 60, maxAttempts: Math.max(4, maxVerify(s)) }),
       exhausted: (s) => `the solution still fails its checks after ${Math.max(4, maxVerify(s))} attempts`,
-      accept(s, out: Solution) {
+      // The work lives in the tree, so only the latest attempt can be submitted; soft failures (the model's own tests) never fail the run.
+      submitBest: "latest",
+      escalate: (s, e) => SOLVE_ESCALATION[e.kind]?.(s, e.count),
+      async accept(s, out: Solution) {
         const st = s.state;
         const summary = out.summary.trim().split("\n")[0]!.slice(0, 120) || "change";
+        const support = s.support();
         st.intake = { task_type: "other", summary, requirements: out.requirements.map((r) => r.requirement), mentioned_files: [], difficulty: "medium", intent: out.summary, assumptions: [] };
         st.implSummary = out.summary;
-        s.case.set("implementation", { summary: out.summary, attempts: st.attempts });
-        s.case.set("solution", { test_files: out.test_files, command: out.command, requirements: out.requirements });
+        s.case.set("implementation", { summary: out.summary, attempts: st.attempts, ...(support ? { support } : {}) });
+        s.case.set("solution", { test_files: out.test_files, command: out.command, requirements: out.requirements, ...(support ? { support } : {}) });
+        // Remember a test command that worked when the repository has none we can detect.
+        if (!st.commands.test && st.solution.mapped?.exit_code === 0 && out.command.trim() && s.memory.mode === "live") {
+          await s.step(
+            "memory.facts.test_command",
+            { command: out.command },
+            async () => (await s.memory.facts.set("test_command", out.command.trim(), { run_id: s.runId, source: "agent", evidence: [`run:${s.runId}`, `exit 0: ${out.command.trim()}`], ts: new Date().toISOString() })).status,
+            { effect: "idempotent_external" },
+          );
+        }
       },
       next: () => "finalize",
     },
@@ -731,9 +942,11 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
       gates: [implementationGate],
       budgets: (_profile, s) => ({ maxSteps: 30, maxAttempts: maxVerify(s) }),
       exhausted: (s) => `verification still failing after ${maxVerify(s)} attempts`,
+      submitBest: "latest",
       accept(s, out: { summary: string }) {
         s.state.implSummary = out.summary;
-        s.case.set("implementation", { summary: out.summary, attempts: s.state.attempts });
+        const support = s.support();
+        s.case.set("implementation", { summary: out.summary, attempts: s.state.attempts, ...(support ? { support } : {}) });
       },
       next: (s) => (s.state.resume === "commit" ? "commit" : "review"),
     },
@@ -787,17 +1000,19 @@ export const codingHarness = defineHarness<CodingInput, CodingCase, CodingState>
           "finalize.verify",
           null,
           async () => {
-            const r = test ? await s.sandbox.exec(test) : { exit_code: 0, stdout: "", stderr: "" };
+            const r = test ? await s.sandbox.exec(test) : { exit_code: 0, stdout: "", stderr: "", timed_out: false };
             const probes = await s.sandbox.exec(`git diff ${taskPathspec()} | grep -n '\\[DEBUG-' || true`);
-            return { exit_code: r.exit_code, probes: s.redact(probes.stdout.trim()) };
+            return { exit_code: r.exit_code, failure: r.exit_code !== 0 ? classify(s, r) : null, probes: s.redact(probes.stdout.trim()) };
           },
           { effect: "sandbox" },
         );
         // shared/verification-before-done: what passed at baseline passes now, and no tagged probe is left.
-        const testsOk = !(st.baseline.exit_code === 0 && final.exit_code !== 0);
-        s.verdict("finalize.tests", testsOk, { command: test, exit_code: final.exit_code, baseline_exit_code: st.baseline.exit_code });
+        // Only a regression in tests that existed before the run fails it; the run's own tests failing lowers its support.
+        const suite = judgeSuite(st, { exit_code: final.exit_code, ...(final.failure ? { failure: final.failure } : {}) });
+        const testsOk = suite.ok;
+        s.verdict("finalize.tests", testsOk, { command: test, exit_code: final.exit_code, baseline_exit_code: st.baseline.exit_code, ...(!suite.ok ? { kind: suite.kind, hard: suite.hard, ...(suite.inconclusive ? { status: "inconclusive" } : {}) } : {}) });
         s.verdict("finalize.probes", !final.probes, final.probes ? { probes: final.probes } : {});
-        if (!testsOk) throw new PhaseFailed("finalize", "full test suite fails");
+        if (!suite.ok && suite.hard) throw new PhaseFailed("finalize", `full test suite fails: ${suite.why}`);
         if (final.probes) throw new PhaseFailed("finalize", `debug probes left in the diff:\n${final.probes}`);
         return s.input.commit === false ? DONE : "commit";
       },

@@ -254,7 +254,14 @@ test("adaptive strategy: one solve phase (no intake, localize, specify or review
   const events = new FileJournalStore(join(repo, ".harness/runs/adaptive/journal.jsonl")).load();
   assert.deepEqual([...new Set(events.filter((e) => e.type === "phase.started").map((e) => e.data["phase"]))], ["solve"], "the only model phase");
   assert.ok(events.some((e) => e.type === "verify.result" && e.data["gate"] === "finalize.tests" && e.data["pass"] === true), "finalize still runs the full suite");
-  assert.ok(events.some((e) => e.type === "verify.result" && e.data["gate"] === "solution" && e.data["pass"] === true));
+  for (const gate of ["solution.diff", "solution.suite", "solution.tests", "solution.validity"]) {
+    assert.ok(events.some((e) => e.type === "verify.result" && e.data["gate"] === gate && e.data["pass"] === true), `${gate} passed`);
+  }
+  // Test validity ran the model's test on the original code (it failed there) and found that it reaches add().
+  const validity = events.find((e) => e.type === "verify.result" && e.data["gate"] === "solution.validity")!.data;
+  assert.equal(validity["original_exit"], 1);
+  assert.deepEqual((validity["reach"] as { reached: string[] }).reached, ["src/math.js::add"]);
+  assert.equal(out.case.solution?.support, "verified");
   assert.equal(out.case.implementation?.summary, "add: return the sum");
   // One conversation with write tools from the first step.
   assert.ok(adapter.seen[0]!.tools.some((t) => t.name === "code_edit") && adapter.seen[0]!.tools.some((t) => t.name === "submit_solution"));

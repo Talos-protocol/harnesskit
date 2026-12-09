@@ -8,6 +8,7 @@ import { checkOnlyPaths, codeWritePath, defineHarness, DONE, guardOptions, Harne
 import type { Sandbox } from "../../sandbox/sandbox.ts";
 import { codeTools, tail } from "../../tools/code.ts";
 import { checkSoft, gates, tap } from "../../verify/index.ts";
+import { resolveLocation, type Resolution } from "../../verify/engine-checks.ts";
 import { anchors, fingerprint, similarity, textCorpus, type Anchors, type Fingerprint } from "./fingerprint.ts";
 import { FixtureObservability, observabilityTools, queryLog, type ObservabilityProvider, type QueryRecord } from "./observability.ts";
 import type { MemoryMode } from "../../memory/index.ts";
@@ -300,25 +301,58 @@ const dedupeEvidence: Gate<TriageInput, TriageCase, TriageState, { verdicts: Ded
 /** A location's file: `path`, `path:line`, `path:line:col`, `path:a-b` or `path#L3-L9`. */
 const locationPath = (l: string) => l.trim().replace(/#L\d+(-L?\d+)?$/, "").replace(/(:\d+)+(-\d+)?$/, "");
 
-/** `root_cause.grounded`: every hypothesis names at least one location, and each is a file in the repository. */
+/**
+ * `root_cause.grounded`: every hypothesis names at least one location, and each is a file in the repository.
+ * A location that is not a file is first resolved through the code index (a path missing its prefix, a
+ * dotted module, a symbol): when it means exactly one file, the location is rewritten to it. A location
+ * that still does not exist is dropped from a hypothesis that keeps another real one; only a hypothesis
+ * left with none fails the check (hard: the path is objectively wrong).
+ */
 const rootCauseGrounded: Gate<TriageInput, TriageCase, TriageState, { hypotheses: Hypothesis[] }> = {
   id: "root_cause.grounded",
+  hard: true,
   async check(s, out) {
     const top = out.hypotheses.slice(0, 3);
     const locations = [...new Set(top.flatMap((h) => h.locations))];
-    const missing = await s.step(
-      "gate.root_cause",
-      { locations, attempt: s.attempt },
-      async () =>
-        locations.filter((l) => {
-          const p = locationPath(l);
-          return !p || p.startsWith("/") || p.split("/").includes("..") || !s.sandbox.exists(p);
-        }),
-      { effect: "pure" },
-    );
-    const problems = [...top.filter((h) => h.locations.length === 0).map((h) => `hypothesis "${h.summary.slice(0, 60)}" names no location`), ...missing.map((l) => `${l} does not exist in the repository`)];
-    if (problems.length === 0) return { pass: true, evidence: { locations } };
-    return { pass: false, feedback: `Root-cause check failed:\n- ${problems.join("\n- ")}\nName repository-relative files you read (path or path:line), then submit again.`, evidence: { missing, problems } };
+    const bad = (l: string) => {
+      const p = locationPath(l);
+      return !p || p.startsWith("/") || p.split("/").includes("..") || !s.sandbox.exists(p);
+    };
+    const missing = await s.step("gate.root_cause", { locations, attempt: s.attempt }, async () => locations.filter(bad), { effect: "pure" });
+    const resolved: Resolution[] = missing.length
+      ? await s.step(
+          "gate.root_cause.resolve",
+          { missing, attempt: s.attempt },
+          async () => {
+            const found: Resolution[] = [];
+            for (const l of missing) {
+              const r = await resolveLocation(s.sandbox.root, l, (p) => s.sandbox.exists(p));
+              if (r?.resolved) found.push(r.resolved);
+            }
+            return found;
+          },
+          { effect: "pure" },
+        )
+      : [];
+    const to = new Map(resolved.map((r) => [r.from, r.to]));
+    const still = new Set(missing.filter((l) => !to.has(l)));
+    const dropped: string[] = [];
+    for (const h of top) {
+      h.locations = h.locations.map((l) => to.get(l) ?? l);
+      const ok = h.locations.filter((l) => !still.has(l));
+      if (ok.length && ok.length < h.locations.length) {
+        dropped.push(...h.locations.filter((l) => still.has(l)));
+        h.locations = ok;
+      }
+    }
+    const failing = top.filter((h) => h.locations.length === 0 || h.locations.every((l) => still.has(l)));
+    const problems = [
+      ...failing.filter((h) => h.locations.length === 0).map((h) => `hypothesis "${h.summary.slice(0, 60)}" names no location`),
+      ...[...new Set(failing.flatMap((h) => h.locations))].map((l) => `${l} does not exist in the repository`),
+    ];
+    const notes = { ...(resolved.length ? { resolved } : {}), ...(dropped.length ? { dropped } : {}) };
+    if (problems.length === 0) return { pass: true, evidence: { locations: [...new Set(top.flatMap((h) => h.locations))], ...notes } };
+    return { pass: false, kind: "root_cause", feedback: `Root-cause check failed:\n- ${problems.join("\n- ")}\nName repository-relative files you read (path or path:line), then submit again.`, evidence: { missing: [...still], problems, ...notes } };
   },
 };
 
@@ -346,13 +380,31 @@ const investigationGate: Gate<TriageInput, TriageCase, TriageState, Investigatio
   async check(s, out) {
     const st = s.state;
     const problems: string[] = [];
-    const dup = issueRef(out.duplicate_of);
+    let hard = false;
+    const notes: Record<string, unknown> = {};
+    let dup = issueRef(out.duplicate_of);
     if (dup) {
       const known = await s.step("gate.duplicate", { dup }, async () => dup !== s.input.issue.id && tracker(s).get(dup) !== undefined, { effect: "pure" });
-      if (!known) problems.push(`duplicate_of "${out.duplicate_of}" is not an issue in the tracker (other than this one). Use the id of an existing issue, or leave duplicate_of out.`);
-    } else {
+      if (!known) {
+        // An unknown duplicate is dropped when the triage has its own root cause: the localization stands
+        // on its own (replay of the Modal round: 30 of 44 such rejections threw away a right file).
+        if (out.hypotheses.length > 0) {
+          notes["duplicate_dropped"] = dup;
+          delete out.duplicate_of;
+          dup = "";
+        } else {
+          hard = true;
+          problems.push(`duplicate_of "${out.duplicate_of}" is not an issue in the tracker (other than this one). Use the id of an existing issue, or leave duplicate_of out and give a root-cause hypothesis.`);
+        }
+      }
+    }
+    if (!dup) {
       const g = await rootCauseGrounded.check(s, { hypotheses: out.hypotheses });
-      if (!g.pass) problems.push(out.hypotheses.length === 0 ? "No root-cause hypothesis: give at least one with the file it lives in (path or path:line)." : String(g.feedback));
+      if (g.pass) Object.assign(notes, g.evidence?.["resolved"] ? { resolved: g.evidence["resolved"] } : {}, g.evidence?.["dropped"] ? { dropped: g.evidence["dropped"] } : {});
+      else {
+        hard = true;
+        problems.push(out.hypotheses.length === 0 ? "No root-cause hypothesis: give at least one with the file it lives in (path or path:line)." : String(g.feedback));
+      }
     }
     // A reproduction claim is checked by running it. A claim that does not hold is recorded as "not
     // reproduced" (which keeps the issue away from ready-for-agent); it never blocks the triage itself.
@@ -365,13 +417,22 @@ const investigationGate: Gate<TriageInput, TriageCase, TriageState, Investigatio
     }
     s.verdict("investigation.repro", !out.reproduced || st.reproVerified, { claimed: out.reproduced, exit_code: reproExit });
     st.log = queryLog(s.toolCalls.map((c) => c.content));
+    // Impact numbers that trace to no query are soft: the localization does not depend on them.
     const grounded = await groundingGate.check(s, out);
     if (!grounded.pass) problems.push(String(grounded.feedback));
-    const kind = !grounded.pass && problems.length === 1 ? "grounding" : dup ? "duplicate" : "root_cause";
-    const evidence = { duplicate_of: dup || null, hypotheses: out.hypotheses.length, repro_exit: reproExit, queries: st.log.size, ...(problems.length ? { kind } : {}) };
+    const kind = hard ? (dup ? "duplicate_without_root_cause" : "root_cause") : "grounding";
+    const evidence = { duplicate_of: dup || null, hypotheses: out.hypotheses.length, repro_exit: reproExit, queries: st.log.size, ...notes, ...(problems.length ? { kind } : {}) };
     if (problems.length === 0) return { pass: true, evidence };
-    return { pass: false, evidence, feedback: `${problems.join("\n")}\nFix this, then call submit_triage again.` };
+    return { pass: false, hard, kind, evidence, feedback: `${problems.join("\n")}\nFix this, then call submit_triage again.` };
   },
+};
+
+/** Classified escalation for the investigation: from the second same-kind rejection, a different route. */
+const INVESTIGATE_ESCALATION: Record<string, string> = {
+  root_cause:
+    "[harness] The cited files still do not exist. Stop guessing paths: call code_index with command locate and the issue's key terms (function names, error text), and cite a path exactly as it appears in the results.",
+  duplicate_without_root_cause: "[harness] The duplicate claim still names no issue in the tracker. Drop duplicate_of and give your own root-cause hypothesis with the file it lives in.",
+  grounding: "[harness] Impact numbers must come from a query you ran in this conversation. Remove any number you did not read from a query result.",
 };
 
 /* --------------------------------- recipe --------------------------------- */
@@ -502,6 +563,7 @@ export const triageHarness = defineHarness<TriageInput, TriageCase, TriageState>
       },
       gates: [investigationGate],
       budgets: { maxSteps: 40, maxAttempts: 3 },
+      escalate: (_s, e) => INVESTIGATE_ESCALATION[e.kind],
       exhausted: (s) => `the triage still failed its checks after 3 attempts${s.state.failures.length ? `: ${s.state.failures.join("; ")}` : ""}`,
       accept(s, out: Investigation) {
         const st = s.state;

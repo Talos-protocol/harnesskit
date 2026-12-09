@@ -207,6 +207,7 @@ class MemoryApi:
         order: Literal["newest", "feedback"] | None = None,
         as_of: int | None = None,
         limit: int | None = None,
+        include_detail: bool | None = None,
     ) -> list[MemoryHit]:
         """Items by status, kind, scope or tags, newest first or by feedback (review queues,
         audits, playbooks)."""
@@ -220,6 +221,7 @@ class MemoryApi:
             order=order,
             as_of=as_of,
             limit=limit,
+            include_detail=include_detail,
         )
         return self._t.request("memory.list", params)["items"]
 

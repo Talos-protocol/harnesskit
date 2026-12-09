@@ -795,6 +795,49 @@
             }
           ],
           "subcommands": []
+        },
+        {
+          "name": "calibrate",
+          "path": "memory calibrate",
+          "aliases": [],
+          "summary": "Import labelled gate precision from a replay, or show each harness's gate calibration",
+          "description": "A gate whose past rejections were mostly of work that was right becomes advisory (doc 22 §5):\nits failures are journaled but neither block nor retry. `evals/gates/replay.py` labels every\nrejection of a benchmark round against the benchmark's ground truth; this imports those labels.\nRuns add their own evidence as they finish (live memory). Without a file, prints the calibration.",
+          "usage": "harnesskit memory calibrate [file] [options]",
+          "group": "subcommand",
+          "passthrough": false,
+          "defaultSubcommand": null,
+          "args": [
+            {
+              "name": "file",
+              "description": "A replay JSON written by `python3 evals/gates/replay.py --out <file>`.",
+              "required": false,
+              "variadic": false,
+              "choices": null
+            }
+          ],
+          "flags": [
+            {
+              "name": "harness",
+              "short": null,
+              "type": "string",
+              "description": "Import every row for this harness, or show only this harness.",
+              "default": null,
+              "multiple": false,
+              "choices": null,
+              "valueName": "name"
+            }
+          ],
+          "examples": [
+            {
+              "description": "Import a replay of a benchmark round",
+              "command": "harnesskit memory calibrate evals/gates/results/modal-round.json"
+            },
+            {
+              "description": "Show the current calibration",
+              "command": "harnesskit memory calibrate"
+            }
+          ],
+          "subcommands": []
         }
       ]
     },

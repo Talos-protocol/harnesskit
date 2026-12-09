@@ -94,7 +94,7 @@ test("triage pre-pass: files the issue names and files defining its symbols rank
   assert.equal(named[0]!.path, "pkg/forms/fields.py");
 });
 
-test("adaptive triage: candidates in the brief, package installs denied, a failing check is retried once and then accepted", async () => {
+test("adaptive triage: candidates in the brief, package installs denied; a missing file is hard, escalates, and is never accepted", async () => {
   const { TriageBenchmark } = await import("../src/evals/external/process-bench.ts");
   const { runTriageAgent } = await import("../src/recipes/triage/index.ts");
   const { LocalIssueTracker } = await import("../src/recipes/triage/tracker.ts");
@@ -110,11 +110,14 @@ test("adaptive triage: candidates in the brief, package installs denied, a faili
       (req) => (assert.match(JSON.stringify(req.messages[0]), /Candidate files ranked by the issue's words[\s\S]*src\/export\/report\.js/), call("shell_run", { command: "pip install requests" })),
       (req) => (assert.match(JSON.stringify(req.messages.at(-1)), /Installing packages is not possible here/), bad),
       (req) => (assert.match(JSON.stringify(req.messages.at(-1)), /does not exist/), bad),
+      // Doc 22: a path that does not exist is objective evidence, so the decider never accepts it; the second
+      // same-kind rejection escalates to a different action (locate with the code index).
+      (req) => (assert.match(JSON.stringify(req.messages.at(-1)), /code_index with command locate/), call("submit_triage", { ...decision, hypotheses: [{ summary: "s", locations: ["src/export/report.js:2"], confidence: 0.8 }], reproduced: false, repro_command: null })),
     ],
   });
   const out = await runTriageAgent({ repo: ws, issue, trackerPath, models: { main: "scripted:oracle" }, adapter, runId: "t2", strategy: "adaptive" });
   assert.equal(out.outcome, "success", out.reason);
-  assert.equal(out.case.root_cause?.[0]?.locations[0], "src/export/nope.js", "accepted after one corrective retry, as submitted");
+  assert.equal(out.case.root_cause?.[0]?.locations[0], "src/export/report.js:2");
 });
 
 test("adaptive research: claims sent as plain strings are kept as unverified claims, not rejected; no nudges", async () => {

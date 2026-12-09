@@ -714,7 +714,7 @@
     "name": "verify",
     "type": "primitive",
     "title": "Verify gates",
-    "description": "Shared gates: tests pass, repro red/green, diff scoped, protected unchanged, grounded numbers, quote check, citations and numbers in reports.",
+    "description": "Shared gates: tests pass, repro red/green, diff scoped, protected unchanged, grounded numbers, quote check, citations and numbers in reports; test-failure classification and engine-backed checks (location resolution, changed units, test reach).",
     "status": "experimental",
     "files": [
       {
@@ -744,6 +744,14 @@
       {
         "path": "verify/scope.ts",
         "target": "verify/scope.ts"
+      },
+      {
+        "path": "verify/failures.ts",
+        "target": "verify/failures.ts"
+      },
+      {
+        "path": "verify/engine-checks.ts",
+        "target": "verify/engine-checks.ts"
       }
     ],
     "dependencies": [],
