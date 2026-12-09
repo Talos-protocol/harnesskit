@@ -1,0 +1,7 @@
+{
+  "experiment": "research-evidence-holdout-modal",
+  "prereg_sha256": "54f5fe6175c14578eacd37fe973308caaecc065b09bdd480ad1a8e35b6126145",
+  "locked_at": "2026-12-09T14:57:58.818Z",
+  "git_sha": "73ddd02a7554e8d254855e6968e2c4e3873af879",
+  "file": "evals/experiments/research-evidence-holdout-modal.json"
+}
