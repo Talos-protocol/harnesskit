@@ -30,6 +30,9 @@ export type BootstrapResult = {
   testFiles: string[];
 };
 
+/** Kept out of git by bootstrap (info/exclude): run state and caches that running tests generates. */
+export const GENERATED_EXCLUDES = [".harness/", "__pycache__/", "*.py[cod]", ".pytest_cache/", ".mypy_cache/", ".ruff_cache/"] as const;
+
 export type BootstrapOptions<I = any, C extends Record<string, unknown> = any, S = any> = {
   /** Commands that override detection, e.g. from the run input. */
   commands?: (s: SessionContext<I, C, S>) => { test?: string; lint?: string } | undefined;
@@ -100,7 +103,11 @@ function bootstrap<I = any, C extends Record<string, unknown> = any, S = any>(op
         "bootstrap.exclude_harness_dir",
         null,
         async () => {
-          await sb.exec("[ -d .git ] && (grep -qx '.harness/' .git/info/exclude 2>/dev/null || echo '.harness/' >> .git/info/exclude) || true");
+          // `--git-path` finds info/exclude in a linked worktree too (where .git is a file). Generated caches go
+          // there as well, so test runs never show up as changes, commits or scope violations.
+          await sb.exec(
+            `f="$(git rev-parse --git-path info/exclude 2>/dev/null)" || exit 0; mkdir -p "$(dirname "$f")"; for p in ${GENERATED_EXCLUDES.map((p) => `'${p}'`).join(" ")}; do grep -qxF "$p" "$f" 2>/dev/null || echo "$p" >> "$f"; done; true`,
+          );
           return true;
         },
         { effect: "sandbox" },
