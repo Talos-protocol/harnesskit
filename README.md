@@ -15,7 +15,7 @@ Open-source infrastructure for building reliable AI agent harnesses: composable,
 | `skills/` | Skill packs: the process each harness follows, compiled into host agents' skill folders |
 | `python/` | Python implementation |
 | `rust/` | Rust implementation |
-| `cli/` | `harnesskit` product CLI (init, add, diff, run, runs, memory, serve, hook, repro, env, eval, doctor) |
+| `cli/` | `harnesskit` product CLI (init, add, diff, run, runs, memory, engine, serve, hook, repro, env, eval, doctor) |
 | `registry/` | Component registry: item manifests and schemas, built from `ts/src` |
 | `evals/` | Eval suites (L3), component-eval results and `results/latest.json` |
 | `capabilities/` | Provider model ids and pricing used for cost accounting |
@@ -53,9 +53,14 @@ harnesskit runs resume <run-id>       # resume a crashed run from its journal
 harnesskit runs show <run-id> --plan  # a multi or research run's plan DAG
 harnesskit init --agent claude-code   # or codex, cursor, copilot, antigravity, devin: host mode
 harnesskit memory review              # memory proposals waiting for a human
+harnesskit engine status              # the native engine (code context + memory) and what it stores here
 harnesskit eval run coding-tasks --sanity oracle
 harnesskit doctor
 ```
+
+### Code context and memory
+
+Every harness gets a deterministic code index and project memory from a native engine (`rust/crates/hk-engine`; docs [20](docs/design/20-context-engine.md) and [21](docs/design/21-memory-engine.md)): the `code_index` tool (locate, map, symbol, expand, slice) in every recipe, the triage pre-pass and repository maps, and memory (notes, playbooks, past runs) behind a write gate. Memory is stored in SQLite at `.harness/memory/memory.db`, readable with any SQLite tool; the code index lives in `.harness/index/`. In host mode, `init --agent` also registers the `harnesskit-engine` MCP server, so Claude Code, Codex or Cursor get `context_pack`, `code_locate`, `memory_search`, `memory_remember` and the rest. From a checkout the engine builds itself on first use when `cargo` is installed (or run `make engine`); TypeScript and Python use it through `ts/src/engine` and `harnesskit.engine` without touching Rust.
 
 See [`cli/README.md`](cli/README.md) for every command, and `harnesskit help --json` for the machine-readable reference. `ts/src/cli.ts` is the older minimal entry point and still works.
 

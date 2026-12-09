@@ -23,7 +23,7 @@ node cli/src/index.ts --help                          # run directly, no build s
 cd cli && pnpm link --global    # then: harnesskit --help
 ```
 
-Requires Node 22.18+ (Node 24 recommended). A linked install resolves to the checkout's real path, outside `node_modules`, so Node strips the TypeScript directly. When the CLI runs from a checkout, the default registry is that checkout's `registry/`, so `harnesskit add` works from any project directory.
+Requires Node 22.18+ (Node 24 recommended). Code context and project memory run in a native engine (`hk-engine`, Rust): from a checkout it is built on first use when `cargo` is installed (about a minute, once per change to the Rust sources), or ahead of time with `make engine`; `harnesskit doctor` checks it. Elsewhere, set `HK_ENGINE_BIN` or put `hk-engine` on PATH (prebuilt platform packages are produced by `.github/workflows/engine-release.yml`). A linked install resolves to the checkout's real path, outside `node_modules`, so Node strips the TypeScript directly. When the CLI runs from a checkout, the default registry is that checkout's `registry/`, so `harnesskit add` works from any project directory.
 
 **Once published:** `npx harnesskit@latest init`, or `npm i -D harnesskit`. The package ships compiled JS (see [Publishing](#publishing)). There is no hosted registry yet, so a published CLI needs `--registry <path|url>`, `"registry"` in `harnesskit.json`, or `HARNESSKIT_REGISTRY`.
 
@@ -72,8 +72,8 @@ Hosts: `claude-code`, `codex`, `cursor` (alias `grok-build`), `copilot`, `antigr
 
 | Host | MCP server entry | Pre-tool hook | Skills |
 |---|---|---|---|
-| claude-code | `.mcp.json` → `mcpServers.harnesskit` (`--root ${CLAUDE_PROJECT_DIR:-.}`) | `.claude/settings.json` `PreToolUse`, matcher `Edit\|Write\|MultiEdit\|NotebookEdit\|Bash` | `.claude/skills/` |
-| codex | `.codex/config.toml` → `[mcp_servers.harnesskit]` | `.codex/hooks.json` `PreToolUse`, matcher `Bash\|apply_patch\|Edit\|Write` | `.agents/skills/` |
+| claude-code | `.mcp.json` → `mcpServers.harnesskit` and `mcpServers.harnesskit-engine` (`--root ${CLAUDE_PROJECT_DIR:-.}`) | `.claude/settings.json` `PreToolUse`, matcher `Edit\|Write\|MultiEdit\|NotebookEdit\|Bash` | `.claude/skills/` |
+| codex | `.codex/config.toml` → `[mcp_servers.harnesskit]` and `[mcp_servers.harnesskit-engine]` | `.codex/hooks.json` `PreToolUse`, matcher `Bash\|apply_patch\|Edit\|Write` | `.agents/skills/` |
 | cursor | `.cursor/mcp.json` (`--root ${workspaceFolder}`) | `.cursor/hooks.json` `preToolUse` + `beforeShellExecution` | `.agents/skills/` |
 | copilot | `.github/mcp.json` (`"type": "local"`) | `.github/hooks/harnesskit.json` `preToolUse` | `.agents/skills/` |
 | antigravity | `.agents/mcp_config.json` | `.agents/hooks.json` → `harnesskit-guard` | `.agents/skills/` |
@@ -81,7 +81,7 @@ Hosts: `claude-code`, `codex`, `cursor` (alias `grok-build`), `copilot`, `antigr
 
 Every host also gets a managed block in `AGENTS.md` (between `<!-- harnesskit:begin v1 -->` and `<!-- harnesskit:end -->`) naming the harnesses and the rule that a run is done only when it `succeeded`. For Claude Code, `CLAUDE.md` gets an `@AGENTS.md` import in a managed block (created only when Claude Code is older than 2.1.277 or its version is unknown; an existing `@AGENTS.md` import is left as is). Skills are copied from the checkout's `skills/<harness>/` and `skills/shared/` into `harnesskit-<skill>/` folders, without `evals/`.
 
-The MCP entry runs `harnesskit serve --stdio`; the hook runs `harnesskit hook pre-tool --host <id>`. Both start through `npx --no-install harnesskit` when `package.json` lists harnesskit, else `npx -y harnesskit@<version>`; `--launcher "<cmd>"` overrides (from a checkout: `--launcher "node /path/to/cli/src/index.ts"`).
+Each host gets two MCP servers: `harnesskit` runs `harnesskit serve --stdio` (the harness: `hk_open`, `hk_submit`, …) and `harnesskit-engine` runs `harnesskit engine mcp` (code context and project memory: `context_pack`, `code_locate`, `code_map`, `code_symbol`, `code_expand`, `code_slice`, `memory_search`, `memory_remember`, `memory_timeline`, `memory_feedback`). The hook runs `harnesskit hook pre-tool --host <id>`. They start through `npx --no-install harnesskit` when `package.json` lists harnesskit; when the CLI itself runs from a checkout, through that checkout (`node /path/to/cli/src/index.ts`); otherwise `npx -y harnesskit@<version>`. `--launcher "<cmd>"` overrides.
 
 Merging: TOML keeps every other table and comment byte for byte; JSON keeps every other key in order and the file's indentation (it is re-serialized, so hand-wrapped arrays are reflowed); a file that does not parse, or JSON with comments, is never rewritten: `init` stops and prints the entry to add by hand. Re-running is idempotent. `--remove` deletes only HarnessKit's keys, blocks and `harnesskit-*` skill folders, keeps `AGENTS.md` and `.agents/skills/` while another configured host still uses them, and deletes files and directories it leaves empty. `--json` reports `{hosts, harnesses, launcher, changes: [{path, action}], notes}`.
 
@@ -273,22 +273,36 @@ Statuses:
 
 ### `memory review | approve <id> | reject <id> | consolidate`
 
-Human review of the project's memory (`docs/design/16-platform-packages.md` §3.6, `ts/src/memory/`). Agents never write memory directly: they propose, and the write gate files each proposal under `.harnesskit/memory/proposals/`, or under `proposals/quarantine/` when the content came from an untrusted source (an issue body, a web page) or looks like an injection. Pending proposals are promoted by consolidation once two independent runs back them; quarantined ones only by a person.
+Human review of the project's memory (`docs/design/21-memory-engine.md`, `ts/src/memory/`). Memory lives in SQLite at `.harness/memory/memory.db`: an `ops` table (every change, in order) and an `items` table (the current state of each memory). Agents never write memory directly: they propose, and the engine's write gate decides. A note an agent proposes waits until a second independent run proposes the same note or a person approves it; content from an untrusted source (an issue body, a web page) or that looks like an injection is quarantined until a person approves it; secrets are rejected.
 
 ```bash
 harnesskit memory                      # = memory review
 harnesskit memory review --json        # {root, items: [{id, kind, state, title, body?, harness?, provenance, reasons, created}]}
-harnesskit memory approve q-81be4c2a   # promote as source: human (a note into notes/, a bullet into its harness's playbook)
-harnesskit memory approve p-3f2a --note "checked against the migration docs"
-harnesskit memory reject q-81be        # delete the proposal file
-harnesskit memory consolidate          # dedupe, promote, expire by TTL, report stale notes
+harnesskit memory approve m3f2a9c1d    # serve it from now on (the reason is recorded)
+harnesskit memory approve m3f2 --note "checked against the migration docs"
+harnesskit memory reject m81be         # retire it (kept in history, never served)
+harnesskit memory consolidate          # promote, expire, retire harmful procedures, re-anchor, report stale notes
+sqlite3 .harness/memory/memory.db "select kind, status, text from items order by seq desc limit 20"
 ```
 
-- `review` lists pending proposals, then quarantined ones, oldest first: id, kind (`note` or `bullet`), state, the note title and body or the bullet delta, every provenance entry (source, run id, `untrusted`, evidence) and the gate's reasons.
-- `approve <id>` writes the item with a provenance entry `{source: "human", run_id: "review", evidence: [<proposal id>, <--note>]}` and deletes the proposal. A note goes to `.harnesskit/memory/notes/<slug>.md` (merged into an existing note of the same title); a bullet delta is appended to `.harnesskit/memory/playbooks/<harness>.jsonl`.
-- `reject <id>` deletes the proposal file.
+- `review` lists pending proposals, then quarantined items, oldest first: id, kind (`note`, `bullet` for a playbook procedure, or another memory kind), state, title and body, every provenance entry (source, run id, `untrusted`, evidence) and the gate's reasons.
+- `approve <id>` makes the item active; `reject <id>` retires it. Both record the decision in the change log.
 - Ids accept a unique prefix. An unknown or ambiguous id exits 1 with the ids to choose from (`harnesskit memory review`).
-- `consolidate` runs `memory.consolidate()` (no model) and prints its report: deduped, promoted (note and reason), expired, stale notes with their changed anchors, and what is still pending or quarantined. `--json` prints the `ConsolidationReport`.
+- `consolidate` runs the engine's consolidation (no model) and prints its report: promoted, expired, harmful procedures retired, items re-anchored to code that moved, stale notes with their changed anchors, and what is still pending or quarantined. `--json` prints the `ConsolidationReport`.
+- Several processes (harness runs, the CLI, host agents) can use the same memory at once: SQLite serializes writes, and each engine picks up the others' writes before answering.
+
+### `engine status | mcp | index`
+
+The native engine behind code context and project memory (`docs/design/20-context-engine.md`, `docs/design/21-memory-engine.md`).
+
+```bash
+harnesskit engine                      # = engine status: binary, version, memory and code index of this project
+harnesskit engine status --json
+harnesskit engine mcp --root .         # the MCP server a host's harnesskit-engine entry starts
+harnesskit engine index                # build or refresh the code index now (otherwise built on the first query)
+```
+
+The binary is found in this order: `HK_ENGINE_BIN`; the platform package `@harnesskit/engine-<platform>-<arch>`; inside a HarnessKit checkout, `rust/target/release/hk-engine`, rebuilt when missing or older than the Rust sources (`HK_ENGINE_AUTOBUILD=0` turns that off); `hk-engine` on PATH.
 
 ### `repro run <capsule>`
 
@@ -417,7 +431,7 @@ Runs `python3 conformance/run.py` inside a HarnessKit checkout. Outside one, it 
 
 ### `doctor`
 
-Checks Node ≥ 22.18, git, pnpm/npm (required), python3, uv, cargo and docker (optional), whether the API key for each provider your configured models use is set (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` / `GOOGLE_API_KEY`, or an OpenAI-compatible profile's `apiKeyEnv`; values are never printed), that `harnesskit.json` is valid, registry reachability, and that `.harness/` is writable. It then probes the environment harness commands run in (the same probe as `env show`) and prints an **Environment** section: the driver, its capabilities and the env hash. The `environment` check fails when the configured driver cannot work (a devcontainer that builds its own image, Docker unreachable for the container driver, or no shell). Exits 1 if a required check fails. `--json` returns `{ok, checks: [{id, label, status: ok|warn|fail|skip, required, detail, hint?}], environment: {driver, image, source, env_hash, capabilities, probed_ms, error}}`.
+Checks Node ≥ 22.18, git, pnpm/npm and the engine binary (required; found without building it), python3, uv, cargo and docker (optional), whether the API key for each provider your configured models use is set (`ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` / `GOOGLE_API_KEY`, or an OpenAI-compatible profile's `apiKeyEnv`; values are never printed), that `harnesskit.json` is valid, registry reachability, and that `.harness/` is writable. It then probes the environment harness commands run in (the same probe as `env show`) and prints an **Environment** section: the driver, its capabilities and the env hash. The `environment` check fails when the configured driver cannot work (a devcontainer that builds its own image, Docker unreachable for the container driver, or no shell). Exits 1 if a required check fails. `--json` returns `{ok, checks: [{id, label, status: ok|warn|fail|skip, required, detail, hint?}], environment: {driver, image, source, env_hash, capabilities, probed_ms, error}}`.
 
 ```text
 ▲ harnesskit doctor

@@ -16,6 +16,13 @@ pub trait CodeIndex {
     fn relocate(&self, unit: &str) -> Option<String>;
     /// A value that changes whenever the code index changes (keys the read cache).
     fn version(&self) -> String;
+    /// The unit id a short name refers to within `path` (`total` or `Order.total` in
+    /// `billing.py` → `billing.py::total`), when exactly one definition matches. Default: only
+    /// `path::name` itself.
+    fn resolve_unit(&self, path: &str, name: &str) -> Option<String> {
+        let id = format!("{path}::{name}");
+        self.unit_hash(&id).map(|_| id)
+    }
 }
 
 /// A position in the memory log: every answer says which state it was computed on.

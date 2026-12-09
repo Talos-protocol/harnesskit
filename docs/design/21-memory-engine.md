@@ -89,22 +89,41 @@ flags), `get`, `timeline` (every value of a key, or every item about an entity o
 oldest first), `list` (review queues and audits). Search results are cached by state version,
 options, code-index version and the minute.
 
-## 4. Storage, durability, privacy
+## 4. Storage, durability, privacy (SQLite)
 
-`<root>/.harness/memory/memory.base` (framed, checksummed snapshot of every item, with the log
-position and chain hash) and `memory.log` (append-only records `{seq, at, op}` with length and
-CRC-32, flushed before a write returns). State is a pure fold of the log; every record extends a
-chain hash, and every answer names the position it was computed on. The log is compacted into a
-new base when it exceeds half the base (and 4 MiB).
+A hybrid with one owner per job: **SQLite is the only source of truth on disk; the engine owns the
+logic and the in-memory indexes**, which are derived from the database and rebuilt on open.
 
-Memory is the source of truth, so failures are loud: a base that cannot be read is an error, never
-a reset; a damaged or torn log record stops replay there, and the whole log is copied aside
-(`memory.log.damaged-<generation>-<seq>`) before it is truncated. A failed write reloads the state
-from disk so memory never runs ahead of what was persisted.
+`<root>/.harness/memory/memory.db` (bundled SQLite through `rusqlite`, so nothing to install):
 
-`forget` (by ids, scope, key or session) blanks the items, removes them from every index and
-compacts at once, so their text leaves the disk; the deletion itself stays in the log. Forgetting
-is retroactive: pinned reads do not see forgotten text either.
+| Table | Holds |
+|---|---|
+| `ops` | The change log: `seq`, time, kind (`put`, `merge`, `supersede`, `status`, `feedback`, `forget`, `reanchor`), the item it touches, the operation as JSON, and the chain hash after it |
+| `items` | The current state of every item: main fields as columns (kind, scope, key, status, title, text, session, times, `superseded_by`) for inspection and queries, plus the full item as JSON |
+| `meta` | Schema version, log position (`seq`) and chain hash (`head`) |
+
+- **Every write is one transaction** (`BEGIN IMMEDIATE`): the operations and the items they change
+  commit together or not at all, in WAL mode with `synchronous = FULL`. Tested by killing a writer
+  in the middle of a 3,000-item write: the store holds the whole batch or none of it.
+- **Several processes at once.** SQLite serializes writers; each write first applies the operations
+  other processes committed (`ops` rows past the last seen `seq`), and the daemon does the same before
+  every memory request (one indexed read when nothing changed).
+- **Failures are loud.** A file that is not a valid database, or a newer schema, is an error, never a
+  silent reset. A failed write rolls back and reloads from the database, so memory never runs ahead of
+  what was persisted.
+- **Forgetting erases.** `forget` (by ids, scope, key or session) blanks the items, removes them from
+  every index, scrubs their content from the `ops` rows that carried it (`secure_delete` is on) and
+  checkpoints the WAL, so the text leaves the disk. The deletion itself stays in the log, and chain
+  hashes of scrubbed rows stay as recorded. Forgetting is retroactive: pinned reads do not see
+  forgotten text either.
+- **Import.** A store of the earlier file format (`memory.base` + `memory.log`) is imported on first
+  open in one transaction; its files are kept as `*.migrated`.
+- **Inspect it** with any SQLite tool: `sqlite3 .harness/memory/memory.db "select kind, status, text from items"`.
+
+Measured on an M-series laptop through the Python client: LongMemEval-S retrieval is unchanged with
+SQLite (all@5 85.3%); saving a question's ~250 rounds takes 42 ms (36 ms in memory only). At 100,000
+memories: bulk writes 52 µs per item, a single write 0.1 ms, a search 8.4 ms, reopening 0.5 s, a 151 MB
+database.
 
 ## 5. Consolidation
 
@@ -211,6 +230,14 @@ definitions, then other files). Engine work inside recipes is journaled as `pure
 TypeScript, Go, Rust, Java, Kotlin, C#, Scala, Swift, C, C++, Ruby and PHP: definitions by language
 family, bodies to the matching brace (template literals, nested `${…}` and Rust char literals
 handled) or Ruby `end`, nesting, calls, base types, JavaScript/TypeScript imports, doc comments.
+
+**Host mode.** `harnesskit init --agent <host>` registers a second MCP server next to the harness
+server, `harnesskit-engine` (`harnesskit engine mcp`), so Claude Code, Codex, Cursor and the other
+hosts get `context_pack`, the `code_*` tools and the `memory_*` tools directly; the AGENTS.md block
+tells the agent when to use them. A unit an agent names by its short name (`total`, `Order.total`) is
+resolved within the anchor's file. Checked with a live Claude Code run on a demo repository: it
+called `context_pack` (which surfaced an earlier memory of the same bug), fixed the bug, verified it,
+and recorded the lesson anchored to the fixed function (8 turns).
 
 **Process lifecycle.** The TypeScript client stops an engine process after 30 s without requests and
 restarts it on the next call (`idleMs`), so evals that open many repositories never accumulate

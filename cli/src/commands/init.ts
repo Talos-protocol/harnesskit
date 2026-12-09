@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve, sep } from "node:path";
 import type { CommandContext, CommandSpec } from "../lib/command.ts";
 import { CONFIG_FILE, DEFAULT_MODELS, defaultConfig, loadConfig, validateConfig, writeConfig, type HarnessKitConfig } from "../lib/config.ts";
 import { unifiedDiff } from "../lib/diff.ts";
@@ -201,7 +201,7 @@ async function runAgentInit(ctx: CommandContext): Promise<number> {
   for (const h of chosen) if (!names.includes(h)) throw usageError(`Unknown harness "${h}".`, `Served harnesses: ${names.join(", ")}.`);
   const harnesses = chosen.length ? chosen : names;
   const launcherFlag = str(ctx, "launcher");
-  const launcher = launcherFlag ? splitCommand(launcherFlag) : hostsMod.defaultLauncher(ctx.cwd, cliVersion());
+  const launcher = launcherFlag ? splitCommand(launcherFlag) : (checkoutLauncher(ctx.cwd) ?? hostsMod.defaultLauncher(ctx.cwd, cliVersion()));
   const remove = bool(ctx, "remove");
   const dryRun = bool(ctx, "dry-run");
   const hostList = hostsMod.HOST_IDS.filter((h) => hosts.has(h));
@@ -251,6 +251,23 @@ function list(v: unknown): string[] {
 function suggestOne(name: string, choices: string[]): string {
   const s = suggest(name, choices);
   return s ? `; did you mean ${s}?` : "";
+}
+
+/**
+ * When this CLI runs from a HarnessKit checkout (not an installed package) and the project does not
+ * pin `harnesskit`, hosts start the same checkout: `node <checkout>/cli/src/index.ts`. The npm
+ * package is not published yet, so `npx harnesskit@<version>` would fail.
+ */
+export function checkoutLauncher(root: string, entry = process.argv[1] ?? ""): { command: string; args: string[] } | undefined {
+  const file = resolve(entry);
+  if (!/[\\/]cli[\\/]src[\\/]index\.ts$/.test(file) || file.includes(`${sep}node_modules${sep}`)) return undefined;
+  try {
+    const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8")) as Record<string, Record<string, string> | undefined>;
+    if (pkg["devDependencies"]?.["harnesskit"] || pkg["dependencies"]?.["harnesskit"]) return undefined;
+  } catch {
+    // no package.json
+  }
+  return { command: "node", args: [toPosix(file)] };
 }
 
 /** A launcher command line, split on whitespace (quotes group words). */

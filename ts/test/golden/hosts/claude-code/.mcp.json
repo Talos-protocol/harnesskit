@@ -10,6 +10,17 @@
         "--root",
         "${CLAUDE_PROJECT_DIR:-.}"
       ]
+    },
+    "harnesskit-engine": {
+      "command": "npx",
+      "args": [
+        "--no-install",
+        "harnesskit",
+        "engine",
+        "mcp",
+        "--root",
+        "${CLAUDE_PROJECT_DIR:-.}"
+      ]
     }
   }
 }

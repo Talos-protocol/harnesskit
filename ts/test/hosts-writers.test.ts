@@ -130,6 +130,7 @@ test("hosts: merges into existing config without clobbering, and remove restores
   assert.deepEqual(mcp.mcpServers.github, { command: "gh-mcp", args: ["--stdio"] });
   assert.equal(mcp.other, true);
   assert.deepEqual(mcp.mcpServers.harnesskit.args, ["--no-install", "harnesskit", "serve", "--stdio", "--root", "${CLAUDE_PROJECT_DIR:-.}"]);
+  assert.deepEqual(mcp.mcpServers["harnesskit-engine"].args, ["--no-install", "harnesskit", "engine", "mcp", "--root", "${CLAUDE_PROJECT_DIR:-.}"]);
   const settings = JSON.parse(readFileSync(join(repo, ".claude/settings.json"), "utf8"));
   assert.deepEqual(settings.permissions, { allow: ["Bash(npm test)"] });
   assert.equal(settings.hooks.PreToolUse.length, 2);
@@ -137,7 +138,10 @@ test("hosts: merges into existing config without clobbering, and remove restores
   assert.equal(settings.hooks.PreToolUse[1].hooks[0].command, "npx --no-install harnesskit hook pre-tool --host claude-code");
   const toml = readFileSync(join(repo, ".codex/config.toml"), "utf8");
   assert.ok(toml.startsWith(files[".codex/config.toml"]!), "existing TOML is kept byte for byte");
-  assert.match(toml, /\n\[mcp_servers\.harnesskit\]\ncommand = "npx"\nargs = \["--no-install", "harnesskit", "serve", "--stdio"\]\nstartup_timeout_sec = 30\n$/);
+  assert.match(
+    toml,
+    /\n\[mcp_servers\.harnesskit\]\ncommand = "npx"\nargs = \["--no-install", "harnesskit", "serve", "--stdio"\]\nstartup_timeout_sec = 30\n\n\[mcp_servers\.harnesskit-engine\]\ncommand = "npx"\nargs = \["--no-install", "harnesskit", "engine", "mcp"\]\nstartup_timeout_sec = 120\n$/,
+  );
   assert.match(readFileSync(join(repo, ".cursor/mcp.json"), "utf8"), /^ {4}"mcpServers"/m, "the file's indentation is kept");
   assert.deepEqual(JSON.parse(readFileSync(join(repo, ".cursor/hooks.json"), "utf8")).hooks.afterFileEdit, [{ command: "./format.sh" }]);
   const agents = readFileSync(join(repo, "AGENTS.md"), "utf8");

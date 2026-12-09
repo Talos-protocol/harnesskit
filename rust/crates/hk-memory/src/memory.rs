@@ -470,13 +470,33 @@ impl Memory {
             if path.is_empty() {
                 return Ok(rejected(vec!["anchor.path".into()]));
             }
-            let unit = clean(a.unit);
-            let hash = clean(a.hash).or_else(|| {
-                code.and_then(|c| match &unit {
-                    Some(u) => c.unit_hash(u),
-                    None => c.file_hash(&path),
-                })
-            });
+            let mut unit = clean(a.unit);
+            let mut hash = clean(a.hash);
+            if let (Some(c), None) = (code, &hash) {
+                // A short name (`total`, `Order.total`) is resolved within the anchor's file; a unit
+                // that cannot be resolved falls back to anchoring the whole file, so the memory
+                // still goes stale when that code changes.
+                if let Some(u) = unit.clone() {
+                    let id = if u.contains("::") {
+                        Some(u.clone()).filter(|id| c.unit_hash(id).is_some())
+                    } else {
+                        c.resolve_unit(&path, &u)
+                    };
+                    match id {
+                        Some(id) => {
+                            hash = c.unit_hash(&id);
+                            unit = Some(id);
+                        }
+                        None => {
+                            reasons.push(format!("anchor.unit_unresolved:{u}"));
+                            unit = None;
+                        }
+                    }
+                }
+                if unit.is_none() {
+                    hash = c.file_hash(&path);
+                }
+            }
             anchors.push(Anchor { path, unit, hash });
         }
         anchors.sort();

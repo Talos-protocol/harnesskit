@@ -799,6 +799,128 @@
       ]
     },
     {
+      "name": "engine",
+      "path": "engine",
+      "aliases": [],
+      "summary": "The native engine for code context and project memory: MCP server, status, index",
+      "description": null,
+      "usage": "harnesskit engine <command> [options]",
+      "group": "project",
+      "passthrough": false,
+      "defaultSubcommand": "status",
+      "args": [],
+      "flags": [],
+      "examples": [
+        {
+          "description": "Where the engine is and what it stores here",
+          "command": "harnesskit engine status"
+        },
+        {
+          "description": "The MCP server a host starts",
+          "command": "harnesskit engine mcp"
+        }
+      ],
+      "subcommands": [
+        {
+          "name": "status",
+          "path": "engine status",
+          "aliases": [],
+          "summary": "Show the engine binary, its version, and the project's memory and code index",
+          "description": null,
+          "usage": "harnesskit engine status [options]",
+          "group": "subcommand",
+          "passthrough": false,
+          "defaultSubcommand": null,
+          "args": [],
+          "flags": [
+            {
+              "name": "root",
+              "short": null,
+              "type": "string",
+              "description": "Repository (default: the working directory).",
+              "default": null,
+              "multiple": false,
+              "choices": null,
+              "valueName": "dir"
+            }
+          ],
+          "examples": [
+            {
+              "description": "Where the engine is and what it stores here",
+              "command": "harnesskit engine status"
+            },
+            {
+              "description": "As JSON",
+              "command": "harnesskit engine status --json"
+            }
+          ],
+          "subcommands": []
+        },
+        {
+          "name": "mcp",
+          "path": "engine mcp",
+          "aliases": [],
+          "summary": "Run the engine's MCP server on stdio (code context and project memory tools)",
+          "description": "What a host's `harnesskit-engine` MCP entry runs (written by `init --agent`). Tools: context_pack,\ncode_locate, code_map, code_symbol, code_expand, code_slice, code_index_status, memory_search,\nmemory_remember, memory_timeline, memory_feedback. The code index lives in .harness/index/ and\nmemory in .harness/memory/memory.db (SQLite).",
+          "usage": "harnesskit engine mcp [options]",
+          "group": "subcommand",
+          "passthrough": false,
+          "defaultSubcommand": null,
+          "args": [],
+          "flags": [
+            {
+              "name": "root",
+              "short": null,
+              "type": "string",
+              "description": "Repository (default: the working directory).",
+              "default": null,
+              "multiple": false,
+              "choices": null,
+              "valueName": "dir"
+            }
+          ],
+          "examples": [
+            {
+              "description": "What a host's MCP entry runs",
+              "command": "harnesskit engine mcp --root ."
+            }
+          ],
+          "subcommands": []
+        },
+        {
+          "name": "index",
+          "path": "engine index",
+          "aliases": [],
+          "summary": "Build or refresh the code index now and print its stats as JSON",
+          "description": null,
+          "usage": "harnesskit engine index [options]",
+          "group": "subcommand",
+          "passthrough": false,
+          "defaultSubcommand": null,
+          "args": [],
+          "flags": [
+            {
+              "name": "root",
+              "short": null,
+              "type": "string",
+              "description": "Repository (default: the working directory).",
+              "default": null,
+              "multiple": false,
+              "choices": null,
+              "valueName": "dir"
+            }
+          ],
+          "examples": [
+            {
+              "description": "Index the repository",
+              "command": "harnesskit engine index"
+            }
+          ],
+          "subcommands": []
+        }
+      ]
+    },
+    {
       "name": "run",
       "path": "run",
       "aliases": [],

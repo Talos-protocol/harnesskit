@@ -497,6 +497,44 @@ fn code_anchors_rank_flag_stale_and_follow_moves() {
     }];
     let r = m.remember(vec![lesson, other], Some(&code), now).unwrap();
     let lid = r.results[0].id.clone().unwrap();
+    // A short unit name is resolved in its file; an unknown one falls back to the file.
+    let mut short = draft(Kind::Fact, "apply() is called once per order.", "r14");
+    short.anchors = vec![Anchor {
+        path: "billing/discounts.py".into(),
+        unit: Some("apply".into()),
+        hash: None,
+    }];
+    let mut unknown = draft(Kind::Fact, "There is a helper called nothing_here.", "r15");
+    unknown.anchors = vec![Anchor {
+        path: "billing/discounts.py".into(),
+        unit: Some("nothing_here".into()),
+        hash: None,
+    }];
+    let w = m.remember(vec![short, unknown], Some(&code), now).unwrap();
+    let ids = vec![
+        w.results[0].id.clone().unwrap(),
+        w.results[1].id.clone().unwrap(),
+    ];
+    let got = m.get(&ids, None).unwrap();
+    assert_eq!(
+        got[0].anchors[0].unit.as_deref(),
+        Some("billing/discounts.py::apply")
+    );
+    assert_eq!(got[0].anchors[0].hash.as_deref(), Some("aaaa"));
+    assert_eq!(got[1].anchors[0].unit, None);
+    assert!(w.results[1]
+        .reasons
+        .iter()
+        .any(|r| r == "anchor.unit_unresolved:nothing_here"));
+    m.forget(
+        &ForgetSelector {
+            ids,
+            ..Default::default()
+        },
+        "test",
+        now,
+    )
+    .unwrap();
     assert_eq!(
         m.get(std::slice::from_ref(&lid), None).unwrap()[0].anchors[0]
             .hash

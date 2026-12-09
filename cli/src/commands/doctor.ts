@@ -57,6 +57,7 @@ export async function runChecks(ctx: CommandContext): Promise<Check[]> {
   checks.push(tool("python", "python3", "python3", false, "Optional: cross-language conformance (harnesskit conformance)."));
   checks.push(tool("uv", "uv", "uv", false, "Optional: the Python implementation's environment."));
   checks.push(tool("cargo", "cargo", "cargo", false, "Optional: the Rust implementation and conformance."));
+  checks.push(await engineCheck());
 
   const dockerV = version("docker");
   if (!dockerV) checks.push({ id: "docker", label: "docker", status: "skip", required: false, detail: "not found", hint: "Optional: the container sandbox (--image, ContainerSandbox)." });
@@ -245,3 +246,34 @@ export const doctor: CommandSpec = {
     return failed.length ? 1 : 0;
   },
 };
+
+/** The native engine (code context and project memory). Found without building anything. */
+export async function engineCheck(): Promise<Check> {
+  const { resolveEngineBinary } = await import("../../../ts/src/engine/index.ts");
+  const before = process.env["HK_ENGINE_AUTOBUILD"];
+  process.env["HK_ENGINE_AUTOBUILD"] = "0";
+  try {
+    const bin = resolveEngineBinary();
+    const v = version(bin);
+    return {
+      id: "engine",
+      label: "engine (hk-engine)",
+      status: v ? "ok" : "fail",
+      required: true,
+      detail: v ? `${v} · ${displayPath(bin)}` : `${displayPath(bin)} does not run`,
+      ...(v ? {} : { hint: "Rebuild it: `make engine` in a HarnessKit checkout, or reinstall the platform package." }),
+    };
+  } catch (err) {
+    return {
+      id: "engine",
+      label: "engine (hk-engine)",
+      status: "fail",
+      required: true,
+      detail: "not found",
+      hint: `Code context and project memory need it. ${err instanceof Error ? err.message : String(err)}`,
+    };
+  } finally {
+    if (before === undefined) delete process.env["HK_ENGINE_AUTOBUILD"];
+    else process.env["HK_ENGINE_AUTOBUILD"] = before;
+  }
+}

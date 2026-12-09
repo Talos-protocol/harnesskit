@@ -114,6 +114,23 @@ impl CodeIndex for CodeAdapter<'_> {
     fn version(&self) -> String {
         self.0.index_hash().to_string()
     }
+    fn resolve_unit(&self, path: &str, name: &str) -> Option<String> {
+        let exact = format!("{path}::{name}");
+        if self.0.unit_hash(&exact).is_some() {
+            return Some(exact);
+        }
+        let last = name.rsplit(['.', ':']).next().unwrap_or(name);
+        let hits: Vec<String> = self
+            .0
+            .symbol(last, 50)
+            .into_iter()
+            .filter(|h| {
+                h.path == path && (h.qualname == name || h.qualname.ends_with(&format!(".{name}")))
+            })
+            .map(|h| h.id)
+            .collect();
+        (hits.len() == 1).then(|| hits[0].clone())
+    }
 }
 
 /// Both engines plus their freshness bookkeeping.

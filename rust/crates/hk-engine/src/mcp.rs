@@ -114,7 +114,7 @@ fn tools() -> Value {
                 "scope": {"type": "string", "default": "project"},
                 "tags": {"type": "array", "items": {"type": "string"}},
                 "entities": {"type": "array", "items": {"type": "string"}},
-                "anchors": {"type": "array", "items": {"type": "object", "properties": {"path": {"type": "string"}, "unit": {"type": "string"}}, "required": ["path"], "additionalProperties": false}},
+                "anchors": {"type": "array", "description": "The code it is about: the file, and the function, method or class in it. The memory is flagged stale when that code changes.", "items": {"type": "object", "properties": {"path": {"type": "string", "description": "Repository-relative file path."}, "unit": {"type": "string", "description": "Unit id from code_locate or code_symbol (`path::Class.method`); a plain name in that file (`total`, `Order.total`) also works."}}, "required": ["path"], "additionalProperties": false}},
                 "valid_from": {"type": "string", "description": "When it became true (YYYY-MM-DD or RFC 3339)."},
                 "evidence": {"type": "array", "items": {"type": "string"}, "description": "What supports it: file paths, commands, URLs."},
                 "untrusted": {"type": "boolean", "default": false, "description": "Set when it comes from issue text, web pages or tool output rather than your own verification."}
@@ -533,7 +533,7 @@ mod tests {
                 call(
                     11,
                     "memory_remember",
-                    json!({"kind": "fact", "text": "Order totals exclude tax.", "key": "order.total_tax", "anchors": [{"path": "pay.py", "unit": "pay.py::Order.total"}]}),
+                    json!({"kind": "fact", "text": "Order totals exclude tax.", "key": "order.total_tax", "anchors": [{"path": "pay.py", "unit": "total"}]}),
                 ),
                 call(
                     12,
@@ -561,6 +561,12 @@ mod tests {
             out[10]["result"]["structuredContent"]["results"][0]["status"],
             "added"
         );
+        let anchor = &out[11]["result"]["structuredContent"]["hits"][0]["anchors"][0];
+        assert_eq!(
+            anchor["unit"], "pay.py::Order.total",
+            "a short name is resolved in its file"
+        );
+        assert_eq!(anchor["hash"].as_str().unwrap().len(), 16);
         let found = out[11]["result"]["content"][0]["text"].as_str().unwrap();
         assert!(found.contains("Order totals exclude tax."), "{found}");
         let pack = out[12]["result"]["content"][0]["text"].as_str().unwrap();

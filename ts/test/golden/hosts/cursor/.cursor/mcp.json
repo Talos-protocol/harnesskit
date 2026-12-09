@@ -10,6 +10,17 @@
         "--root",
         "${workspaceFolder}"
       ]
+    },
+    "harnesskit-engine": {
+      "command": "npx",
+      "args": [
+        "--no-install",
+        "harnesskit",
+        "engine",
+        "mcp",
+        "--root",
+        "${workspaceFolder}"
+      ]
     }
   }
 }
