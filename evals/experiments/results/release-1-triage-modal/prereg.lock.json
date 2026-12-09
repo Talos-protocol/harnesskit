@@ -1,0 +1,7 @@
+{
+  "experiment": "release-1-triage-modal",
+  "prereg_sha256": "0f762900ef2672dd19fa8cc86a6724581c8d84829637571ec694280a7af7312d",
+  "locked_at": "2026-12-09T11:55:29.938Z",
+  "git_sha": "64718f13370b0dea72cca54cf9b8b500626621e3",
+  "file": "evals/experiments/release-1-triage-modal.json"
+}

@@ -1,0 +1,7 @@
+{
+  "experiment": "release-1-multi-modal",
+  "prereg_sha256": "6ee29378f5b45b7dd69fcdffdcf1f4adeae6a5da792f844926dace5d26705392",
+  "locked_at": "2026-12-09T12:03:51.732Z",
+  "git_sha": "64718f13370b0dea72cca54cf9b8b500626621e3",
+  "file": "evals/experiments/release-1-multi-modal.json"
+}

@@ -1,0 +1,265 @@
+{
+  "schema": "harnesskit-evals/lift-results/0.1",
+  "kind": "lift",
+  "experiment": "release-1-multi-modal",
+  "title": "Release gate 1, multi: plain loop vs. HarnessKit multi:adaptive on a never-run holdout of classeval (open model on Modal)",
+  "file": "evals/experiments/release-1-multi-modal.json",
+  "prereg_sha256": "6ee29378f5b45b7dd69fcdffdcf1f4adeae6a5da792f844926dace5d26705392",
+  "lock": {
+    "experiment": "release-1-multi-modal",
+    "prereg_sha256": "6ee29378f5b45b7dd69fcdffdcf1f4adeae6a5da792f844926dace5d26705392",
+    "locked_at": "2026-12-09T12:03:51.732Z",
+    "git_sha": "64718f13370b0dea72cca54cf9b8b500626621e3",
+    "file": "evals/experiments/release-1-multi-modal.json"
+  },
+  "status": "running",
+  "provenance": {
+    "git_sha": "64718f13370b0dea72cca54cf9b8b500626621e3",
+    "git_dirty": false,
+    "spec_version": "harnesskit/0.1",
+    "harness": {
+      "coding_recipe": "0.4.0"
+    },
+    "agents": {
+      "hk-embedded": "harnesskit-ts/multi:adaptive@0.5.0"
+    },
+    "models": [
+      "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct"
+    ],
+    "benchmark": {
+      "id": "classeval",
+      "version": "ClassEval@fef204b3/stdlib-only",
+      "split": "test"
+    },
+    "hardware": {
+      "platform": "linux",
+      "arch": "x64",
+      "cpu": "unknown",
+      "cpus": 18,
+      "mem_gb": 172
+    },
+    "node_version": "v22.24.0",
+    "docker_version": null,
+    "date": "2026-12-09T12:03:52.001Z",
+    "command": "node ts/src/evals/cli.ts lift merge evals/experiments/release-1-multi-modal.json"
+  },
+  "tasks": [
+    "ClassEval_0",
+    "ClassEval_12",
+    "ClassEval_21",
+    "ClassEval_22",
+    "ClassEval_27",
+    "ClassEval_32",
+    "ClassEval_42",
+    "ClassEval_6",
+    "ClassEval_60",
+    "ClassEval_65",
+    "ClassEval_7",
+    "ClassEval_74",
+    "ClassEval_76",
+    "ClassEval_77"
+  ],
+  "trials_file": "/results/release-1-multi-modal/trials.jsonl",
+  "grades_file": "/results/release-1-multi-modal/grades.jsonl",
+  "analysis": {
+    "complete": false,
+    "expected_trials": 60,
+    "recorded_trials": 56,
+    "graded_trials": 56,
+    "conditions": {
+      "hk-embedded@openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct": {
+        "bare": {
+          "condition": "bare",
+          "trials": 28,
+          "graded": 28,
+          "passed": 13,
+          "resolve_rate": 0.4643,
+          "resolve_rate_ci95": [
+            0.2953,
+            0.6419
+          ],
+          "errors": 0,
+          "mean_cost_usd": null,
+          "mean_tokens": 8681.071429,
+          "mean_wall_s": 222.012107,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          }
+        },
+        "harnessed": {
+          "condition": "harnessed",
+          "trials": 28,
+          "graded": 28,
+          "passed": 0,
+          "resolve_rate": 0,
+          "resolve_rate_ci95": [
+            0,
+            0.1206
+          ],
+          "errors": 0,
+          "mean_cost_usd": null,
+          "mean_tokens": 151639.642857,
+          "mean_wall_s": 627.009929,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 28,
+            "blocks": 217,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 28,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          }
+        }
+      }
+    },
+    "comparisons": [
+      {
+        "agent": "hk-embedded",
+        "model": "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct",
+        "a": "bare",
+        "b": "harnessed",
+        "tasks_paired": 14,
+        "excluded_tasks": [],
+        "table": {
+          "both": 0,
+          "only_a": 13,
+          "only_b": 0,
+          "neither": 15
+        },
+        "mcnemar": {
+          "b": 13,
+          "c": 0,
+          "discordant": 13,
+          "p_value": 0.000244,
+          "mid_p_value": 0.000122
+        },
+        "resolve_rate_delta": {
+          "n": 14,
+          "mean": -0.464286,
+          "ci": [
+            -0.714286,
+            -0.214286
+          ],
+          "B": 10000,
+          "seed": 20261209,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261209,
+          "level": 0.95,
+          "mean_a": null,
+          "mean_b": null,
+          "unknown_tasks": 14
+        },
+        "tokens_delta": {
+          "n": 14,
+          "mean": 142958.571429,
+          "ci": [
+            102877.105357,
+            183809.319643
+          ],
+          "B": 10000,
+          "seed": 20261209,
+          "level": 0.95,
+          "mean_a": 8681.071429,
+          "mean_b": 151639.642857,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 14,
+          "mean": 404.997821,
+          "ci": [
+            241.478679,
+            569.780424
+          ],
+          "B": 10000,
+          "seed": 20261209,
+          "level": 0.95,
+          "mean_a": 222.012107,
+          "mean_b": 627.009929,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": null,
+          "latency_ratio": 2.8242,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        }
+      }
+    ],
+    "hypotheses": [
+      {
+        "id": "H1-multi",
+        "statement": "With HarnessKit's multi:adaptive strategy the same model implements the class so that ClassEval's hidden unittest suite passes for more tasks than in a plain tool loop.",
+        "confirmatory": true,
+        "metric": "resolve_rate",
+        "test": "mcnemar-exact",
+        "p_value": 1,
+        "p_adjusted": 1,
+        "ci": [
+          -0.714286,
+          -0.214286
+        ],
+        "estimate": -0.464286,
+        "alpha": 0.05,
+        "verdict": "not supported"
+      },
+      {
+        "id": "H2-multi-tokens",
+        "statement": "HarnessKit changes mean tokens per task (dollar cost is not metered for the self-hosted model).",
+        "confirmatory": false,
+        "metric": "tokens",
+        "test": "paired-bootstrap",
+        "p_value": null,
+        "p_adjusted": null,
+        "ci": [
+          102877.105357,
+          183809.319643
+        ],
+        "estimate": 142958.571429,
+        "alpha": 0.05,
+        "verdict": "supported"
+      },
+      {
+        "id": "H3-multi-wall",
+        "statement": "HarnessKit changes wall time per task.",
+        "confirmatory": false,
+        "metric": "wall_s",
+        "test": "paired-bootstrap",
+        "p_value": null,
+        "p_adjusted": null,
+        "ci": [
+          241.478679,
+          569.780424
+        ],
+        "estimate": 404.997821,
+        "alpha": 0.05,
+        "verdict": "supported"
+      }
+    ],
+    "notes": [
+      "INCOMPLETE: 56/60 pre-registered trials recorded; verdicts are not final."
+    ]
+  }
+}

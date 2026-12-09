@@ -1,0 +1,279 @@
+{
+  "schema": "harnesskit-evals/lift-results/0.1",
+  "kind": "lift",
+  "experiment": "release-1-triage-modal",
+  "title": "Release gate 1, triage: plain loop vs. HarnessKit triage:adaptive on a never-run holdout of swe-bench-lite-loc (open model on Modal)",
+  "file": "evals/experiments/release-1-triage-modal.json",
+  "prereg_sha256": "0f762900ef2672dd19fa8cc86a6724581c8d84829637571ec694280a7af7312d",
+  "lock": {
+    "experiment": "release-1-triage-modal",
+    "prereg_sha256": "0f762900ef2672dd19fa8cc86a6724581c8d84829637571ec694280a7af7312d",
+    "locked_at": "2026-12-09T11:55:29.938Z",
+    "git_sha": "64718f13370b0dea72cca54cf9b8b500626621e3",
+    "file": "evals/experiments/release-1-triage-modal.json"
+  },
+  "status": "complete",
+  "provenance": {
+    "git_sha": "64718f13370b0dea72cca54cf9b8b500626621e3",
+    "git_dirty": false,
+    "spec_version": "harnesskit/0.1",
+    "harness": {
+      "coding_recipe": "0.4.0"
+    },
+    "agents": {
+      "hk-embedded": "harnesskit-ts/triage:adaptive@0.7.0"
+    },
+    "models": [
+      "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct"
+    ],
+    "benchmark": {
+      "id": "swe-bench-lite-loc",
+      "version": "SWE-bench_Lite@6ec7bb89/test/file-localization",
+      "split": "test"
+    },
+    "hardware": {
+      "platform": "linux",
+      "arch": "x64",
+      "cpu": "unknown",
+      "cpus": 18,
+      "mem_gb": 172
+    },
+    "node_version": "v22.24.0",
+    "docker_version": null,
+    "date": "2026-12-09T12:03:46.328Z",
+    "command": "node ts/src/evals/cli.ts lift merge evals/experiments/release-1-triage-modal.json"
+  },
+  "tasks": [
+    "astropy__astropy-14995",
+    "django__django-11620",
+    "django__django-11848",
+    "django__django-11999",
+    "django__django-12453",
+    "django__django-13401",
+    "django__django-13551",
+    "django__django-13590",
+    "django__django-14382",
+    "django__django-14667",
+    "django__django-14997",
+    "django__django-15790",
+    "matplotlib__matplotlib-23562",
+    "matplotlib__matplotlib-25442",
+    "mwaskom__seaborn-3407",
+    "pallets__flask-4992",
+    "psf__requests-2317",
+    "pydata__xarray-4248",
+    "pylint-dev__pylint-7080",
+    "pytest-dev__pytest-11143",
+    "scikit-learn__scikit-learn-13439",
+    "scikit-learn__scikit-learn-13779",
+    "sphinx-doc__sphinx-8273",
+    "sympy__sympy-12171",
+    "sympy__sympy-12419",
+    "sympy__sympy-14774",
+    "sympy__sympy-18057",
+    "sympy__sympy-21055",
+    "sympy__sympy-21379",
+    "sympy__sympy-24909"
+  ],
+  "trials_file": "/results/release-1-triage-modal/trials.jsonl",
+  "grades_file": "/results/release-1-triage-modal/grades.jsonl",
+  "analysis": {
+    "complete": true,
+    "expected_trials": 120,
+    "recorded_trials": 120,
+    "graded_trials": 120,
+    "conditions": {
+      "hk-embedded@openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct": {
+        "bare": {
+          "condition": "bare",
+          "trials": 60,
+          "graded": 60,
+          "passed": 47,
+          "resolve_rate": 0.7833,
+          "resolve_rate_ci95": [
+            0.6638,
+            0.8688
+          ],
+          "errors": 0,
+          "mean_cost_usd": null,
+          "mean_tokens": 15932.233333,
+          "mean_wall_s": 103.405767,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          }
+        },
+        "harnessed": {
+          "condition": "harnessed",
+          "trials": 60,
+          "graded": 60,
+          "passed": 49,
+          "resolve_rate": 0.8167,
+          "resolve_rate_ci95": [
+            0.7008,
+            0.8944
+          ],
+          "errors": 0,
+          "mean_cost_usd": null,
+          "mean_tokens": 22057.183333,
+          "mean_wall_s": 135.690017,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 1,
+            "blocks": 3,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 1,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          }
+        }
+      }
+    },
+    "comparisons": [
+      {
+        "agent": "hk-embedded",
+        "model": "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct",
+        "a": "bare",
+        "b": "harnessed",
+        "tasks_paired": 30,
+        "excluded_tasks": [],
+        "table": {
+          "both": 44,
+          "only_a": 3,
+          "only_b": 5,
+          "neither": 8
+        },
+        "mcnemar": {
+          "b": 3,
+          "c": 5,
+          "discordant": 8,
+          "p_value": 0.726563,
+          "mid_p_value": 0.507813
+        },
+        "resolve_rate_delta": {
+          "n": 30,
+          "mean": 0.033333,
+          "ci": [
+            -0.05,
+            0.133333
+          ],
+          "B": 10000,
+          "seed": 20261209,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261209,
+          "level": 0.95,
+          "mean_a": null,
+          "mean_b": null,
+          "unknown_tasks": 30
+        },
+        "tokens_delta": {
+          "n": 30,
+          "mean": 6124.95,
+          "ci": [
+            3049.4275,
+            9464.509167
+          ],
+          "B": 10000,
+          "seed": 20261209,
+          "level": 0.95,
+          "mean_a": 15932.233333,
+          "mean_b": 22057.183333,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 30,
+          "mean": 32.28425,
+          "ci": [
+            9.85222,
+            53.0996
+          ],
+          "B": 10000,
+          "seed": 20261209,
+          "level": 0.95,
+          "mean_a": 103.405767,
+          "mean_b": 135.690017,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": null,
+          "latency_ratio": 1.3122,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        }
+      }
+    ],
+    "hypotheses": [
+      {
+        "id": "H1-triage",
+        "statement": "With HarnessKit's triage:adaptive strategy the same model ranks a file the gold patch changes first (Acc@1) for more tasks than in a plain tool loop.",
+        "confirmatory": true,
+        "metric": "resolve_rate",
+        "test": "mcnemar-exact",
+        "p_value": 0.363281,
+        "p_adjusted": 0.363281,
+        "ci": [
+          -0.05,
+          0.133333
+        ],
+        "estimate": 0.033333,
+        "alpha": 0.05,
+        "verdict": "not supported"
+      },
+      {
+        "id": "H2-triage-tokens",
+        "statement": "HarnessKit changes mean tokens per task (dollar cost is not metered for the self-hosted model).",
+        "confirmatory": false,
+        "metric": "tokens",
+        "test": "paired-bootstrap",
+        "p_value": null,
+        "p_adjusted": null,
+        "ci": [
+          3049.4275,
+          9464.509167
+        ],
+        "estimate": 6124.95,
+        "alpha": 0.05,
+        "verdict": "supported"
+      },
+      {
+        "id": "H3-triage-wall",
+        "statement": "HarnessKit changes wall time per task.",
+        "confirmatory": false,
+        "metric": "wall_s",
+        "test": "paired-bootstrap",
+        "p_value": null,
+        "p_adjusted": null,
+        "ci": [
+          9.85222,
+          53.0996
+        ],
+        "estimate": 32.28425,
+        "alpha": 0.05,
+        "verdict": "supported"
+      }
+    ],
+    "notes": []
+  }
+}

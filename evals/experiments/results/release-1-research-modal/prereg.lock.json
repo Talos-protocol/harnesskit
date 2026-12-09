@@ -1,0 +1,7 @@
+{
+  "experiment": "release-1-research-modal",
+  "prereg_sha256": "825f33d776fb7bf906e3769f061d3766f2b2bca4874c686935e34d6a5607e671",
+  "locked_at": "2026-12-09T11:48:30.447Z",
+  "git_sha": "64718f13370b0dea72cca54cf9b8b500626621e3",
+  "file": "evals/experiments/release-1-research-modal.json"
+}
