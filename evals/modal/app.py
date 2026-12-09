@@ -53,12 +53,18 @@ NODE = (
     "V=$(curl -fsSL https://nodejs.org/dist/latest-v22.x/SHASUMS256.txt | grep -o 'node-v[0-9.]*-linux-x64.tar.xz' | head -1) && "
     "curl -fsSL https://nodejs.org/dist/latest-v22.x/$V | tar -xJ -C /usr/local --strip-components=1 && node --version && npm i -g --silent pnpm@9"
 )
+# The Rust engine (context and memory, docs 20-21) the harnesses run on, built in its own layer from
+# rust/ alone, so it is rebuilt only when the Rust sources change. No fallback: without it the
+# harnesses would lose memory, the code index and triage localization.
+RUSTUP = "curl -fsSL https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable"
 runner_image = (
     modal.Image.debian_slim(python_version="3.12")
-    .apt_install("git", "curl", "xz-utils", "ca-certificates")
-    .run_commands(NODE, "ln -sf $(command -v python3) /usr/local/bin/python || true")
+    .apt_install("git", "curl", "xz-utils", "ca-certificates", "build-essential")
+    .run_commands(NODE, "ln -sf $(command -v python3) /usr/local/bin/python || true", RUSTUP)
     .uv_pip_install("pytest")
-    .env({"HK_COMMIT": _commit(), "HK_PYTHON": "python3", "HK_REPO_CACHE": "/tmp/hk-repos", **CONFIG})
+    .add_local_dir(os.path.join(REPO, "rust"), "/engine-src", copy=True, ignore=["target", "**/target"])
+    .run_commands("cd /engine-src && $HOME/.cargo/bin/cargo build --locked --release -p hk-engine && install -m 755 target/release/hk-engine /usr/local/bin/hk-engine && rm -rf target && hk-engine --version")
+    .env({"HK_COMMIT": _commit(), "HK_PYTHON": "python3", "HK_REPO_CACHE": "/tmp/hk-repos", "HK_ENGINE_BIN": "/usr/local/bin/hk-engine", "HK_ENGINE_AUTOBUILD": "0", **CONFIG})
     .add_local_dir(
         REPO,
         "/repo",
