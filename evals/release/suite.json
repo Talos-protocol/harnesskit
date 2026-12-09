@@ -3,6 +3,22 @@
  "salt": "hk-release-1",
  "method": "holdout: never-run tasks, stratified, salted sha256 order; dev: recorded tasks by solve rate (doc 23 \u00a72)",
  "seen_tasks": 249,
+ "rounds": [
+  "invalid-lift-aider-polyglot-python-kaggle-run1",
+  "invalid-lift-coding-tasks-claude-code-run1",
+  "invalid-lift-musique-ans-kaggle-run1",
+  "lab-loop-v2-research-modal",
+  "lab-loop-v2-triage-modal",
+  "lab-loop-v2b-research-modal",
+  "lab-loop-v2b-triage-modal",
+  "lift-aider-polyglot-python-adaptive-modal",
+  "lift-aider-polyglot-python-candidates-modal",
+  "lift-aider-polyglot-python-kaggle",
+  "lift-coding-tasks-claude-code",
+  "lift-musique-ans-adaptive-modal",
+  "lift-musique-ans-kaggle",
+  "lift-swe-bench-lite-loc-adaptive-modal"
+ ],
  "harnesses": {
   "research": {
    "benchmark": "musique-ans-200",

@@ -87,3 +87,33 @@ test("evidence research: a resumed run restores the collection, what was read an
   assert.equal(reg.items.find((i) => i.id === "R1")?.status, "resolved");
   assert.match(readFileSync(join(workdir, ".harness/runs/rev3/evidence/read.jsonl"), "utf8"), /p18#0/);
 });
+
+test("answer landing: the source's wording for dates, joiners and trailing qualifiers; never an added fact, a lost head or a scrambled span", async () => {
+  const { landAnswer } = await import("../src/recipes/research/evidence.ts");
+  const land = (a: string, p: string) => landAnswer(a, [p]).answer;
+  assert.equal(land("February 11, 1929", "The Lateran Treaty was signed on 11 February 1929 in Rome."), "11 February 1929");
+  assert.equal(land("1898 or 1959", "The club won the FA Cup in 1898 and 1959."), "1898 and 1959");
+  assert.equal(land("La Goulette, Tunis", "Cardinale was born in La Goulette, Tunisia, to Sicilian parents."), "La Goulette");
+  // Verbatim answers stand.
+  assert.equal(land("Canyon County", "Notus is a small rural city in Canyon County, Idaho."), "Canyon County");
+  // Never add a number, drop the head, or take a scrambled window.
+  assert.equal(land("January 2015", "served from January 3, 2015, to January 3, 2021"), "January 2015");
+  assert.equal(land("Saint Joseph", "Joseph, the husband of Mary"), "Saint Joseph");
+  // Long phrases are not landed.
+  assert.equal(land("He left for the conclave in Rome to become pope", "Roncalli left Venice for the conclave in Rome well aware"), "He left for the conclave in Rome to become pope");
+});
+
+test("terminals: a plan without dependencies is a sequence, so only its last resolved hop is the answer", async () => {
+  const { terminals } = await import("../src/recipes/research/evidence.ts");
+  const seq = { question: "q", items: [
+    { id: "R1", text: "who", status: "resolved" as const, answer: "Saint Joseph", evidence: ["a#0"] },
+    { id: "R2", text: "where", status: "resolved" as const, answer: "Nazareth", evidence: ["b#0"] },
+  ] };
+  assert.deepEqual(terminals(seq).map((t) => t.answer), ["Nazareth"]);
+  const dag = { question: "q", items: [
+    { id: "R1", text: "a", status: "resolved" as const, answer: "A", evidence: [] },
+    { id: "R2", text: "b", status: "resolved" as const, answer: "B", evidence: [] },
+    { id: "R3", text: "compare", status: "resolved" as const, answer: "C", depends_on: ["R1", "R2"], evidence: [] },
+  ] };
+  assert.deepEqual(terminals(dag).map((t) => t.answer), ["C"]);
+});

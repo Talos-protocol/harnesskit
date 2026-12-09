@@ -260,9 +260,73 @@ export function snapshotRegister(run: EvidenceRun): RequirementRegister {
   return structuredClone(run.register);
 }
 
-/** Resolved requirements no other resolved requirement depends on: the last hops. */
-export function terminals(r: RequirementRegister): { id: string; answer: string }[] {
+/**
+ * The last hops: resolved requirements no other resolved requirement depends on. A plan that
+ * declares no dependencies at all is a sequence, so only its last resolved requirement counts
+ * (otherwise every hop, intermediate ones included, would pass as "the last").
+ */
+export function terminals(r: RequirementRegister): { id: string; answer: string; evidence: string[] }[] {
   const resolved = r.items.filter((i) => i.status === "resolved" && i.answer);
+  const out = (i: (typeof resolved)[number]) => ({ id: i.id, answer: i.answer!, evidence: i.evidence ?? [] });
+  if (!r.items.some((i) => i.depends_on?.length)) return resolved.length ? [out(resolved.at(-1)!)] : [];
   const usedBy = new Set(resolved.flatMap((i) => i.depends_on ?? []));
-  return resolved.filter((i) => !usedBy.has(i.id)).map((i) => ({ id: i.id, answer: i.answer! }));
+  return resolved.filter((i) => !usedBy.has(i.id)).map(out);
+}
+
+const TOKEN = /[\p{L}\p{N}]+/gu;
+const JOINERS = new Set(["and", "or", "of", "the", "de", "la", "du", "von", "van", "al", "el"]);
+const norm = (t: string) => t.toLowerCase();
+
+/**
+ * Land the answer in the source's own words (deterministic): when the answer does not occur
+ * verbatim in the passages its last hop cited, take the passage span closest to it: the best
+ * token-F1 window of about the answer's length that keeps every number in the answer, if its F1
+ * is at least 0.6 ("February 11, 1929" → "11 February 1929" when the passage says so). A span
+ * that adds a number ("January 2015" → "January 3, 2015") is never taken, and answers longer than
+ * five tokens stand as given. Exact-match graders and readers both want the source's wording.
+ */
+export function landAnswer(answer: string, passages: string[]): { answer: string; from?: string } {
+  const a = answer.trim();
+  const at = [...a.matchAll(TOKEN)].map((m) => norm(m[0]));
+  // Short answers only (names, dates, numbers, short phrases): a long phrase is rewrapped, not landed.
+  if (!a || !at.length || at.length > 5 || !passages.length) return { answer: a };
+  const flat = (t: string) => [...t.matchAll(TOKEN)].map((m) => norm(m[0])).join(" ");
+  if (passages.some((p) => ` ${flat(p)} `.includes(` ${at.join(" ")} `))) return { answer: a };
+  const numbers = at.filter((t) => /\d/.test(t));
+  // The head (before a comma or parenthesis) must survive whole; only a trailing qualifier may go ("La Goulette, Tunis" → "La Goulette").
+  const head = [...(a.split(/,|\s\(/)[0] ?? a).matchAll(TOKEN)].map((m) => norm(m[0])).filter((t) => !JOINERS.has(t));
+  let best: { f1: number; len: number; text: string } | null = null;
+  for (const p of passages) {
+    const toks = [...p.matchAll(TOKEN)].map((m) => ({ t: norm(m[0]), start: m.index!, end: m.index! + m[0].length }));
+    for (let n = Math.max(1, at.length - 2); n <= at.length + 2; n++) {
+      for (let i = 0; i + n <= toks.length; i++) {
+        const win = toks.slice(i, i + n);
+        const wt = win.map((w) => w.t);
+        // Keep every number of the answer and add none: landing restores wording, it never adds facts.
+        if (numbers.some((x) => !wt.includes(x)) || wt.some((x) => /\d/.test(x) && !numbers.includes(x))) continue;
+        const counts = new Map<string, number>();
+        for (const t of at) counts.set(t, (counts.get(t) ?? 0) + 1);
+        let same = 0;
+        for (const t of wt) {
+          const c = counts.get(t) ?? 0;
+          if (c > 0) {
+            same++;
+            counts.set(t, c - 1);
+          }
+        }
+        if (!same) continue;
+        const prec = same / wt.length;
+        const rec = same / at.length;
+        const f1 = (2 * prec * rec) / (prec + rec);
+        // The span may reorder or drop the answer's words and use joiners ("1898 and 1959" for "1898 or
+        // 1959"), but bring in no other word: "2015, to January" is not a landing of "January 2015".
+        if (wt.some((x) => !at.includes(x) && !JOINERS.has(x))) continue;
+        if (head.some((x) => !wt.includes(x))) continue;
+        if (!at.includes(wt[0]!) || !at.includes(wt.at(-1)!)) continue;
+        const text = p.slice(win[0]!.start, win.at(-1)!.end);
+        if (!best || f1 > best.f1 + 1e-9 || (Math.abs(f1 - best.f1) < 1e-9 && text.length < best.text.length)) best = { f1, len: n, text };
+      }
+    }
+  }
+  return best && best.f1 >= 0.6 ? { answer: best.text, from: a } : { answer: a };
 }

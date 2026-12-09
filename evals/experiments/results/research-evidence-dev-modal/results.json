@@ -1,0 +1,400 @@
+{
+  "schema": "harnesskit-evals/lift-results/0.1",
+  "kind": "lift",
+  "experiment": "research-evidence-dev-modal",
+  "title": "Research dev slice: plain loop vs. research:adaptive vs. research:evidence (evidence engine, hop by hop) on MuSiQue, open model on Modal",
+  "file": "evals/experiments/research-evidence-dev-modal.json",
+  "prereg_sha256": "ee6c8aff66147c294d568a9caa8a7abdd4e8f9c4d75cecccb4ed810e65f7992a",
+  "lock": {
+    "experiment": "research-evidence-dev-modal",
+    "prereg_sha256": "ee6c8aff66147c294d568a9caa8a7abdd4e8f9c4d75cecccb4ed810e65f7992a",
+    "locked_at": "2026-12-09T14:06:31.850Z",
+    "git_sha": "5799a9d0301e496e2b6c374f2bf197e243c8a53e",
+    "file": "evals/experiments/research-evidence-dev-modal.json"
+  },
+  "status": "complete",
+  "provenance": {
+    "git_sha": "5799a9d0301e496e2b6c374f2bf197e243c8a53e",
+    "git_dirty": false,
+    "spec_version": "harnesskit/0.1",
+    "harness": {
+      "coding_recipe": "0.4.0"
+    },
+    "agents": {
+      "hk-evidence": "harnesskit-ts/research:evidence@0.7.0",
+      "hk-adaptive": "harnesskit-ts/research:adaptive@0.7.0"
+    },
+    "models": [
+      "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct"
+    ],
+    "benchmark": {
+      "id": "musique-ans-200",
+      "version": "musique_ans_v1.0_dev@bdsaglam/22873a40/sample200",
+      "split": "test"
+    },
+    "hardware": {
+      "platform": "linux",
+      "arch": "x64",
+      "cpu": "unknown",
+      "cpus": 18,
+      "mem_gb": 329
+    },
+    "node_version": "v22.24.0",
+    "docker_version": null,
+    "date": "2026-12-09T14:06:32.719Z",
+    "command": "node ts/src/evals/cli.ts lift merge evals/experiments/research-evidence-dev-modal.json"
+  },
+  "tasks": [
+    "2hop__132929_120537",
+    "2hop__199513_801817",
+    "2hop__327688_56873",
+    "2hop__445963_6095",
+    "2hop__461639_83837",
+    "2hop__611538_152907",
+    "2hop__6956_192417",
+    "2hop__703767_37168",
+    "2hop__75207_53316",
+    "2hop__754753_57816",
+    "2hop__802991_443552",
+    "2hop__88372_83837",
+    "2hop__89991_58067",
+    "3hop1__108881_720914_27537",
+    "3hop1__228_237521_291682",
+    "3hop1__28841_547811_80702",
+    "3hop1__315504_629431_124169",
+    "3hop1__315504_629431_64412",
+    "3hop1__404541_629431_64412",
+    "3hop1__567955_503371_21711",
+    "3hop1__813285_774554_124169",
+    "3hop2__36497_89854_76291",
+    "3hop2__49541_121067_51068",
+    "3hop2__90327_89854_76291",
+    "4hop1__343844_17130_70784_61381",
+    "4hop1__56635_49925_13759_736921",
+    "4hop1__567737_141375_458768_33632",
+    "4hop1__707078_378185_282674_759393"
+  ],
+  "trials_file": "/results/research-evidence-dev-modal/trials.jsonl",
+  "grades_file": "/results/research-evidence-dev-modal/grades.jsonl",
+  "analysis": {
+    "complete": true,
+    "expected_trials": 224,
+    "recorded_trials": 224,
+    "graded_trials": 224,
+    "conditions": {
+      "hk-evidence@openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct": {
+        "bare": {
+          "condition": "bare",
+          "trials": 56,
+          "graded": 56,
+          "passed": 41,
+          "resolve_rate": 0.7321,
+          "resolve_rate_ci95": [
+            0.6041,
+            0.8304
+          ],
+          "errors": 0,
+          "mean_cost_usd": null,
+          "mean_tokens": 7231.642857,
+          "mean_wall_s": 64.208464,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          }
+        },
+        "harnessed": {
+          "condition": "harnessed",
+          "trials": 56,
+          "graded": 56,
+          "passed": 41,
+          "resolve_rate": 0.7321,
+          "resolve_rate_ci95": [
+            0.6041,
+            0.8304
+          ],
+          "errors": 0,
+          "mean_cost_usd": null,
+          "mean_tokens": 19818.732143,
+          "mean_wall_s": 31.054518,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 7,
+            "blocks": 10,
+            "blocked_then_passed": 3,
+            "blocked_then_failed": 4,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          }
+        }
+      },
+      "hk-adaptive@openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct": {
+        "bare": {
+          "condition": "bare",
+          "trials": 56,
+          "graded": 56,
+          "passed": 42,
+          "resolve_rate": 0.75,
+          "resolve_rate_ci95": [
+            0.6231,
+            0.8448
+          ],
+          "errors": 0,
+          "mean_cost_usd": null,
+          "mean_tokens": 6201.035714,
+          "mean_wall_s": 48.617857,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          }
+        },
+        "harnessed": {
+          "condition": "harnessed",
+          "trials": 56,
+          "graded": 56,
+          "passed": 40,
+          "resolve_rate": 0.7143,
+          "resolve_rate_ci95": [
+            0.5852,
+            0.8158
+          ],
+          "errors": 0,
+          "mean_cost_usd": null,
+          "mean_tokens": 10727.339286,
+          "mean_wall_s": 35.978607,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 15,
+            "blocks": 17,
+            "blocked_then_passed": 11,
+            "blocked_then_failed": 4,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          }
+        }
+      }
+    },
+    "comparisons": [
+      {
+        "agent": "hk-evidence",
+        "model": "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct",
+        "a": "bare",
+        "b": "harnessed",
+        "tasks_paired": 28,
+        "excluded_tasks": [],
+        "table": {
+          "both": 32,
+          "only_a": 9,
+          "only_b": 9,
+          "neither": 6
+        },
+        "mcnemar": {
+          "b": 9,
+          "c": 9,
+          "discordant": 18,
+          "p_value": 1,
+          "mid_p_value": 1
+        },
+        "resolve_rate_delta": {
+          "n": 28,
+          "mean": 0,
+          "ci": [
+            -0.160714,
+            0.160714
+          ],
+          "B": 10000,
+          "seed": 20261209,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261209,
+          "level": 0.95,
+          "mean_a": null,
+          "mean_b": null,
+          "unknown_tasks": 28
+        },
+        "tokens_delta": {
+          "n": 28,
+          "mean": 12587.089286,
+          "ci": [
+            5612.849107,
+            20967.745536
+          ],
+          "B": 10000,
+          "seed": 20261209,
+          "level": 0.95,
+          "mean_a": 7231.642857,
+          "mean_b": 19818.732143,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 28,
+          "mean": -33.153946,
+          "ci": [
+            -49.755008,
+            -17.371788
+          ],
+          "B": 10000,
+          "seed": 20261209,
+          "level": 0.95,
+          "mean_a": 64.208464,
+          "mean_b": 31.054518,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": null,
+          "latency_ratio": 0.4837,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        }
+      },
+      {
+        "agent": "hk-adaptive",
+        "model": "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct",
+        "a": "bare",
+        "b": "harnessed",
+        "tasks_paired": 28,
+        "excluded_tasks": [],
+        "table": {
+          "both": 31,
+          "only_a": 11,
+          "only_b": 9,
+          "neither": 5
+        },
+        "mcnemar": {
+          "b": 11,
+          "c": 9,
+          "discordant": 20,
+          "p_value": 0.823803,
+          "mid_p_value": 0.663624
+        },
+        "resolve_rate_delta": {
+          "n": 28,
+          "mean": -0.035714,
+          "ci": [
+            -0.214286,
+            0.142857
+          ],
+          "B": 10000,
+          "seed": 20261209,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261209,
+          "level": 0.95,
+          "mean_a": null,
+          "mean_b": null,
+          "unknown_tasks": 28
+        },
+        "tokens_delta": {
+          "n": 28,
+          "mean": 4526.303571,
+          "ci": [
+            1577.791071,
+            7864.159821
+          ],
+          "B": 10000,
+          "seed": 20261209,
+          "level": 0.95,
+          "mean_a": 6201.035714,
+          "mean_b": 10727.339286,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 28,
+          "mean": -12.63925,
+          "ci": [
+            -29.847096,
+            1.400028
+          ],
+          "B": 10000,
+          "seed": 20261209,
+          "level": 0.95,
+          "mean_a": 48.617857,
+          "mean_b": 35.978607,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": null,
+          "latency_ratio": 0.74,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        }
+      }
+    ],
+    "hypotheses": [
+      {
+        "id": "H1-evidence",
+        "statement": "The evidence strategy (register, hop-by-hop search with carried answers on the evidence engine) answers more of the research dev slice exactly than the plain tool loop.",
+        "confirmatory": true,
+        "metric": "resolve_rate",
+        "test": "mcnemar-exact",
+        "p_value": 0.592735,
+        "p_adjusted": 0.592735,
+        "ci": [
+          -0.160714,
+          0.160714
+        ],
+        "estimate": 0,
+        "alpha": 0.05,
+        "verdict": "not supported"
+      },
+      {
+        "id": "H2-evidence-tokens",
+        "statement": "The evidence strategy changes tokens per task.",
+        "confirmatory": false,
+        "metric": "tokens",
+        "test": "paired-bootstrap",
+        "p_value": null,
+        "p_adjusted": null,
+        "ci": [
+          5612.849107,
+          20967.745536
+        ],
+        "estimate": 12587.089286,
+        "alpha": 0.05,
+        "verdict": "supported"
+      }
+    ],
+    "notes": []
+  }
+}

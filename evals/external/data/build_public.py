@@ -13,7 +13,10 @@ Outputs (deterministic; sha256 of each printed and written to SOURCES.json):
   aider-polyglot-python/<exercise>/   all 34 Python exercises (stub, hidden test, instructions, example)
   swe-bench-lite-loc/tasks.jsonl      300 issues: repo, base commit, problem statement, gold files from the patch
   classeval/tasks.jsonl               100 classes: skeleton, hidden test, solution (oracle only)
-  musique-ans/tasks.jsonl             30 questions: the pre-registered sample (sha256 salt below), with their 20 paragraphs
+  musique-ans/tasks.jsonl             400 questions in a salted order (sha256 salt below), with their 20 paragraphs;
+                                      benchmarks take a prefix (30, 200, 400), so growing the file changes no prefix
+
+  python3 -I evals/external/data/build_public.py DOWNLOAD_DIR --only-musique   rebuild only the MuSiQue sample
 """
 
 import hashlib
@@ -31,7 +34,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 MUSIQUE_SALT = "hk-lift-2026-12-08"
 # Python 3.10+ standard library module names, frozen here so the build does not depend on the builder's Python.
 STDLIB = sorted(sys.stdlib_module_names) if hasattr(sys, "stdlib_module_names") else []
-MUSIQUE_N = 200  # the first 30 are the sample the first experiments registered
+MUSIQUE_N = 400  # the first 30 are the sample the first experiments registered; the first 200 the 2026-12-08 rounds
 PINS = {
     "musique": ("https://huggingface.co/datasets/bdsaglam/musique/resolve/22873a405dd809893b22ada0b499299fb612d2df/musique_ans_v1.0_dev.jsonl", "15fa63794d18a94ce12411aca6e2327e65b6e83b0b1490efab3f1962e48abf3b"),
     "swebench_lite": ("princeton-nlp/SWE-bench_Lite", "6ec7bb89b9342f664a54a6e0a6ea6501d3437cc2"),
@@ -93,8 +96,10 @@ def patch_files(patch):
     return sorted({m.group(2) for m in re.finditer(r"^diff --git a/(\S+) b/(\S+)$", patch, re.M)})
 
 
-def build(dl):
-    out = {}
+MUSIQUE_SELECTION = f"answerable dev questions ordered by sha256('{MUSIQUE_SALT}|' + id), first {MUSIQUE_N}"
+
+
+def build_musique(dl):
     m = os.path.join(dl, "musique_ans_dev.jsonl")
     if sha(m) != PINS["musique"][1]:
         sys.exit("musique_ans_dev.jsonl does not match the pinned sha256")
@@ -102,6 +107,23 @@ def build(dl):
     rows.sort(key=lambda r: hashlib.sha256(f"{MUSIQUE_SALT}|{r['id']}".encode()).hexdigest())
     keep = [{"id": r["id"], "question": r["question"], "answer": r["answer"], "answer_aliases": r.get("answer_aliases", []), "paragraphs": [{"idx": p["idx"], "title": p["title"], "text": p["paragraph_text"], "is_supporting": p.get("is_supporting", False)} for p in r["paragraphs"]]} for r in rows[:MUSIQUE_N]]
     write_jsonl(os.path.join(HERE, "musique-ans", "tasks.jsonl"), keep)
+
+
+def build_musique_only(dl):
+    build_musique(dl)
+    path = os.path.join(HERE, "SOURCES.json")
+    sources = json.load(open(path))
+    sources["musique-ans"]["selection"] = MUSIQUE_SELECTION
+    sources["outputs_sha256"]["musique-ans/tasks.jsonl"] = sha(os.path.join(HERE, "musique-ans", "tasks.jsonl"))
+    with open(path, "w") as f:
+        json.dump(sources, f, indent=1, sort_keys=True)
+        f.write("\n")
+    print(json.dumps(sources["outputs_sha256"], indent=1))
+
+
+def build(dl):
+    out = {}
+    build_musique(dl)
 
     sw = [{"instance_id": r["instance_id"], "repo": r["repo"], "base_commit": r["base_commit"], "created_at": r["created_at"], "version": r["version"], "problem_statement": r["problem_statement"], "gold_files": patch_files(r["patch"])} for r in jsonl(os.path.join(dl, "swebench_lite.jsonl"))]
     if len(sw) != 300:
@@ -140,7 +162,7 @@ def build(dl):
             tree.update(os.path.relpath(p, dst).encode() + b"\0" + open(p, "rb").read())
     out["aider-polyglot-python/"] = tree.hexdigest()
     sources = {
-        "musique-ans": {"source": PINS["musique"][0], "sha256": PINS["musique"][1], "license": "CC BY 4.0 (Trivedi et al., TACL 2022)", "selection": f"answerable dev questions ordered by sha256('{MUSIQUE_SALT}|' + id), first {MUSIQUE_N}"},
+        "musique-ans": {"source": PINS["musique"][0], "sha256": PINS["musique"][1], "license": "CC BY 4.0 (Trivedi et al., TACL 2022)", "selection": MUSIQUE_SELECTION},
         "swe-bench-lite-loc": {"source": f"huggingface.co/datasets/{PINS['swebench_lite'][0]}@{PINS['swebench_lite'][1]} (test split)", "license": "MIT (Jimenez et al., ICLR 2024)", "derived": "gold_files = files touched by the gold patch; the patch itself is not vendored"},
         "classeval": {"source": f"huggingface.co/datasets/{PINS['classeval'][0]}@{PINS['classeval'][1]} (test split)", "license": "MIT (Du et al., 2023)"},
         "aider-polyglot-python": {"source": "github.com/Aider-AI/polyglot-benchmark@7e0611e77b54e2dea774cdc0aa00cf9f7ed6144f python/exercises/practice", "license": "MIT (Exercism)"},
@@ -153,9 +175,12 @@ def build(dl):
 
 
 if __name__ == "__main__":
-    args = [a for a in sys.argv[1:] if a != "--fetch"]
+    args = [a for a in sys.argv[1:] if a not in ("--fetch", "--only-musique")]
     if not args:
         sys.exit(__doc__)
+    if "--only-musique" in sys.argv:
+        build_musique_only(args[0])
+        sys.exit(0)
     if "--fetch" in sys.argv:
         fetch(args[0])
     build(args[0])

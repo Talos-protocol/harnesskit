@@ -1,0 +1,7 @@
+{
+  "experiment": "research-evidence-dev-modal",
+  "prereg_sha256": "ee6c8aff66147c294d568a9caa8a7abdd4e8f9c4d75cecccb4ed810e65f7992a",
+  "locked_at": "2026-12-09T14:06:31.850Z",
+  "git_sha": "5799a9d0301e496e2b6c374f2bf197e243c8a53e",
+  "file": "evals/experiments/research-evidence-dev-modal.json"
+}
