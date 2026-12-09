@@ -6,25 +6,48 @@
   "research": "release-1-research-modal",
   "triage": "release-1-triage-modal",
   "coding": "release-1-coding-modal",
-  "multi": "release-1-multi-modal"
+  "multi": "release-1b-multi-modal"
  },
  "tier_a": {
   "components_regression": "evals check exits 0 (19 metrics against evals/results/latest.json, frozen test fixtures unchanged)",
   "grader_sanity": "on every plucked task the oracle answer resolves and the empty answer does not",
   "suite_fresh": "suite.json matches a fresh pluck, and no holdout task appears in any round except the release-1 experiments",
-  "engine_localization_floor": {"slice": "holdout", "acc_at_5_min": 0.75}
+  "engine_localization_floor": {
+   "slice": "holdout",
+   "acc_at_5_min": 0.75
+  }
  },
  "tier_b": {
   "max_infra_error_rate": 0.02,
-  "no_harm_per_harness": {"metric": "resolve-rate delta (harnessed - bare), per-task means over trials", "ci_level": 0.9, "lower_bound_min": -0.10},
-  "no_harm_pooled": {"metric": "resolve-rate delta over all release tasks, task-weighted", "ci_level": 0.9, "lower_bound_min": -0.05},
+  "no_harm_per_harness": {
+   "metric": "resolve-rate delta (harnessed - bare), per-task means over trials",
+   "ci_level": 0.9,
+   "lower_bound_min": -0.1
+  },
+  "no_harm_pooled": {
+   "metric": "resolve-rate delta over all release tasks, task-weighted",
+   "ci_level": 0.9,
+   "lower_bound_min": -0.05
+  },
   "lift_pooled_point_min": 0.0,
-  "reliability": {"metric": "pass^2 (resolved in both trials)", "harnessed_minus_bare_min": -0.10},
+  "reliability": {
+   "metric": "pass^2 (resolved in both trials)",
+   "harnessed_minus_bare_min": -0.1
+  },
   "max_failed_run_rate": 0.05,
-  "max_hard_false_rejection_rate": 0.10,
+  "max_hard_false_rejection_rate": 0.1,
   "support_calibration": "warn when unverified results resolve more often than verified ones (both with at least 5 trials)",
-  "token_ratio": {"warn_above": 1.5, "fail_above": 2.5}
+  "token_ratio": {
+   "warn_above": 1.5,
+   "fail_above": 2.5
+  }
  },
- "bootstrap": {"B": 10000, "seed": 20261209},
- "rationale": "Doc 23 §4. The margins are what about 105 paired tasks x 2 trials can resolve; they guard against harm, and the pooled point estimate must not be negative. Significance per harness is reported by the registered analysis, not required here."
+ "bootstrap": {
+  "B": 10000,
+  "seed": 20261209
+ },
+ "rationale": "Doc 23 \u00a74. The margins are what about 105 paired tasks x 2 trials can resolve; they guard against harm, and the pooled point estimate must not be negative. Significance per harness is reported by the registered analysis, not required here.",
+ "superseded": {
+  "release-1-multi-modal": "measured the task.scope bug fixed in a5cdf80; see release-1b-multi-modal"
+ }
 }
