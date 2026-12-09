@@ -747,7 +747,7 @@ impl Memory {
                     .then(b.seq.cmp(&a.seq))
             });
         } else {
-            v.sort_by(|a, b| b.seq.cmp(&a.seq));
+            v.sort_by_key(|a| std::cmp::Reverse(a.seq));
         }
         Ok(v.into_iter()
             .take(q.limit.unwrap_or(100).min(10_000))
