@@ -20,6 +20,29 @@ import { isEngineError, openWorkspace, type EvidenceHit, type RegisterNext, type
 import { toolSpec, type Tool, type ToolOutput } from "../../runtime/tool.ts";
 import { isCorpusProvider, sourceTools, type Document, type SourceProvider } from "./sources.ts";
 
+/** Most sub-questions a run may plan (some runs wrote a dozen for a three-hop question). */
+export const MAX_REQUIREMENTS = 8;
+
+/**
+ * A sub-question that hides a second hop: it asks about someone or something it must first
+ * identify ("a person who…", "the man who…", two relative clauses). Each hop should ask one fact
+ * about one named thing (or the answer carried from an earlier hop). Deterministic and
+ * conservative: it only warns, the model decides.
+ */
+export function compoundHop(text: string): string | null {
+  const t = ` ${text.toLowerCase().replace(/[?.!,]/g, " ")} `;
+  // An indefinite description must be identified before anything can be asked about it ("a person who worked
+  // during the gold rush"); a definite one naming its relation ("the company that preceded X") is one hop.
+  const descriptor = /\b(a|an|some)\s+(person|man|woman|individual|figure|group|company|organization|team|player|band|artist|writer|author)\s+(who|that|which|whose|whom)\b|\b(someone|somebody|something)\s+(who|that|which)\b/.exec(t);
+  if (descriptor) return `it first has to identify "${descriptor[0].trim()} …"`;
+  // Two relative clauses chain two relations ("that" is left out: it is usually a determiner, "that river").
+  const rel = t.match(/\s(who|whom|whose|which|where)\s/g) ?? [];
+  if (rel.length >= 2) return "it has two relative clauses";
+  // Two facts joined by "and" ("the region home to Israel and the location of Operation Earnest Will").
+  if (/\sand\s+(the|its|their)\s+[a-z]+\s+(of|for|in)\s/.test(t)) return 'it joins two facts with "and"';
+  return null;
+}
+
 /** Passages shown in full by `search` (and so counted as read). */
 const SHOW_FULL = 3;
 const SHOW_SNIPPETS = 3;
@@ -154,10 +177,22 @@ export function evidenceTools(run: EvidenceRun, provider: SourceProvider, fetche
         effect: "pure",
       }),
       async run({ sub_questions }: { sub_questions: { id?: string; text: string; depends_on?: string[] }[] }) {
+        if (run.register.items.length + sub_questions.length > MAX_REQUIREMENTS) {
+          return err(`At most ${MAX_REQUIREMENTS} sub-questions: keep one per hop (the register has ${run.register.items.length}).\n\n${registerText(run.register, await next(run.register))}`);
+        }
         let out: ToolOutput = { content: "" };
+        const before = run.register.items.length;
         for (const q of sub_questions) {
           out = await op({ op: "add", text: q.text, ...(q.id ? { id: q.id } : {}), ...(q.depends_on?.length ? { depends_on: q.depends_on } : {}) }, false);
           if (out.is_error) return out;
+        }
+        // Hops that hide a second hop: say so now, while splitting them is cheap.
+        const warn = run.register.items
+          .slice(before)
+          .map((it) => ({ id: it.id, why: compoundHop(it.text) }))
+          .filter((w): w is { id: string; why: string } => w.why !== null);
+        if (warn.length) {
+          out = { content: `${out.content}\n\nCheck the plan: ${warn.map((w) => `${w.id} looks like two hops (${w.why})`).join("; ")}. Each sub-question should ask one fact about one named thing; if it must first find who or what, make that its own sub-question (add it with plan_requirements and make the later hop depend on it), or retire the compound one.` };
         }
         return out;
       },
@@ -253,6 +288,27 @@ export function evidenceTools(run: EvidenceRun, provider: SourceProvider, fetche
     },
   };
   return [...tools, webSearch!, fetchInto];
+}
+
+/**
+ * Where to read next when the model is stuck: unread passages linked (through the entities they
+ * share) to the evidence of the resolved hops, focused on the first open sub-question.
+ */
+export async function nextReads(run: EvidenceRun, k = 4): Promise<{ id: string; title: string; text: string }[]> {
+  const ws = await run.ws();
+  const from = [...new Set(run.register.items.filter((i) => i.status === "resolved").flatMap((i) => i.evidence ?? []))];
+  if (!from.length && !run.register.items.length) return [];
+  const open = run.register.items.find((i) => i.status === "active" || i.status === "pending");
+  const out = (hits: EvidenceHit[]) => hits.map((h) => ({ id: h.id, title: h.title, text: h.text.slice(0, 240) }));
+  try {
+    const hits = await ws.evidence.bridges(run.collection, from, { ...(open ? { focus: open.text } : {}), k });
+    if (hits.length || !open) return out(hits);
+    // Nothing links to what was found: search for the open sub-question with the answers it depends on.
+    const carry = (open.depends_on ?? []).map((d) => run.register.items.find((i) => i.id === d)?.answer).filter((a): a is string => !!a);
+    return out(await ws.evidence.search(run.collection, open.text, { carry, unreadOnly: true, k }));
+  } catch {
+    return [];
+  }
 }
 
 /** The register as recorded at the time of a gate check (journaled by the caller). */

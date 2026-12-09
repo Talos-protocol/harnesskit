@@ -117,3 +117,37 @@ test("terminals: a plan without dependencies is a sequence, so only its last res
   ] };
   assert.deepEqual(terminals(dag).map((t) => t.answer), ["C"]);
 });
+
+test("compound hops are flagged when a sub-question hides an identification, chains two relations, or joins two facts", async () => {
+  const { compoundHop } = await import("../src/recipes/research/evidence.ts");
+  assert.ok(compoundHop("In which city did a person who went there during the gold rush work?"));
+  assert.ok(compoundHop("What is the region home to Israel and the location of Operation Earnest Will?"));
+  assert.ok(compoundHop("Where did the man who wanted the church which ruled Madagascar to reform preach?"));
+  // One hop each: a definite description of a named relation, or "that" as a determiner.
+  assert.equal(compoundHop("What is the name of the company that preceded Metalmark Capital?"), null);
+  assert.equal(compoundHop("Where is that river located?"), null);
+  assert.equal(compoundHop("Which country is Vasilopita from?"), null);
+});
+
+test("evidence research: the plan warns about compound hops and is capped; a mid-chain 'not found' gets the linked unread passages", async () => {
+  const adapter = new PhaseScriptAdapter({
+    investigate: [
+      call("plan_requirements", { sub_questions: [{ text: "Which country is Vasilopita from?" }, { text: "Which great mosque was built where someone who spread Christianity to that country came from?", depends_on: ["R1"] }] }),
+      (req) => (assert.match(last(req), /R2 looks like two hops/), call("plan_requirements", { sub_questions: Array.from({ length: 7 }, (_, i) => ({ text: `extra ${i}` })) })),
+      (req) => (assert.match(last(req), /At most 8 sub-questions/), call("read", { ids: ["p18"] })),
+      call("resolve", { id: "R1", answer: "Greece", evidence: ["p18#0"] }),
+      call("read", { ids: ["p5"] }),
+      call("submit_answer", { answer: "not found in the sources", confidence: 0.1, explanation: "x" }),
+      (req) => {
+        // The feedback offers unread passages linked to the resolved hop's evidence.
+        assert.match(last(req), /the chain is not finished/);
+        assert.match(last(req), /Unread passages linked to what you found/);
+        return call("submit_answer", { answer: "Al-Aqsa Mosque", confidence: 0.5, explanation: "x" });
+      },
+      call("submit_answer", { answer: "Al-Aqsa Mosque", confidence: 0.5, explanation: "x" }),
+      call("submit_answer", { answer: "Al-Aqsa Mosque", confidence: 0.5, explanation: "x" }),
+    ],
+  });
+  const out = await run(adapter, "rev4");
+  assert.equal(out.outcome, "success", out.reason);
+});

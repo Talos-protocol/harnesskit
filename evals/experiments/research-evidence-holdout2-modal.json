@@ -1,0 +1,171 @@
+{
+ "schema": "harnesskit-evals/experiment/0.1",
+ "id": "research-evidence-holdout2-modal",
+ "title": "Research holdout 2: plain loop vs. research:evidence (atomic hops, bridge continuation, plan cap) on 60 never-run MuSiQue questions",
+ "status": "registered; not run",
+ "registered_at": "2026-12-09",
+ "registered_by": "HarnessKit maintainers",
+ "benchmark": {
+  "id": "musique-ans-400",
+  "version": "musique_ans_v1.0_dev@bdsaglam/22873a40/sample400",
+  "split": "test",
+  "task_selection": {
+   "method": "list",
+   "ids": [
+    "2hop__818692_113442",
+    "2hop__156658_155922",
+    "2hop__40485_40502",
+    "2hop__153532_45326",
+    "4hop1__145494_698949_157828_162309",
+    "4hop1__94201_642284_131926_13165",
+    "3hop2__30152_101802_20999",
+    "4hop3__316459_41402_145922_13584",
+    "4hop1__129721_32392_823060_610794",
+    "2hop__176_51164",
+    "2hop__71034_343058",
+    "4hop1__708184_153080_159767_81096",
+    "2hop__92716_319330",
+    "2hop__95794_55227",
+    "3hop1__458916_665330_47686",
+    "2hop__107601_110222",
+    "2hop__41158_35124",
+    "3hop1__857_846_7849",
+    "2hop__109131_343058",
+    "3hop2__57186_89048_66294",
+    "3hop2__9951_20335_9331",
+    "3hop1__273571_834494_34109",
+    "3hop2__20335_82856_9331",
+    "2hop__35989_623159",
+    "2hop__476927_31270",
+    "2hop__730788_72813",
+    "3hop1__93963_170667_18967",
+    "2hop__82270_177869",
+    "2hop__157737_46621",
+    "3hop1__797496_831637_91775",
+    "2hop__66167_72467",
+    "4hop3__193820_466199_695123_72134",
+    "2hop__85993_512508",
+    "4hop3__719125_132409_223216_35031",
+    "2hop__161151_42352",
+    "3hop1__458916_665330_51423",
+    "2hop__46862_68042",
+    "4hop3__387712_132409_146285_35031",
+    "2hop__582045_161450",
+    "2hop__747667_52835",
+    "2hop__6827_75783",
+    "3hop1__768500_730460_70315",
+    "3hop2__326964_7707_7713",
+    "2hop__152027_141308",
+    "3hop1__159728_91191_156667",
+    "2hop__511296_577502",
+    "4hop1__88342_75218_128008_54974",
+    "4hop2__161602_426860_88460_126088",
+    "3hop1__639955_834494_34053",
+    "3hop1__145290_443779_52195",
+    "2hop__827755_156034",
+    "3hop1__747772_514761_594810",
+    "3hop1__512574_42197_18397",
+    "2hop__147260_623159",
+    "3hop2__781093_467331_162182",
+    "2hop__698577_851686",
+    "2hop__123104_77615",
+    "2hop__72660_319330",
+    "2hop__605207_135019",
+    "3hop1__305282_282081_73772"
+   ],
+   "exclude": []
+  }
+ },
+ "agents": [
+  {
+   "id": "hk-evidence",
+   "kind": "embedded",
+   "recipe": "research:evidence",
+   "conditions": [
+    "bare",
+    "harnessed"
+   ]
+  }
+ ],
+ "models": [
+  "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct"
+ ],
+ "trials": 2,
+ "seeds": [
+  1,
+  2
+ ],
+ "hypotheses": [
+  {
+   "id": "H1-evidence",
+   "statement": "The evidence strategy answers more never-run MuSiQue questions exactly than the plain tool loop with the same model and tools.",
+   "agent": "hk-evidence",
+   "compare": [
+    "bare",
+    "harnessed"
+   ],
+   "metric": "resolve_rate",
+   "direction": "greater",
+   "test": "mcnemar-exact",
+   "alpha": 0.05,
+   "confirmatory": true
+  },
+  {
+   "id": "H2-evidence-tokens",
+   "statement": "The evidence strategy changes tokens per task.",
+   "agent": "hk-evidence",
+   "compare": [
+    "bare",
+    "harnessed"
+   ],
+   "metric": "tokens",
+   "direction": "two-sided",
+   "test": "paired-bootstrap",
+   "alpha": 0.05,
+   "confirmatory": false
+  }
+ ],
+ "primary_metric": {
+  "name": "resolve_rate_delta",
+  "definition": "Per task, the mean over 2 trials of evidence-harnessed minus bare exact match (official MuSiQue EM over the answer and aliases), averaged over the 60 holdout questions; trials are clustered by task."
+ },
+ "secondary_metrics": [
+  {
+   "name": "f1_delta",
+   "definition": "The same with MuSiQue token F1."
+  },
+  {
+   "name": "by_hops",
+   "definition": "The delta per hop count (2, 3, 4)."
+  },
+  {
+   "name": "retrieval",
+   "definition": "From the journals: trials that read every supporting paragraph; register size against the gold decomposition; answers landed from the source's wording."
+  }
+ ],
+ "sample_size": {
+  "tasks": 60,
+  "trials": 2,
+  "justification": "60 never-run questions (questions 201-400 of the vendored sample, salt hk-research-holdout-2, stratified by hops {'2hop': 31, '3hop': 19, '4hop': 10}) x 2 trials, disjoint from holdout 1."
+ },
+ "analysis": {
+  "paired_unit": "task",
+  "tests": [
+   "McNemar's exact test on trial-matched pairs (trial i of bare with trial i of harnessed), one-sided (harnessed > bare). Two trials of one task are not independent, so this p-value is optimistic (Miller 2024); the release criteria use the task-clustered bootstrap below instead.",
+   "Paired bootstrap over tasks (B=10000, seed 20261209, percentile 95% CI) of the resolve-rate, token and wall-time deltas; trials are averaged within a task first (clustered by task)"
+  ],
+  "bootstrap": {
+   "B": 10000,
+   "seed": 20261209,
+   "level": 0.95
+  },
+  "multiple_comparisons": "One confirmatory hypothesis per experiment; the four release experiments are read together by the release criteria, not as a family of tests."
+ },
+ "budget": {
+  "max_wall_hours": 6
+ },
+ "notes": [
+  "Second fresh holdout (evals/research/pluck_holdout.py --salt hk-research-holdout-2, pool {'2hop': 73, '3hop': 45, '4hop': 22}), disjoint from research-evidence-holdout-modal. Measures the fixes made after holdout 1: atomic-hop instructions and compound-hop warnings, bridge continuation on a 'not found', and the plan cap. The compound-hop patterns were fitted on plans from the dev slice and holdout 1; these questions shaped nothing.",
+  "Model and serving as in release-1 (Qwen3-Coder-30B-A3B on one Modal GPU via vLLM)."
+ ]
+}
