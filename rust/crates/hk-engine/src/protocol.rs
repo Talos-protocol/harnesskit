@@ -32,6 +32,10 @@ pub mod code {
     pub const UNKNOWN_UNIT: i64 = -32004;
     /// A memory item id is unknown.
     pub const UNKNOWN_ITEM: i64 = -32005;
+    /// An evidence passage, document or collection is unknown.
+    pub const UNKNOWN_PASSAGE: i64 = -32006;
+    /// A requirement-register operation broke the register's rules.
+    pub const REGISTER_RULE: i64 = -32007;
 }
 
 /// An error to send back to the client.

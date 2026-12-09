@@ -126,3 +126,29 @@ async def test_async_workspace(repo: Path) -> None:
         res = await ws.memory.search("which payment provider does billing use")
         assert res["hits"][0]["text"] == "The billing service talks to Stripe."
         assert (await ws.code.symbol("lookup"))[0]["qualname"] == "lookup"
+
+
+def test_evidence_multi_hop_with_the_register(tmp_path):
+    import json
+    import pathlib
+
+    from harnesskit.engine import EngineError, open_workspace
+
+    fx = json.loads((pathlib.Path(__file__).parents[2] / "rust" / "crates" / "hk-evidence" / "tests" / "al_aqsa.json").read_text())
+    with open_workspace(tmp_path, persist=False) as ws:
+        ev = ws.evidence
+        assert ev.add("q", fx["docs"])["added"] == 20
+        r = ev.register({"question": fx["question"], "items": []}, {"op": "add", "text": "Which city did Christianity spread from?"})
+        r = ev.register(r["register"], {"op": "add", "text": "Which great mosque was built on the old temple site in that city?", "depends_on": ["R1"]})
+        try:
+            ev.register(r["register"], {"op": "resolve", "id": "R1", "answer": "Jerusalem", "evidence": ["p5#0"]}, collection="q")
+            raise AssertionError("citing unread evidence must fail")
+        except EngineError as e:
+            assert "not read yet" in str(e)
+        ev.read("q", ["p5"])
+        r = ev.register(r["register"], {"op": "resolve", "id": "R1", "answer": "Jerusalem", "evidence": ["p5#0"]}, collection="q")
+        nxt = r["next"]
+        assert nxt["carry"] == ["Jerusalem"]
+        hits = ev.search("q", nxt["query"], carry=nxt["carry"], unread_only=True, k=1)
+        assert hits[0]["url"] == "p17"
+        assert any(h["url"] == "p17" for h in ev.bridges("q", ["p5"], k=20))

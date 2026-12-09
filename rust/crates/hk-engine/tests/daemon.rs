@@ -304,3 +304,77 @@ fn a_writer_killed_mid_batch_leaves_all_or_nothing() {
         );
     }
 }
+
+#[test]
+fn evidence_over_json_rpc() {
+    let d = workspace();
+    let r =
+        |id: u64, m: &str, p: Value| json!({"jsonrpc": "2.0", "id": id, "method": m, "params": p});
+    let docs = json!([
+        {"url": "u/ktrp", "title": "KTRP (AM)", "text": "KTRP (1450 AM) is a radio station licensed to serve the community of Notus, Idaho, United States."},
+        {"url": "u/notus", "title": "Notus, Idaho", "text": "Notus is a small rural city in Canyon County, Idaho, United States. The population was 531 at the 2010 census."},
+        {"url": "u/minsk", "title": "Minsk Region", "text": "Minsk Region is one of the regions of Belarus. Its administrative center is Minsk."}
+    ]);
+    let reg = json!({"question": "What administrative entity includes the place KTRP is licensed to?", "items": []});
+    let out = converse(
+        d.path(),
+        "serve",
+        &[
+            r(1, "initialize", json!({})),
+            r(2, "evidence.add", json!({"collection": "q1", "docs": docs})),
+            r(
+                3,
+                "evidence.search",
+                json!({"collection": "q1", "query": "KTRP licensed community", "k": 2}),
+            ),
+            r(
+                4,
+                "evidence.register",
+                json!({"register": reg, "op": {"op": "add", "text": "Where is KTRP licensed?"}}),
+            ),
+            r(
+                5,
+                "evidence.register",
+                json!({"register": {"question": "q", "items": [{"id": "R1", "text": "Where is KTRP licensed?", "status": "pending"}]}, "collection": "q1", "op": {"op": "resolve", "id": "R1", "answer": "Notus, Idaho", "evidence": ["u/ktrp#0"]}}),
+            ),
+            r(
+                6,
+                "evidence.read",
+                json!({"collection": "q1", "refs": ["u/ktrp"]}),
+            ),
+            r(
+                7,
+                "evidence.register",
+                json!({"register": {"question": "q", "items": [{"id": "R1", "text": "Where is KTRP licensed?", "status": "pending"}, {"id": "R2", "text": "Which county includes it?", "status": "pending", "depends_on": ["R1"]}]}, "collection": "q1", "op": {"op": "resolve", "id": "R1", "answer": "Notus, Idaho", "evidence": ["u/ktrp#0"]}}),
+            ),
+            r(
+                8,
+                "evidence.search",
+                json!({"collection": "q1", "query": "Which county includes it?", "carry": ["Notus, Idaho"], "unread_only": true, "k": 1}),
+            ),
+            r(9, "evidence.stats", json!({"collection": "q1"})),
+            r(
+                10,
+                "evidence.search",
+                json!({"collection": "nope", "query": "x"}),
+            ),
+            r(11, "shutdown", Value::Null),
+        ],
+    );
+    assert_eq!(out[1]["result"]["added"], 3);
+    assert_eq!(out[2]["result"]["hits"][0]["url"], "u/ktrp");
+    assert_eq!(out[3]["result"]["next"]["item"]["id"], "R1");
+    // Citing a passage before reading it breaks the register's rules.
+    assert_eq!(out[4]["error"]["code"], -32007);
+    assert!(out[4]["error"]["message"]
+        .as_str()
+        .unwrap()
+        .contains("not read yet"));
+    assert_eq!(out[5]["result"]["passages"][0]["read"], true);
+    // R2 is next and carries R1's answer; its search finds the Notus paragraph.
+    assert_eq!(out[6]["result"]["next"]["item"]["id"], "R2");
+    assert_eq!(out[6]["result"]["next"]["carry"][0], "Notus, Idaho");
+    assert_eq!(out[7]["result"]["hits"][0]["url"], "u/notus");
+    assert_eq!(out[8]["result"]["documents"], 3);
+    assert_eq!(out[9]["error"]["code"], -32006);
+}

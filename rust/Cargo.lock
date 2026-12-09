@@ -434,6 +434,7 @@ version = "0.2.0"
 dependencies = [
  "bincode",
  "crc32fast",
+ "regex",
  "serde",
  "sha2",
  "tempfile",
@@ -446,11 +447,22 @@ dependencies = [
  "clap",
  "hk-context",
  "hk-core",
+ "hk-evidence",
  "hk-memory",
  "serde",
  "serde_json",
  "sha2",
  "tempfile",
+]
+
+[[package]]
+name = "hk-evidence"
+version = "0.1.0"
+dependencies = [
+ "hk-core",
+ "serde",
+ "serde_json",
+ "thiserror",
 ]
 
 [[package]]

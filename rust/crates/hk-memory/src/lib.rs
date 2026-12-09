@@ -28,7 +28,8 @@
 
 pub mod api;
 mod db;
-pub mod entities;
+/// Entity extraction lives in hk-core, shared with the evidence engine.
+pub use hk_core::entities;
 pub mod error;
 pub mod gate;
 mod memory;

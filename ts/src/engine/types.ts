@@ -258,3 +258,59 @@ export type EngineInfo = {
   persist: boolean;
   methods: string[];
 };
+
+// ---------------------------------------------------------------------------------------------
+// Evidence (design doc 24): a text corpus with an entity graph, multi-hop search, the requirement register
+
+export type EvidenceDoc = { url: string; title?: string; text: string; kind?: string };
+
+export type EvidencePassage = {
+  /** `<url>#<n>`. */
+  id: string;
+  url: string;
+  title: string;
+  ord: number;
+  text: string;
+  start: number;
+  end: number;
+  entities: string[];
+  read: boolean;
+};
+
+export type EvidenceHit = Omit<EvidencePassage, "start" | "end"> & { score: number; ranks: { lexical?: number; graph?: number } };
+
+export type EvidenceStats = { documents: number; passages: number; entities: number; edges: number; read: number };
+
+export type RequirementStatus = "pending" | "active" | "resolved" | "retired";
+
+export type Requirement = {
+  id: string;
+  text: string;
+  status: RequirementStatus;
+  depends_on?: string[];
+  answer?: string;
+  evidence?: string[];
+  reason?: string;
+  notes?: string[];
+};
+
+export type RequirementRegister = { question: string; items: Requirement[] };
+
+export type RegisterOp =
+  | { op: "add"; id?: string; text: string; depends_on?: string[] }
+  | { op: "activate"; id: string }
+  | { op: "resolve"; id: string; answer: string; evidence: string[] }
+  | { op: "retire"; id: string; reason: string; evidence: string[] }
+  | { op: "note"; id: string; text: string }
+  | { op: "reopen"; id: string; reason: string };
+
+export type RegisterNext = {
+  /** `work`: `item` needs evidence; `answer`: nothing is open; `blocked`: open items wait on retired ones. */
+  status: "work" | "answer" | "blocked";
+  item?: Requirement;
+  /** Answers of the item's dependencies, to carry into its search. */
+  carry: string[];
+  query: string;
+};
+
+export type EvidencePack = { text: string; tokens: number; evidence: string[]; candidates: string[] };

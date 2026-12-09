@@ -14,6 +14,10 @@ export const ErrorCode = {
   NotInitialized: -32002,
   UnknownUnit: -32004,
   UnknownItem: -32005,
+  /** An evidence passage, document or collection is unknown. */
+  UnknownPassage: -32006,
+  /** A requirement-register operation broke the register's rules (the message says which). */
+  RegisterRule: -32007,
   /** Client side: the engine binary could not be found or built. */
   NotFound: -1,
   /** Client side: the engine process exited while a request was in flight. */
@@ -43,9 +47,9 @@ export class EngineError extends Error {
     return this.code === ErrorCode.InvalidParams;
   }
 
-  /** True for unknown unit or memory item ids. */
+  /** True for unknown unit, memory item or evidence passage ids. */
   get isUnknownId(): boolean {
-    return this.code === ErrorCode.UnknownUnit || this.code === ErrorCode.UnknownItem;
+    return this.code === ErrorCode.UnknownUnit || this.code === ErrorCode.UnknownItem || this.code === ErrorCode.UnknownPassage;
   }
 }
 

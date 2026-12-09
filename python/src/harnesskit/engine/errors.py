@@ -16,6 +16,8 @@ class ErrorCode:
     NOT_INITIALIZED = -32002
     UNKNOWN_UNIT = -32004
     UNKNOWN_ITEM = -32005
+    UNKNOWN_PASSAGE = -32006
+    REGISTER_RULE = -32007
     #: The engine binary could not be found or built.
     NOT_FOUND = -1
     #: The engine process exited while a request was in flight.
@@ -43,4 +45,4 @@ class EngineError(Exception):
     @property
     def is_unknown_id(self) -> bool:
         """True for unknown unit or memory item ids."""
-        return self.code in (ErrorCode.UNKNOWN_UNIT, ErrorCode.UNKNOWN_ITEM)
+        return self.code in (ErrorCode.UNKNOWN_UNIT, ErrorCode.UNKNOWN_ITEM, ErrorCode.UNKNOWN_PASSAGE)
