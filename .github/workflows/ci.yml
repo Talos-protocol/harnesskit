@@ -130,9 +130,9 @@ jobs:
         with:
           workspaces: rust
       - name: Format (engine crates)
-        run: cargo fmt --check -p hk-core -p hk-context -p hk-memory -p hk-engine
+        run: cargo fmt --check -p hk-core -p hk-context -p hk-memory -p hk-evidence -p hk-engine
       - name: Lint (engine crates)
-        run: cargo clippy --locked -p hk-core -p hk-context -p hk-memory -p hk-engine --all-targets -- -D warnings
+        run: cargo clippy --locked -p hk-core -p hk-context -p hk-memory -p hk-evidence -p hk-engine --all-targets -- -D warnings
       - run: cargo test --locked --workspace
 
   conformance:

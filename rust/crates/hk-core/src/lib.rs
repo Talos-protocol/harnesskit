@@ -20,6 +20,7 @@
 #![warn(missing_docs)]
 
 pub mod bm25;
+pub mod entities;
 pub mod frame;
 pub mod log;
 pub mod lru;

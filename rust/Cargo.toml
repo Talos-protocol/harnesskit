@@ -17,7 +17,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 tempfile = "3"
 
 [workspace]
-members = [".", "crates/hk-core", "crates/hk-context", "crates/hk-memory", "crates/hk-engine"]
+members = [".", "crates/hk-core", "crates/hk-context", "crates/hk-memory", "crates/hk-evidence", "crates/hk-engine"]
 resolver = "2"
 
 [workspace.package]

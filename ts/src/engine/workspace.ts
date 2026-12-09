@@ -20,6 +20,14 @@ import { EngineError, ErrorCode } from "./errors.ts";
 import { EngineTransport } from "./transport.ts";
 import type {
   Anchor,
+  EvidenceDoc,
+  EvidenceHit,
+  EvidencePack,
+  EvidencePassage,
+  EvidenceStats,
+  RegisterNext,
+  RegisterOp,
+  RequirementRegister,
   CodeStats,
   ConsolidationReport,
   ContextPack,
@@ -308,6 +316,59 @@ export class MemoryApi {
   }
 }
 
+/**
+ * The evidence engine (doc 24): a named text collection with an entity graph, multi-hop search
+ * (BM25 fused with a PageRank walk from the query's entities, the answers carried from earlier
+ * hops and what was read), bridges to the next hop, the requirement register and context packs.
+ * Collections live in the engine process; re-adding documents is idempotent.
+ */
+export class EvidenceApi {
+  private readonly t: EngineTransport;
+
+  constructor(t: EngineTransport) {
+    this.t = t;
+  }
+
+  add(collection: string, docs: EvidenceDoc[]): Promise<{ added: number; passages: number; stats: EvidenceStats }> {
+    return this.t.request("evidence.add", { collection, docs: docs.map((d) => clean({ url: d.url, title: d.title ?? "", text: d.text, kind: d.kind })) });
+  }
+
+  async search(collection: string, query: string, o: { carry?: string[]; seeds?: string[]; k?: number; unreadOnly?: boolean } = {}): Promise<EvidenceHit[]> {
+    const r = await this.t.request<{ hits: EvidenceHit[] }>("evidence.search", clean({ collection, query, carry: o.carry, seeds: o.seeds, k: o.k, unread_only: o.unreadOnly }));
+    return r.hits;
+  }
+
+  /** Mark passages (ids) or whole documents (urls) read, and return them. */
+  async read(collection: string, refs: string[]): Promise<EvidencePassage[]> {
+    return (await this.t.request<{ passages: EvidencePassage[] }>("evidence.read", { collection, refs })).passages;
+  }
+
+  /** Unread passages sharing an entity with `from`, fused with relevance to `focus` when given. */
+  async bridges(collection: string, from: string[], o: { focus?: string; k?: number } = {}): Promise<EvidenceHit[]> {
+    return (await this.t.request<{ hits: EvidenceHit[] }>("evidence.bridges", clean({ collection, from, focus: o.focus, k: o.k }))).hits;
+  }
+
+  /**
+   * Apply an operation to a requirement register (pure: the caller keeps the state). With a
+   * collection, cited evidence must exist there and have been read.
+   */
+  register(register: RequirementRegister, op?: RegisterOp, o: { collection?: string } = {}): Promise<{ register: RequirementRegister; next: RegisterNext }> {
+    return this.t.request("evidence.register", clean({ register, op, collection: o.collection }));
+  }
+
+  pack(collection: string, register: RequirementRegister, o: { budgetTokens?: number } = {}): Promise<EvidencePack> {
+    return this.t.request("evidence.pack", clean({ collection, register, budget_tokens: o.budgetTokens }));
+  }
+
+  stats(collection: string): Promise<EvidenceStats> {
+    return this.t.request("evidence.stats", { collection });
+  }
+
+  async drop(collection: string): Promise<boolean> {
+    return (await this.t.request<{ dropped: boolean }>("evidence.drop", { collection })).dropped;
+  }
+}
+
 /** Code and memory together. */
 export class ContextApi {
   private readonly t: EngineTransport;
@@ -336,6 +397,7 @@ export class Workspace {
   readonly code: CodeApi;
   readonly memory: MemoryApi;
   readonly context: ContextApi;
+  readonly evidence: EvidenceApi;
   private closed = false;
   private readonly key: string;
   private readonly entry: Shared;
@@ -347,6 +409,7 @@ export class Workspace {
     this.code = new CodeApi(entry.transport);
     this.memory = new MemoryApi(entry.transport, () => provenance);
     this.context = new ContextApi(entry.transport);
+    this.evidence = new EvidenceApi(entry.transport);
   }
 
   /** Code and memory stats (opens both engines). */

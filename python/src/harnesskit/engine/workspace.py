@@ -264,6 +264,45 @@ class MemoryApi:
         return self.stats()["snapshot"]
 
 
+class EvidenceApi:
+    """The evidence engine (doc 24): a named text collection with an entity graph, multi-hop
+    search, bridges to the next hop, the requirement register and context packs."""
+
+    def __init__(self, t: EngineTransport) -> None:
+        self._t = t
+
+    def add(self, collection: str, docs: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+        """Add documents ``{url, title, text, kind?}``; a url already present is skipped."""
+        return self._t.request("evidence.add", {"collection": collection, "docs": [_clean(url=d["url"], title=d.get("title", ""), text=d["text"], kind=d.get("kind")) for d in docs]})
+
+    def search(self, collection: str, query: str, *, carry: Sequence[str] | None = None, seeds: Sequence[str] | None = None, k: int | None = None, unread_only: bool | None = None) -> list[dict[str, Any]]:
+        """BM25 fused with a PageRank walk from the query's entities, ``carry`` (answers of earlier hops) and ``seeds``."""
+        params = _clean(collection=collection, query=query, carry=list(carry) if carry else None, seeds=list(seeds) if seeds else None, k=k, unread_only=unread_only)
+        return self._t.request("evidence.search", params)["hits"]
+
+    def read(self, collection: str, refs: Sequence[str]) -> list[dict[str, Any]]:
+        """Mark passages (ids) or documents (urls) read and return them."""
+        return self._t.request("evidence.read", {"collection": collection, "refs": list(refs)})["passages"]
+
+    def bridges(self, collection: str, from_: Sequence[str], *, focus: str | None = None, k: int | None = None) -> list[dict[str, Any]]:
+        """Unread passages sharing an entity with ``from_``, fused with relevance to ``focus``."""
+        return self._t.request("evidence.bridges", _clean(collection=collection, **{"from": list(from_)}, focus=focus, k=k))["hits"]
+
+    def register(self, register: Mapping[str, Any], op: Mapping[str, Any] | None = None, *, collection: str | None = None) -> dict[str, Any]:
+        """Apply ``op`` to a requirement register (pure; returns ``{register, next}``). With a
+        collection, cited evidence must exist there and have been read."""
+        return self._t.request("evidence.register", _clean(register=dict(register), op=dict(op) if op else None, collection=collection))
+
+    def pack(self, collection: str, register: Mapping[str, Any], *, budget_tokens: int | None = None) -> dict[str, Any]:
+        return self._t.request("evidence.pack", _clean(collection=collection, register=dict(register), budget_tokens=budget_tokens))
+
+    def stats(self, collection: str) -> dict[str, Any]:
+        return self._t.request("evidence.stats", {"collection": collection})
+
+    def drop(self, collection: str) -> bool:
+        return self._t.request("evidence.drop", {"collection": collection})["dropped"]
+
+
 class ContextApi:
     """Code and memory together."""
 
@@ -305,6 +344,7 @@ class Workspace:
         self.code = CodeApi(t)
         self.memory = MemoryApi(t, provenance)
         self.context = ContextApi(t)
+        self.evidence = EvidenceApi(t)
         self._closed = False
 
     @property
@@ -411,6 +451,7 @@ class AsyncWorkspace:
         self.code = _AsyncNamespace(ws.code)
         self.memory = _AsyncNamespace(ws.memory)
         self.context = _AsyncNamespace(ws.context)
+        self.evidence = _AsyncNamespace(ws.evidence)
 
     async def stats(self) -> WorkspaceStats:
         return await asyncio.to_thread(self._ws.stats)

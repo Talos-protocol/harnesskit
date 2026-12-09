@@ -11,6 +11,7 @@ use crate::protocol::{code, RpcError};
 use hk_context::{
     Direction, EdgeKind, Engine, EngineConfig, LocateOptions, SliceForm, ENGINE_VERSION,
 };
+use hk_evidence::{Corpus, DocInput, Op, Register};
 use hk_memory::{
     CodeIndex, Draft, ForgetSelector, ListQuery, Memory, MemoryConfig, SearchOptions,
     TimelineQuery, MEMORY_VERSION,
@@ -49,6 +50,14 @@ pub const METHODS: &[&str] = &[
     "memory.consolidate",
     "memory.compact",
     "memory.stats",
+    "evidence.add",
+    "evidence.search",
+    "evidence.read",
+    "evidence.bridges",
+    "evidence.register",
+    "evidence.pack",
+    "evidence.stats",
+    "evidence.drop",
 ];
 
 /// How the service opens and refreshes its engines.
@@ -140,6 +149,85 @@ pub struct Service {
     engine: Option<Engine>,
     last_refresh: Option<Instant>,
     memory: Option<Memory>,
+    /// Evidence collections by name: in memory for the life of the daemon (a run re-adds its
+    /// documents on resume; adding is idempotent).
+    evidence: std::collections::BTreeMap<String, Corpus>,
+}
+
+fn ev_err(e: hk_evidence::Error) -> RpcError {
+    let c = match &e {
+        hk_evidence::Error::UnknownPassage(_) => code::UNKNOWN_PASSAGE,
+        hk_evidence::Error::Register(_) => code::REGISTER_RULE,
+        hk_evidence::Error::Invalid(_) => code::INVALID_PARAMS,
+    };
+    RpcError::new(c, e.to_string())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EvAddParams {
+    collection: String,
+    docs: Vec<DocInput>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EvSearchParams {
+    collection: String,
+    query: String,
+    #[serde(default)]
+    carry: Vec<String>,
+    #[serde(default)]
+    seeds: Vec<String>,
+    #[serde(default)]
+    k: usize,
+    #[serde(default)]
+    unread_only: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EvRefsParams {
+    collection: String,
+    refs: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EvBridgesParams {
+    collection: String,
+    from: Vec<String>,
+    #[serde(default)]
+    focus: Option<String>,
+    #[serde(default)]
+    k: usize,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EvRegisterParams {
+    register: Register,
+    #[serde(default)]
+    op: Option<Op>,
+    /// With a collection, evidence must exist there and have been read.
+    #[serde(default)]
+    collection: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EvPackParams {
+    collection: String,
+    register: Register,
+    #[serde(default)]
+    budget_tokens: Option<usize>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct EvCollectionParams {
+    #[serde(default)]
+    collection: Option<String>,
 }
 
 fn params<T: DeserializeOwned>(v: Value) -> Result<T, RpcError> {
@@ -353,6 +441,7 @@ impl Service {
             engine: None,
             last_refresh: None,
             memory: None,
+            evidence: std::collections::BTreeMap::new(),
         }
     }
 
@@ -466,8 +555,118 @@ impl Service {
             "memory.consolidate" => self.memory_consolidate(p),
             "memory.compact" => self.memory_compact(),
             "memory.stats" => self.open_memory(),
+            "evidence.add" => self.ev_add(p),
+            "evidence.search" => self.ev_search(p),
+            "evidence.read" => self.ev_read(p),
+            "evidence.bridges" => self.ev_bridges(p),
+            "evidence.register" => self.ev_register(p),
+            "evidence.pack" => self.ev_pack(p),
+            "evidence.stats" => self.ev_stats(p),
+            "evidence.drop" => self.ev_drop(p),
             _ => return None,
         })
+    }
+
+    fn corpus(&self, name: &str) -> Result<&Corpus, RpcError> {
+        self.evidence.get(name).ok_or_else(|| {
+            RpcError::new(
+                code::UNKNOWN_PASSAGE,
+                format!("no evidence collection {name}; add documents first"),
+            )
+        })
+    }
+
+    fn ev_add(&mut self, p: Value) -> Result<Value, RpcError> {
+        let p: EvAddParams = params(p)?;
+        check(
+            !p.collection.trim().is_empty(),
+            "collection must not be empty",
+        )?;
+        check(p.docs.len() <= 10_000, "at most 10000 documents per call")?;
+        let c = self.evidence.entry(p.collection).or_default();
+        let (docs, passages) = c.add(&p.docs).map_err(ev_err)?;
+        Ok(json!({ "added": docs, "passages": passages, "stats": c.stats() }))
+    }
+
+    fn ev_search(&mut self, p: Value) -> Result<Value, RpcError> {
+        let p: EvSearchParams = params(p)?;
+        check(p.k <= 200, "k must be at most 200")?;
+        let o = hk_evidence::SearchOptions {
+            query: p.query,
+            carry: p.carry,
+            seeds: p.seeds,
+            k: p.k,
+            unread_only: p.unread_only,
+        };
+        Ok(json!({ "hits": self.corpus(&p.collection)?.search(&o).map_err(ev_err)? }))
+    }
+
+    fn ev_read(&mut self, p: Value) -> Result<Value, RpcError> {
+        let p: EvRefsParams = params(p)?;
+        self.corpus(&p.collection)?;
+        let c = self.evidence.get_mut(&p.collection).expect("checked");
+        Ok(json!({ "passages": c.read(&p.refs).map_err(ev_err)? }))
+    }
+
+    fn ev_bridges(&mut self, p: Value) -> Result<Value, RpcError> {
+        let p: EvBridgesParams = params(p)?;
+        check(p.k <= 200, "k must be at most 200")?;
+        Ok(
+            json!({ "hits": self.corpus(&p.collection)?.bridges(&p.from, p.focus.as_deref(), p.k).map_err(ev_err)? }),
+        )
+    }
+
+    fn ev_register(&mut self, p: Value) -> Result<Value, RpcError> {
+        let p: EvRegisterParams = params(p)?;
+        let reg = match &p.op {
+            None => p.register,
+            Some(op) => match &p.collection {
+                Some(name) => {
+                    let c = self.corpus(name)?;
+                    let ok = |id: &str| match c.is_read(id) {
+                        None => Some("no such passage in the collection".to_string()),
+                        Some(false) => Some("not read yet; read it before citing it".to_string()),
+                        Some(true) => None,
+                    };
+                    p.register.apply(op, &ok).map_err(ev_err)?
+                }
+                None => p.register.apply(op, &|_| None).map_err(ev_err)?,
+            },
+        };
+        let next = reg.next();
+        Ok(json!({ "register": reg, "next": next }))
+    }
+
+    fn ev_pack(&mut self, p: Value) -> Result<Value, RpcError> {
+        let p: EvPackParams = params(p)?;
+        let budget = p.budget_tokens.unwrap_or(2000);
+        check(
+            (200..=100_000).contains(&budget),
+            "budget_tokens must be between 200 and 100000",
+        )?;
+        Ok(to_value(
+            self.corpus(&p.collection)?
+                .pack(&p.register, budget)
+                .map_err(ev_err)?,
+        ))
+    }
+
+    fn ev_stats(&mut self, p: Value) -> Result<Value, RpcError> {
+        let p: EvCollectionParams = params(p)?;
+        match p.collection {
+            Some(name) => Ok(to_value(self.corpus(&name)?.stats())),
+            None => Ok(
+                json!({ "collections": self.evidence.iter().map(|(k, c)| (k.clone(), c.stats())).collect::<std::collections::BTreeMap<_, _>>() }),
+            ),
+        }
+    }
+
+    fn ev_drop(&mut self, p: Value) -> Result<Value, RpcError> {
+        let p: EvCollectionParams = params(p)?;
+        let name = p
+            .collection
+            .ok_or_else(|| RpcError::params("collection is required"))?;
+        Ok(json!({ "dropped": self.evidence.remove(&name).is_some() }))
     }
 
     fn stats(&mut self) -> Result<Value, RpcError> {
