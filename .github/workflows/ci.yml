@@ -49,6 +49,9 @@ jobs:
     name: Evals (L2 components vs. committed latest.json)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      HK_ENGINE_BIN: ${{ github.workspace }}/rust/target/release/hk-engine
+      HK_ENGINE_AUTOBUILD: "0"
     defaults:
       run:
         working-directory: ts
@@ -64,6 +67,13 @@ jobs:
           cache-dependency-path: ts/pnpm-lock.yaml
       - run: git config --global user.email ci@harnesskit.invalid && git config --global user.name ci
       - run: pnpm install --frozen-lockfile
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Build the engine
+        working-directory: rust
+        run: cargo build --locked --release -p hk-engine
       # Every L2 component on its frozen test split and its dev split, plus
       # durable.crash_resume at every 5th crash point (the full sweep runs nightly).
       # Exit 3 = a metric fell below evals/results/latest.json; exit 5 = a frozen
@@ -140,6 +150,9 @@ jobs:
   cli:
     name: CLI and registry
     runs-on: ubuntu-latest
+    env:
+      HK_ENGINE_BIN: ${{ github.workspace }}/rust/target/release/hk-engine
+      HK_ENGINE_AUTOBUILD: "0"
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -151,6 +164,13 @@ jobs:
       - run: git config --global user.email ci@harnesskit.invalid && git config --global user.name ci
       - run: cd ts && pnpm install --frozen-lockfile
       - run: cd cli && pnpm install --frozen-lockfile
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+      - name: Build the engine
+        working-directory: rust
+        run: cargo build --locked --release -p hk-engine
       - run: cd cli && pnpm typecheck && pnpm test
       - run: node cli/scripts/build-registry.ts --check
 
