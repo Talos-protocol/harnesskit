@@ -94,7 +94,7 @@ export class EmbeddedAgent implements AgentRunner {
 
   async check(condition: ConditionId, model: string): Promise<void> {
     if (!VERSIONS[this.recipe]) throw new NotBuiltError(`embedded recipe "${this.recipe}" has no lift driver yet (supported: ${Object.keys(VERSIONS).join(", ")})`);
-    if (this.variant !== undefined && this.variant !== "adaptive" && !(this.recipe === "coding" && /^candidates\d*$/.test(this.variant))) {
+    if (this.variant !== undefined && this.variant !== "adaptive" && !(this.recipe === "coding" && /^candidates\d*$/.test(this.variant)) && !(this.recipe === "research" && this.variant === "evidence")) {
       // An unknown strategy would silently run the recipe's default (pipeline) strategy.
       throw new NotBuiltError(`embedded recipe "${this.recipe}" has no strategy "${this.variant}" (lab strategies such as adaptive2 were folded into adaptive at 0.7.0; rerun lab experiments from their recorded commit)`);
     }
@@ -149,7 +149,8 @@ export class EmbeddedAgent implements AgentRunner {
           const input = (opts.harness?.input ?? {}) as { question?: string; today?: string };
           const corpus = join(ws, LOCAL_CORPUS);
           if (!existsSync(corpus)) throw new Error(`research: no recorded corpus at ${LOCAL_CORPUS}`);
-          const out = await runResearchAgent({ workdir: ws, question: String(input.question ?? opts.task.prompt), sources: new FixtureSources(corpus), models: { main: opts.model, worker: opts.model }, adapter, runId, ...(input.today ? { today: input.today } : {}), ...(this.variant === "adaptive" ? { strategy: "adaptive" as const } : {}) });
+          const strategy = this.variant === "adaptive" || this.variant === "evidence" ? { strategy: this.variant as "adaptive" | "evidence" } : {};
+          const out = await runResearchAgent({ workdir: ws, question: String(input.question ?? opts.task.prompt), sources: new FixtureSources(corpus), models: { main: opts.model, worker: opts.model }, adapter, runId, ...(input.today ? { today: input.today } : {}), ...strategy });
           exit = out.outcome;
           finalText = out.report ?? out.reason ?? "";
         } else if (recipe === "multi") {

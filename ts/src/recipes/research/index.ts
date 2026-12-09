@@ -10,6 +10,8 @@ import type { MemoryMode } from "../../memory/index.ts";
 import { RECIPE_MEMORY_MODE } from "../platform.ts";
 import { RuleDecider } from "../../kernel/decisions.ts";
 import { acceptsHostResults, researchTools, restoreHostSources, type Document, type SourceProvider, type SourceType } from "./sources.ts";
+import { evidenceRun, evidenceTools, registerText, snapshotRegister, terminals, type EvidenceRun } from "./evidence.ts";
+import type { RequirementRegister } from "../../engine/index.ts";
 
 /** The quote and citation checks moved to verify (gates `research.quotes`, `research.citations`); re-exported for existing imports. */
 export { citationProblems, contentTerms, normalizeForMatch, relevanceProblem, RELEVANCE_MIN_SHARED_TERMS, verifyEvidence, type Evidence } from "../../verify/index.ts";
@@ -105,9 +107,11 @@ export type ResearchCase = {
  * still verified in code; an unverified claim is dropped and reported, never a
  * reason to withhold the answer.
  */
-export type ResearchStrategy = "pipeline" | "adaptive";
+export type ResearchStrategy = "pipeline" | "adaptive" | "evidence";
 
-const adaptive = (i: ResearchInput) => i.strategy === "adaptive";
+/** `adaptive` and `evidence` are both one-conversation strategies (loop assists, model notes). */
+const adaptive = (i: ResearchInput) => i.strategy === "adaptive" || i.strategy === "evidence";
+const evidence = (i: ResearchInput) => i.strategy === "evidence";
 
 /**
  * The adaptive strategy's decision points (kernel/decisions.ts), as rules. A non-answer gets one
@@ -141,6 +145,10 @@ export type ResearchState = {
   claims: Claim[];
   /** Adaptive strategy: the last quote verification of a submitted answer. */
   answerCheck?: { claims: Omit<Claim, "id">[]; rejected: { text: string; reason: string }[] };
+  /** Evidence strategy: the run's collection and register (restored from the run directory). */
+  evidence?: EvidenceRun;
+  /** Evidence strategy: the register and cited passages as the answer gate saw them (journaled). */
+  chain?: { register: RequirementRegister; passages: Record<string, { url: string; title: string; text: string }> };
   /** The last citation problems (for the exhausted message). */
   problems: string[];
   cited: string[];
@@ -292,6 +300,63 @@ const answerGate: Gate<ResearchInput, ResearchCase, ResearchState, AnswerOut> = 
   },
 };
 
+type ChainOut = { answer: string; confidence: number; explanation: string };
+
+/** The run's evidence state, created on first use (restored from the run directory on resume). */
+function ev(s: S): EvidenceRun {
+  return (s.state.evidence ??= evidenceRun(s.runId, s.runDir, s.input.question));
+}
+
+const normAnswer = (a: string) => cleanAnswer(a).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/**
+ * `answer.chain` (evidence strategy): the answer is the end of a chain the register checked, not a
+ * claim with quotes. Every requirement is resolved or retired (each resolution cited passages
+ * that exist and were read: the engine checked that), and the answer is the last hop's answer.
+ * Model-written structure, so soft (doc 22): feedback, then the best attempt as unverified. An
+ * empty answer or a non-answer is hard.
+ */
+const chainGate: Gate<ResearchInput, ResearchCase, ResearchState, ChainOut> = {
+  id: "answer.chain",
+  async check(s, out) {
+    const answer = cleanAnswer(out.answer);
+    if (!answer) return { pass: false, kind: "empty", feedback: "The answer is empty. Give the last hop's answer, then call submit_answer again." };
+    if (isNonAnswer(answer)) return { pass: false, kind: "non_answer", feedback: `"${answer}" says the answer was not found; give the most likely candidate from the hops you resolved.` };
+    const run = ev(s);
+    // The register and the cited passages as they are now, journaled: replay judges the same state.
+    s.state.chain = await s.step(
+      "gate.answer.chain",
+      { attempt: s.attempt },
+      async () => {
+        const register = snapshotRegister(run);
+        const ids = [...new Set(register.items.flatMap((i) => i.evidence ?? []))];
+        const passages: Record<string, { url: string; title: string; text: string }> = {};
+        if (ids.length) {
+          const ws = await run.ws();
+          for (const p of await ws.evidence.read(run.collection, ids)) passages[p.id] = { url: p.url, title: p.title, text: p.text };
+        }
+        return { register, passages };
+      },
+      { effect: "pure" },
+    );
+    const reg = s.state.chain.register;
+    const open = reg.items.filter((i) => i.status === "pending" || i.status === "active");
+    const evidence = { requirements: reg.items.length, resolved: reg.items.filter((i) => i.status === "resolved").length, open: open.length };
+    if (reg.items.length === 0) return { pass: false, hard: false, kind: "no_plan", evidence, feedback: `No requirements were written. ${registerText(reg)}` };
+    if (open.length) return { pass: false, hard: false, kind: "open_requirements", evidence, feedback: `${open.length} requirement(s) are still open; resolve them (or retire them with a reason) before answering.\n${registerText(reg)}` };
+    const ends = terminals(reg);
+    const a = normAnswer(answer);
+    const matches = ends.some((t) => {
+      const b = normAnswer(t.answer);
+      return a === b || (a.length > 2 && b.includes(a)) || (b.length > 2 && a.includes(b));
+    });
+    if (ends.length && !matches) {
+      return { pass: false, hard: false, kind: "answer_not_terminal", evidence: { ...evidence, terminals: ends }, feedback: `The answer "${answer}" is not the answer of the last hop (${ends.map((t) => `${t.id}: ${t.answer}`).join("; ")}). Submit the last hop's answer, or reopen the hop if it is wrong.` };
+    }
+    return { pass: true, evidence };
+  },
+};
+
 /* --------------------------------- recipe --------------------------------- */
 
 export const researchHarness = defineHarness<ResearchInput, ResearchCase, ResearchState>({
@@ -309,7 +374,8 @@ export const researchHarness = defineHarness<ResearchInput, ResearchCase, Resear
   skills: { harness: "research" },
   loop: (input) => (adaptive(input) ? ADAPTIVE_ASSIST : undefined),
   modelNotes: (input) => adaptive(input),
-  decisions: (input) => (adaptive(input) ? ANSWER_DECIDER() : undefined),
+  // The evidence strategy has no decider: its checks are soft (doc 22) and the register decides when it is done.
+  decisions: (input) => (adaptive(input) && !evidence(input) ? ANSWER_DECIDER() : undefined),
   memory: { untrustedInput: true },
   context: { budgetTokens: 100_000, clearAfterTurns: 12, offloadChars: 6_000 },
 
@@ -318,9 +384,57 @@ export const researchHarness = defineHarness<ResearchInput, ResearchCase, Resear
     s.state.today = s.input.today ?? (await s.step("clock.now", null, async () => new Date().toISOString(), { effect: "pure" })).slice(0, 10);
   },
 
-  start: (s) => (adaptive(s.input) ? "answer" : "scope"),
+  start: (s) => (evidence(s.input) ? "investigate" : adaptive(s.input) ? "answer" : "scope"),
 
   phases: {
+    // Evidence strategy (doc 24): hop by hop on the evidence engine; the register decides when the answer is due.
+    investigate: {
+      instructions: (s) =>
+        `${SHARED}\nAnswer the question hop by hop.\n` +
+        `1. Call plan_requirements with the sub-questions, one per hop, in order; a hop that needs an earlier hop's answer lists it in depends_on.\n` +
+        `2. For the active sub-question call search (it carries the answers of the hops it depends on), read what you need, then call resolve with the answer and the ids of the passages that show it. Answer each hop exactly as the passage states it.\n` +
+        `3. If a hop's answer turns out wrong, reopen it. If a sub-question turns out unnecessary, retire it with a reason.\n` +
+        `4. When every requirement is resolved or retired, call submit_answer: answer = the last hop's answer in the shortest form that answers the question (a name, date, number or short phrase as the source writes it; no sentence, no qualifiers); explanation = two or three sentences linking the hops; confidence 0-1.\n` +
+        `Every tool result starts with the requirements and what to do now. Always give your best-supported answer; never answer that the information is unavailable when a candidate exists.`,
+      brief: (s) => `Today's date: ${s.state.today}\nQuestion: ${s.input.question}\n\n${registerText(ev(s).register)}`,
+      tools: (s) => evidenceTools(ev(s), sources(s), { get: (url) => s.state.fetched.get(url), set: (url, d) => s.state.fetched.set(url, d) }),
+      submit: {
+        name: "submit_answer",
+        description: "Submit the final short answer once every requirement is resolved or retired.",
+        schema: { properties: { answer: { type: "string" }, confidence: { type: "number" }, explanation: { type: "string" } }, required: ["answer", "confidence", "explanation"] },
+      },
+      gates: [chainGate],
+      budgets: { maxSteps: 40, maxAttempts: 3 },
+      exhausted: () => "no answer was given",
+      accept(s, out: ChainOut) {
+        const st = s.state;
+        const chain = st.chain ?? { register: { question: s.input.question, items: [] }, passages: {} };
+        const resolved = chain.register.items.filter((i) => i.status === "resolved");
+        st.claims = resolved.map((it, i) => {
+          const ev = (it.evidence ?? []).map((id) => chain.passages[id]).filter((p): p is { url: string; title: string; text: string } => !!p);
+          return {
+            id: `c${i + 1}`,
+            text: `${it.text} ${it.answer}`,
+            sub_question: it.id,
+            evidence: ev.map((p) => ({ url: p.url, quote: p.text.slice(0, 300) })),
+            sources: [...new Map(ev.map((p) => [p.url, { url: p.url, type: "primary" as SourceType }])).values()],
+            confidence: out.confidence,
+          };
+        });
+        const answer = cleanAnswer(out.answer);
+        const support = s.support() ?? "verified";
+        s.case.set("claims", [...st.claims]);
+        s.case.set("answer", answer);
+        s.case.set("answer_support", support);
+        s.case.set("confidence", out.confidence);
+        st.cited = st.claims.map((c) => c.id);
+        const hops = chain.register.items.map((it) => `- ${it.id} ${it.text}${it.answer ? ` → ${it.answer}` : ""}${it.status === "retired" ? ` (retired: ${it.reason ?? ""})` : ""}`).join("\n");
+        const body = `Answer: ${answer}\n\n${out.explanation.trim()}\n\nHops:\n${hops}${support === "verified" ? "" : `\n\nSupport: ${support}.`}`;
+        s.case.set("report", renderReport(s.input.question, body, st.claims, []));
+      },
+      next: () => DONE,
+    },
+
     // Adaptive strategy: search, read and answer in one conversation; code verifies the quotes afterwards.
     answer: {
       instructions: (s) =>
