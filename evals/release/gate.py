@@ -67,7 +67,7 @@ def tier_a(crit, skip_components):
     holdout = {t for h in suite["harnesses"].values() for t in h["holdout"]}
     leaked = set()
     for exp in os.listdir(RESULTS) if os.path.isdir(RESULTS) else []:
-        if exp.startswith("release-1-"):
+        if exp.startswith(("release-1-", "release-1b-")):
             continue
         g = os.path.join(RESULTS, exp, "grades.jsonl")
         if os.path.exists(g):
