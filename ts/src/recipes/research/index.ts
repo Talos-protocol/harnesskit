@@ -10,7 +10,7 @@ import type { MemoryMode } from "../../memory/index.ts";
 import { RECIPE_MEMORY_MODE } from "../platform.ts";
 import { RuleDecider } from "../../kernel/decisions.ts";
 import { acceptsHostResults, researchTools, restoreHostSources, type Document, type SourceProvider, type SourceType } from "./sources.ts";
-import { evidenceRun, evidenceTools, landAnswer, registerText, snapshotRegister, terminals, type EvidenceRun } from "./evidence.ts";
+import { evidenceRun, evidenceTools, landAnswer, nextReads, registerText, snapshotRegister, terminals, type EvidenceRun } from "./evidence.ts";
 import type { RequirementRegister } from "../../engine/index.ts";
 
 /** The quote and citation checks moved to verify (gates `research.quotes`, `research.citations`); re-exported for existing imports. */
@@ -321,8 +321,13 @@ const chainGate: Gate<ResearchInput, ResearchCase, ResearchState, ChainOut> = {
   async check(s, out) {
     const answer = cleanAnswer(out.answer);
     if (!answer) return { pass: false, kind: "empty", feedback: "The answer is empty. Give the last hop's answer, then call submit_answer again." };
-    if (isNonAnswer(answer)) return { pass: false, kind: "non_answer", feedback: `"${answer}" says the answer was not found; give the most likely candidate from the hops you resolved.` };
     const run = ev(s);
+    if (isNonAnswer(answer)) {
+      // Do not give up mid-chain: offer the unread passages linked to what was found, focused on what is open.
+      const reads = await s.step("gate.answer.next_reads", { attempt: s.attempt }, async () => nextReads(run), { effect: "pure" });
+      const hint = reads.length ? `\nUnread passages linked to what you found:\n${reads.map((r) => `- [${r.id}] ${r.title}: ${r.text}`).join("\n")}\nRead them (read with their ids) and continue the open requirement.` : "";
+      return { pass: false, kind: "non_answer", feedback: `"${answer}" says the answer was not found; the chain is not finished.${hint}\nIf the sources really end here, answer with the most likely candidate from the hops you resolved.` };
+    }
     // The register and the cited passages as they are now, journaled: replay judges the same state.
     s.state.chain = await s.step(
       "gate.answer.chain",
@@ -391,7 +396,7 @@ export const researchHarness = defineHarness<ResearchInput, ResearchCase, Resear
     investigate: {
       instructions: (s) =>
         `${SHARED}\nAnswer the question hop by hop.\n` +
-        `1. Call plan_requirements with the sub-questions, one per hop, in order; a hop that needs an earlier hop's answer lists it in depends_on.\n` +
+        `1. Call plan_requirements with the sub-questions, one per hop, in order; a hop that needs an earlier hop's answer lists it in depends_on. Each sub-question asks ONE fact about ONE named thing (or about the answer of the hop it depends on). If finding the answer first requires identifying someone or something ("a person who…", "the company that…"), that identification is its own sub-question. Long questions often need 3 or 4 hops.\n` +
         `2. For the active sub-question call search (it carries the answers of the hops it depends on), read what you need, then call resolve with the answer and the ids of the passages that show it. Answer each hop exactly as the passage states it.\n` +
         `3. If a hop's answer turns out wrong, reopen it. If a sub-question turns out unnecessary, retire it with a reason.\n` +
         `4. When every requirement is resolved or retired, call submit_answer: answer = the last hop's answer in the shortest form that answers the question (a name, date, number or short phrase as the source writes it; no sentence, no qualifiers); explanation = two or three sentences linking the hops; confidence 0-1.\n` +
