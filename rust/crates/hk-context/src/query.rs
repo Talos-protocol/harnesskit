@@ -899,6 +899,56 @@ impl Engine {
         (same.len() == 1).then(|| b.unit_ids[same[0] as usize].clone())
     }
 
+    /// A query-free outline of the workspace for orienting in a new repository: files in path
+    /// order (non-test files first), each with the names of its top-level definitions
+    /// (`path: Name, other_name, …`, at most 12 per file), until `budget_tokens` is used.
+    pub fn outline(&self, budget_tokens: usize) -> MapResult {
+        let b = &self.built;
+        let mut order: Vec<usize> = (0..self.files.len()).collect();
+        order.sort_by_key(|&fi| (b.file_is_test[fi], self.files[fi].path.as_str()));
+        let mut text = String::new();
+        let mut units = Vec::new();
+        let mut truncated = false;
+        let mut used = 0usize;
+        for fi in order {
+            let f = &self.files[fi];
+            let first = b.file_first[fi];
+            let top: Vec<(u32, &str)> = f
+                .units
+                .iter()
+                .enumerate()
+                .filter(|(_, u)| u.parent == Some(0))
+                .take(12)
+                .map(|(i, u)| (first + i as u32, u.qualname.as_str()))
+                .collect();
+            let line = if top.is_empty() {
+                format!("{}\n", f.path)
+            } else {
+                format!(
+                    "{}: {}\n",
+                    f.path,
+                    top.iter().map(|x| x.1).collect::<Vec<_>>().join(", ")
+                )
+            };
+            let cost = estimate_tokens(&line);
+            if used + cost > budget_tokens {
+                truncated = true;
+                break;
+            }
+            used += cost;
+            text.push_str(&line);
+            units.extend(top.iter().map(|x| b.unit_ids[x.0 as usize].clone()));
+        }
+        MapResult {
+            engine_version: ENGINE_VERSION,
+            index_hash: b.index_hash.clone(),
+            tokens: estimate_tokens(&text),
+            text,
+            units,
+            truncated,
+        }
+    }
+
     /// A ranked outline for `query`: files in rank order, each with its ranked units as
     /// `line: signature`, until `budget_tokens` is used.
     pub fn map(&self, query: &str, budget_tokens: usize) -> MapResult {

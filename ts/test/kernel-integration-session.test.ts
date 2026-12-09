@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -55,8 +55,11 @@ test("a harness without integration fields journals as before: no new run.starte
 
 test("run.started records the memory snapshot, skills hash and context settings; hooks see s.memory (journaled) and s.skills; status names the phase's skills", async () => {
   const repo = tmp();
-  seedMemory(repo);
-  const expected = openMemory({ root: repo, harness: "itest", mode: "live" }).snapshot();
+  await seedMemory(repo);
+  const m = openMemory({ root: repo, harness: "itest", mode: "live" });
+  const expected = await m.snapshot();
+  await m.close();
+  assert.match(expected, /^hk-memory:2:[0-9a-f]{16}$/);
   const s = await HarnessSession.open(itest(), { repo, input: { topic: "tabs" }, redaction: false });
   const data = s.events()[0]!.data;
   assert.deepEqual(data["memory"], { mode: "live", snapshot: expected });
@@ -73,7 +76,7 @@ test("run.started records the memory snapshot, skills hash and context settings;
   const events = s.events();
   assert.ok(events.some((e) => e.type === "activity.started" && e.data["name"] === "memory.search"), "the gate's memory read is a journaled activity");
   const verdict = events.find((e) => e.type === "verify.result")!;
-  assert.deepEqual(verdict.data["memory_hits"], ["use-tabs"]);
+  assert.deepEqual(verdict.data["memory_hits"], ["Use tabs"]);
   assert.deepEqual(verdict.data["skills"], ["itest-draft", "shared-checklist"]);
   assert.deepEqual(s.status().case.skills, ["itest-draft", "shared-checklist"]);
   assert.equal(s.status().skills, undefined, "no phase, no skills");
@@ -82,7 +85,7 @@ test("run.started records the memory snapshot, skills hash and context settings;
 
 test("open options override the spec: memoryMode, skillsRoot, contextBudgetTokens", async () => {
   const repo = tmp();
-  seedMemory(repo);
+  await seedMemory(repo);
   const frozen = await HarnessSession.open(itest(), { repo, input: { topic: "a" }, redaction: false, memoryMode: "frozen", contextBudgetTokens: 5000 });
   const d1 = frozen.events()[0]!.data;
   assert.equal((d1["memory"] as { mode: string }).mode, "frozen");
@@ -101,10 +104,12 @@ test("open options override the spec: memoryMode, skillsRoot, contextBudgetToken
 
 test("resume replays the recorded settings: memory that changed since the start does not break the run; a conflicting memoryMode is refused", async () => {
   const repo = tmp();
-  seedMemory(repo);
+  await seedMemory(repo);
   const a = await HarnessSession.open(itest(), { repo, input: { topic: "r" }, runId: "r1", redaction: false });
   const before = a.events()[0]!.data["memory"];
-  writeFileSync(join(repo, ".harnesskit", "memory", "notes", "late.md"), "---\ntitle: Late\n---\nAdded after the run started.\n");
+  const late = openMemory({ root: repo, harness: "itest", mode: "live" });
+  await late.project.propose({ title: "Late", body: "Added after the run started." }, { run_id: "late", source: "human", evidence: ["test"], ts: "2026-01-02T00:00:00Z" });
+  await late.close();
   const b = await HarnessSession.open(itest(), { repo, runId: "r1", redaction: false });
   assert.deepEqual(b.events()[0]!.data["memory"], before);
   await assert.rejects(HarnessSession.open(itest(), { repo, runId: "r1", redaction: false, memoryMode: "off" }), /memory mode/);

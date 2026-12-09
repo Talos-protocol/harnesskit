@@ -19,7 +19,7 @@ import { artifactReadTool } from "./offload.ts";
 export type CodePackOptions = Parameters<typeof codeTools>[1];
 
 export const packs = {
-  /** `code_list`, `code_search`, `code_view`, and unless `readOnly`, `code_edit` and `code_create`. */
+  /** `code_list`, `code_search`, `code_view`, `code_index` (the context engine), and unless `readOnly`, `code_edit` and `code_create`. */
   code(sb: Sandbox, opts: CodePackOptions = {}): Tool[] {
     return codeTools(sb, opts).filter((t) => t.spec.name !== "shell_run");
   },

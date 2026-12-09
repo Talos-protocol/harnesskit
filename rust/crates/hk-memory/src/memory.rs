@@ -7,7 +7,7 @@ use crate::error::{Error, Result};
 use crate::gate::{self, GateConfig, Verdict};
 use crate::model::{Anchor, Draft, Item, Kind, Op, Record, Source, Status};
 use crate::state::State;
-use crate::store::{Base, Store};
+use crate::store::{Base, Store, Tail};
 use crate::MEMORY_VERSION;
 use hk_core::lru::Lru;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -112,6 +112,10 @@ fn clean(v: Option<String>) -> Option<String> {
 
 impl Memory {
     /// Open the memory of the workspace at `root` (loading its store when there is one).
+    ///
+    /// Several processes may open the same store: writes are serialized by an exclusive lock on
+    /// `<dir>/LOCK`, each write first catches up with what others appended, and [`Memory::sync`]
+    /// picks up other processes' writes before a read.
     pub fn open(root: impl AsRef<Path>, config: MemoryConfig) -> Result<Memory> {
         let t0 = Instant::now();
         let dir = config.persist.then(|| {
@@ -120,26 +124,14 @@ impl Memory {
                 .clone()
                 .unwrap_or_else(|| root.as_ref().join(".harness").join("memory"))
         });
-        let mut opened = OpenReport::default();
-        let (state, store) = match &dir {
-            Some(d) => match Store::load(d)? {
-                Some((store, base, records, info)) => {
-                    let mut state = State::from_items(base.items, base.seq, base.head);
-                    for r in &records {
-                        state.apply(r).map_err(|e| Error::Store {
-                            path: d.clone(),
-                            reason: format!("replay: {e}"),
-                        })?;
-                    }
-                    opened.from_store = true;
-                    opened.replayed = info.replayed;
-                    opened.problem = info.problem;
-                    (state, Some(store))
-                }
-                None => (State::default(), None),
-            },
-            None => (State::default(), None),
+        // Lock only when there is a store to repair; opening never creates files.
+        let _guard = match &dir {
+            Some(d) if d.join(crate::store::BASE_FILE).exists() => {
+                Some(hk_core::log::lock_dir(d).map_err(|e| Error::io("lock", d, e))?)
+            }
+            _ => None,
         };
+        let (state, store, mut opened) = Self::load_state(dir.as_deref(), true)?;
         let cache = Mutex::new(Lru::new(config.cache_entries, usize::MAX));
         opened.ms = (t0.elapsed().as_secs_f64() * 1e5).round() / 100.0;
         Ok(Memory {
@@ -150,6 +142,78 @@ impl Memory {
             cache,
             opened,
         })
+    }
+
+    fn load_state(dir: Option<&Path>, locked: bool) -> Result<(State, Option<Store>, OpenReport)> {
+        let mut opened = OpenReport::default();
+        let Some(d) = dir else {
+            return Ok((State::default(), None, opened));
+        };
+        match Store::load(d, locked)? {
+            Some((store, base, records, info)) => {
+                let mut state = State::from_items(base.items, base.seq, base.head);
+                for r in &records {
+                    state.apply(r).map_err(|e| Error::Store {
+                        path: d.to_path_buf(),
+                        reason: format!("replay: {e}"),
+                    })?;
+                }
+                opened.from_store = true;
+                opened.replayed = info.replayed;
+                opened.problem = info.problem;
+                Ok((state, Some(store), opened))
+            }
+            None => Ok((State::default(), None, opened)),
+        }
+    }
+
+    /// Reload state from disk (another process compacted, or a write failed).
+    fn reload(&mut self) -> Result<()> {
+        let (state, store, _) = Self::load_state(self.dir.as_deref(), false)?;
+        self.state = state;
+        self.store = store;
+        Ok(())
+    }
+
+    /// Pick up what other processes wrote since this memory last looked. Cheap when nothing
+    /// changed (one read of the log's header and length). Returns true when state changed.
+    pub fn sync(&mut self) -> Result<bool> {
+        let Some(dir) = self.dir.clone() else {
+            return Ok(false);
+        };
+        let Some(store) = self.store.as_mut() else {
+            if dir.join(crate::store::BASE_FILE).exists() {
+                self.reload()?;
+                return Ok(true);
+            }
+            return Ok(false);
+        };
+        match store.tail()? {
+            Tail::Same => Ok(false),
+            Tail::Grew(records) => {
+                for r in &records {
+                    if self.state.apply(r).is_err() {
+                        self.reload()?;
+                        return Ok(true);
+                    }
+                }
+                Ok(true)
+            }
+            Tail::Replaced => {
+                self.reload()?;
+                Ok(true)
+            }
+        }
+    }
+
+    /// Take the write lock (when persisting) and catch up with other writers first.
+    fn begin_write(&mut self) -> Result<Option<std::fs::File>> {
+        let guard = match &self.dir {
+            Some(d) => Some(hk_core::log::lock_dir(d).map_err(|e| Error::io("lock", d, e))?),
+            None => None,
+        };
+        self.sync()?;
+        Ok(guard)
     }
 
     /// True when any live item is anchored to code (so reads should consult the code index).
@@ -243,22 +307,8 @@ impl Memory {
             Ok(())
         })();
         if let Err(e) = result {
-            let config = self.config.clone();
-            let root = dir.clone();
-            match Memory::open(
-                &root,
-                MemoryConfig {
-                    dir: Some(root.clone()),
-                    ..config
-                },
-            ) {
-                Ok(reloaded) => {
-                    self.state = reloaded.state;
-                    self.store = reloaded.store;
-                }
-                Err(_) => {
-                    self.store = None;
-                }
+            if self.reload().is_err() {
+                self.store = None;
             }
             return Err(e);
         }
@@ -272,6 +322,7 @@ impl Memory {
         code: Option<&dyn CodeIndex>,
         now: i64,
     ) -> Result<WriteReport> {
+        let _lock = self.begin_write()?;
         let mut staged = Vec::new();
         let mut results = Vec::with_capacity(drafts.len());
         for d in drafts {
@@ -583,6 +634,7 @@ impl Memory {
         run_id: &str,
         now: i64,
     ) -> Result<SnapshotRef> {
+        let _lock = self.begin_write()?;
         let i = self.require(id)?;
         if self.state.items[i as usize].status() == Status::Forgotten {
             return Err(Error::invalid(format!("item {id} was forgotten")));
@@ -612,6 +664,7 @@ impl Memory {
         reason: &str,
         now: i64,
     ) -> Result<SnapshotRef> {
+        let _lock = self.begin_write()?;
         let i = self.require(id)?;
         let st = self.state.items[i as usize].status();
         if !matches!(
@@ -655,6 +708,7 @@ impl Memory {
     /// Forget matching items: their content leaves memory and, because the store compacts at
     /// once, the disk. The deletion itself stays in the log.
     pub fn forget(&mut self, sel: &ForgetSelector, reason: &str, now: i64) -> Result<ForgetReport> {
+        let _lock = self.begin_write()?;
         if sel.ids.is_empty() && sel.scope.is_none() && sel.key.is_none() && sel.session.is_none() {
             return Err(Error::invalid("give ids, scope, key or session"));
         }
@@ -708,6 +762,7 @@ impl Memory {
         now: i64,
         code: Option<&dyn CodeIndex>,
     ) -> Result<ConsolidationReport> {
+        let _lock = self.begin_write()?;
         let mut rep = ConsolidationReport::default();
         let mut ops: Vec<Op> = Vec::new();
         let ttl = self.config.proposal_ttl_days * hk_core::time::DAY_MS;
@@ -796,6 +851,7 @@ impl Memory {
 
     /// Write a new base snapshot and truncate the log.
     pub fn compact(&mut self) -> Result<()> {
+        let _lock = self.begin_write()?;
         self.flush(Vec::new(), true)
     }
 }

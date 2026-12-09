@@ -4,3 +4,4 @@ export { DEFAULT_DEFER_ABOVE, matchGlob, SEARCH_TOOL, ToolRouter, type PhaseTool
 export { Bm25Index, tokenize, type Bm25Doc, type Bm25Hit } from "./bm25.ts";
 export { CapabilityError, CapabilityRegistry, capabilityTool, type Attempt, type CapabilityPolicy, type ProviderOptions, type Registered, type Resolution, type Skipped } from "./capabilities.ts";
 export { packs, type CodePackOptions, type PackName } from "./packs.ts";
+export { codeContextTools, codeWorkspace } from "./code-context.ts";

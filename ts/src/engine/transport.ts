@@ -6,6 +6,8 @@
  *   workspace never stops a script from exiting.
  * - If the process dies, every pending request fails with `ErrorCode.Crashed` (with the tail of
  *   its stderr), and the next request starts a fresh process and re-initializes it.
+ * - After `idleMs` without requests the process is stopped (it reopens its persisted state on
+ *   the next request), so tools that open many workspaces never accumulate engine processes.
  */
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { createInterface } from "node:readline";
@@ -26,6 +28,8 @@ export type TransportOptions = {
   init: Record<string, unknown>;
   /** Per-request timeout in ms (0: none). */
   timeoutMs: number;
+  /** Stop the process after this many ms without requests (0: never). */
+  idleMs?: number;
   env?: NodeJS.ProcessEnv;
 };
 
@@ -38,6 +42,7 @@ export class EngineTransport {
   private nextId = 1;
   private stderr = "";
   private closed = false;
+  private idleTimer: NodeJS.Timeout | undefined;
   /** Result of the last `initialize`. */
   info: Record<string, unknown> | undefined;
   /** Processes started so far (1 unless the engine crashed and was restarted). */
@@ -78,8 +83,13 @@ export class EngineTransport {
       });
       const lines = createInterface({ input: child.stdout });
       lines.on("line", (line) => this.onLine(line));
-      child.on("error", (e) => this.onExit(`failed: ${e.message}`));
-      child.on("exit", (code, signal) => this.onExit(signal ? `killed by ${signal}` : `exited with ${code}`));
+      // Only the current process's exit matters (an idle-stopped one may exit after its successor starts).
+      child.on("error", (e) => {
+        if (this.child === child) this.onExit(`failed: ${e.message}`);
+      });
+      child.on("exit", (code, signal) => {
+        if (this.child === child) this.onExit(signal ? `killed by ${signal}` : `exited with ${code}`);
+      });
       child.stdin.on("error", () => {
         /* reported through exit */
       });
@@ -110,9 +120,31 @@ export class EngineTransport {
     if (!p) return;
     this.pending.delete(msg.id);
     if (p.timer) clearTimeout(p.timer);
-    if (this.pending.size === 0) this.setActive(false);
+    if (this.pending.size === 0) {
+      this.setActive(false);
+      this.armIdle();
+    }
     if (msg.error) p.reject(new EngineError(msg.error.code, msg.error.message, p.method));
     else p.resolve(msg.result);
+  }
+
+  private armIdle(): void {
+    const ms = this.opts.idleMs ?? 0;
+    if (ms <= 0 || this.closed) return;
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = undefined;
+      const c = this.child;
+      if (!c || this.pending.size > 0) return;
+      // A quiet stop: the next request starts a fresh process.
+      this.child = undefined;
+      this.starting = undefined;
+      c.stdin.end();
+      setTimeout(() => {
+        if (c.exitCode === null) c.kill("SIGKILL");
+      }, 2000).unref();
+    }, ms);
+    this.idleTimer.unref();
   }
 
   private onExit(how: string): void {
@@ -143,6 +175,10 @@ export class EngineTransport {
               this.kill();
             }, timeoutMs)
           : undefined;
+      if (this.idleTimer) {
+        clearTimeout(this.idleTimer);
+        this.idleTimer = undefined;
+      }
       this.pending.set(id, { method, resolve, reject, timer });
       this.setActive(true);
       child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params: params ?? {} })}\n`);
@@ -164,6 +200,7 @@ export class EngineTransport {
   /** Ask the engine to shut down and wait for it (killing it after `graceMs`). */
   async close(graceMs = 2000): Promise<void> {
     if (this.closed) return;
+    if (this.idleTimer) clearTimeout(this.idleTimer);
     const c = this.child;
     if (!c) {
       this.closed = true;

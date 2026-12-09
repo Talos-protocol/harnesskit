@@ -17,7 +17,7 @@ const REGISTRY = join(REPO, "registry");
 test("the repo registry validates: files exist, imports stay in each closure, no cycles", () => {
   const v = validateRegistry(REGISTRY);
   assert.deepEqual(v.issues, []);
-  assert.equal(v.items.size, 29);
+  assert.equal(v.items.size, 30);
   for (const name of [
     "core-types", "jcs", "durable", "runtime", "anthropic-adapter", "openai-adapter", "openai-compatible-adapter", "gemini-adapter", "model-adapters", "cassette-adapter", "scripted-adapter",
     "sandbox", "env-probe", "storage", "code-tools", "tools", "context", "memory", "orchestrate", "skills", "kernel", "verify", "serve", "hosts",
@@ -37,7 +37,7 @@ test("the repo registry validates: files exist, imports stay in each closure, no
 test("build-registry script: --check passes on the repo registry", () => {
   const r = spawnSync(process.execPath, [join(CLI_DIR, "scripts", "build-registry.ts"), "--check"], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /29 items valid/);
+  assert.match(r.stdout, /30 items valid/);
 });
 
 /** A tiny source registry with a src/ tree, for breaking on purpose. */
@@ -97,7 +97,7 @@ test("build emits r/ with inlined content that the CLI can use as a registry, fr
   const out = tempDir("built");
   const v = validateRegistry(REGISTRY);
   const written = buildRegistry(v, out);
-  assert.equal(written.length, 30);
+  assert.equal(written.length, 31);
   const built = JSON.parse(readFileSync(join(out, "coding-harness.json"), "utf8"));
   assert.equal(built.files[0].content, readFileSync(join(REPO, "ts/src/harnesses/coding/index.ts"), "utf8"));
   const idx = JSON.parse(readFileSync(join(out, "registry.json"), "utf8"));

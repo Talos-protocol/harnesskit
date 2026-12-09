@@ -53,7 +53,7 @@ test("service mode: an external agent drives the coding recipe through HarnessSe
   assert.equal(s.status().case.commands?.test, "npm test");
 
   // Intake is read-only: our write tools are not available, and the denial is journaled.
-  assert.deepEqual(s.toolsFor().map((t) => t.name), ["code_list", "code_search", "code_view"]);
+  assert.deepEqual(s.toolsFor().map((t) => t.name), ["code_list", "code_search", "code_view", "code_index"]);
   const deniedEdit = await s.callTool("code_edit", { path: "src/math.js", old: "-", new: "+" }, { requestId: "i-edit" });
   assert.equal(deniedEdit.is_error, true);
   assert.match(deniedEdit.content, /^Denied: code_edit is not available in the intake phase/);

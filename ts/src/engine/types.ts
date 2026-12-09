@@ -166,6 +166,8 @@ export type MemoryHit = {
   kind: MemoryKind;
   scope: string;
   status: MemoryStatus;
+  /** Why it has that status (the gate's findings, a reviewer's note). */
+  status_reason?: string;
   key?: string;
   title?: string;
   text: string;
@@ -185,6 +187,8 @@ export type MemoryHit = {
   moved?: Array<[string, string]>;
   runs: string[];
   sources: MemorySource[];
+  /** Every write that produced it, with its evidence. */
+  provenance: Provenance[];
   untrusted: boolean;
   helpful: number;
   harmful: number;

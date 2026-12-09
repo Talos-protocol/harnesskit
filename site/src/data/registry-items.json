@@ -330,7 +330,7 @@
     "name": "code-tools",
     "type": "tool",
     "title": "Code tools",
-    "description": "Agent-computer interface for code: windowed views, capped search, unique-match edits with stale-write protection, shell.",
+    "description": "Agent-computer interface for code: windowed views, capped search, unique-match edits with stale-write protection, shell; and code_index, the context engine's locate, map, symbol, expand and slice.",
     "status": "stable",
     "files": [
       {
@@ -340,6 +340,10 @@
       {
         "path": "tools/shell.ts",
         "target": "tools/shell.ts"
+      },
+      {
+        "path": "tools/code-context.ts",
+        "target": "tools/code-context.ts"
       }
     ],
     "dependencies": [],
@@ -347,6 +351,7 @@
       "@types/node@^24"
     ],
     "registryDependencies": [
+      "engine",
       "runtime",
       "sandbox"
     ],
@@ -445,56 +450,12 @@
     "name": "memory",
     "type": "primitive",
     "title": "Memory",
-    "description": "Project notes, procedural playbooks and an episodic index (node:sqlite FTS5, BM25 fallback) behind a write gate; journaled reads, frozen and off modes, offline consolidation and human review.",
+    "description": "Project notes, procedural playbooks and run episodes over the Rust memory engine (hk-memory): gated writes, proposals confirmed by a second run or a person, journaled reads, frozen (pinned log position) and off modes, consolidation, human review, and the memory_search / memory_note tools.",
     "status": "experimental",
     "files": [
       {
         "path": "memory/index.ts",
         "target": "memory/index.ts"
-      },
-      {
-        "path": "memory/bm25.ts",
-        "target": "memory/bm25.ts"
-      },
-      {
-        "path": "memory/consolidate.ts",
-        "target": "memory/consolidate.ts"
-      },
-      {
-        "path": "memory/episodic.ts",
-        "target": "memory/episodic.ts"
-      },
-      {
-        "path": "memory/frontmatter.ts",
-        "target": "memory/frontmatter.ts"
-      },
-      {
-        "path": "memory/gate.ts",
-        "target": "memory/gate.ts"
-      },
-      {
-        "path": "memory/notes.ts",
-        "target": "memory/notes.ts"
-      },
-      {
-        "path": "memory/paths.ts",
-        "target": "memory/paths.ts"
-      },
-      {
-        "path": "memory/playbook.ts",
-        "target": "memory/playbook.ts"
-      },
-      {
-        "path": "memory/proposals.ts",
-        "target": "memory/proposals.ts"
-      },
-      {
-        "path": "memory/review.ts",
-        "target": "memory/review.ts"
-      },
-      {
-        "path": "memory/snapshot.ts",
-        "target": "memory/snapshot.ts"
       },
       {
         "path": "memory/tools.ts",
@@ -511,11 +472,12 @@
     ],
     "registryDependencies": [
       "core-types",
-      "jcs",
       "durable",
+      "engine",
+      "jcs",
       "runtime"
     ],
-    "docs": "docs/design/13-memory.md"
+    "docs": "docs/design/21-memory-engine.md"
   },
   {
     "$schema": "../schema/item.schema.json",

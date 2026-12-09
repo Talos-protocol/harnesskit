@@ -151,6 +151,13 @@ impl Memory {
             kind: it.kind,
             scope: it.scope.clone(),
             status: it.status_at(pin).unwrap_or(Status::Active),
+            status_reason: it
+                .status_log
+                .iter()
+                .take_while(|(s, _, _)| *s <= pin)
+                .last()
+                .map(|(_, _, r)| r.clone())
+                .filter(|r| !r.is_empty()),
             key: it.key.clone(),
             title: it.title.clone(),
             text: it.text.clone(),
@@ -169,6 +176,7 @@ impl Memory {
             moved,
             runs,
             sources,
+            provenance: it.provenance.clone(),
             untrusted: it.untrusted(),
             helpful,
             harmful,
@@ -613,20 +621,31 @@ impl Memory {
 
     /// Items by id, with their detail.
     pub fn get(&self, ids: &[String], code: Option<&dyn CodeIndex>) -> Result<Vec<Hit>> {
+        self.get_at(ids, code, None)
+    }
+
+    /// Items by id as of log position `as_of` (an item written later is unknown there).
+    pub fn get_at(
+        &self,
+        ids: &[String],
+        code: Option<&dyn CodeIndex>,
+        as_of: Option<u64>,
+    ) -> Result<Vec<Hit>> {
+        let pin = as_of.unwrap_or(self.state.seq);
+        if pin > self.state.seq {
+            return Err(Error::invalid(format!(
+                "as_of {pin} is ahead of the log ({})",
+                self.state.seq
+            )));
+        }
         ids.iter()
             .map(|id| {
                 let i = self
                     .state
                     .get(id)
+                    .filter(|&i| self.state.items[i as usize].seq <= pin)
                     .ok_or_else(|| Error::UnknownItem(id.clone()))?;
-                Ok(self.hit(
-                    &self.state.items[i as usize],
-                    self.state.seq,
-                    code,
-                    true,
-                    None,
-                    None,
-                ))
+                Ok(self.hit(&self.state.items[i as usize], pin, code, true, None, None))
             })
             .collect()
     }
@@ -676,14 +695,39 @@ impl Memory {
         })
     }
 
-    /// Items matching filters, newest first (for review queues and audits).
-    pub fn list(&self, q: &ListQuery) -> Vec<Hit> {
+    /// Items matching filters, newest first or by feedback (review queues, audits, playbooks).
+    pub fn list(&self, q: &ListQuery, code: Option<&dyn CodeIndex>) -> Result<Vec<Hit>> {
         let st = &self.state;
+        let pin = q.as_of.unwrap_or(st.seq);
+        if pin > st.seq {
+            return Err(Error::invalid(format!(
+                "as_of {pin} is ahead of the log ({})",
+                st.seq
+            )));
+        }
+        let by_feedback = match q.order.as_deref() {
+            None | Some("newest") => false,
+            Some("feedback") => true,
+            Some(o) => {
+                return Err(Error::invalid(format!(
+                    "order must be newest or feedback, not {o}"
+                )))
+            }
+        };
+        let tag_ok = |it: &Item| {
+            q.tags.iter().all(|t| it.tags.contains(&t.to_lowercase()))
+                && (q.any_tags.is_empty()
+                    || q.any_tags
+                        .iter()
+                        .any(|t| it.tags.contains(&t.to_lowercase())))
+        };
         let mut v: Vec<&Item> = st
             .items
             .iter()
             .filter(|it| {
-                let s = it.status();
+                let Some(s) = (it.seq <= pin).then(|| it.status_at(pin)).flatten() else {
+                    return false;
+                };
                 (if q.statuses.is_empty() {
                     s != Status::Forgotten
                 } else {
@@ -691,13 +735,24 @@ impl Memory {
                 }) && q.scope.as_ref().is_none_or(|sc| &it.scope == sc)
                     && (q.kinds.is_empty() || q.kinds.contains(&it.kind))
                     && q.after_seq.is_none_or(|a| it.seq > a)
+                    && tag_ok(it)
             })
             .collect();
-        v.sort_by(|a, b| b.seq.cmp(&a.seq));
-        v.into_iter()
+        if by_feedback {
+            v.sort_by(|a, b| {
+                let (ha, xa) = a.feedback_at(pin);
+                let (hb, xb) = b.feedback_at(pin);
+                (i64::from(hb) - i64::from(xb))
+                    .cmp(&(i64::from(ha) - i64::from(xa)))
+                    .then(b.seq.cmp(&a.seq))
+            });
+        } else {
+            v.sort_by(|a, b| b.seq.cmp(&a.seq));
+        }
+        Ok(v.into_iter()
             .take(q.limit.unwrap_or(100).min(10_000))
-            .map(|it| self.hit(it, st.seq, None, false, None, None))
-            .collect()
+            .map(|it| self.hit(it, pin, code, false, None, None))
+            .collect())
     }
 }
 

@@ -326,7 +326,8 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
     }
     const mode = recorded?.mode ?? opts.memoryMode ?? spec.memory.mode ?? "live";
     const memory = openMemory({ root: opts.repo, harness: spec.name, mode, ctx: this.ctx, ...(mode === "frozen" && recorded ? { expectSnapshot: recorded.snapshot } : {}) });
-    manifest["memory"] = recorded ?? { mode, snapshot: memory.snapshot() };
+    // The snapshot id comes from the memory engine; `boot()` fills it in before `run.started` is written.
+    manifest["memory"] = recorded ?? { mode, snapshot: "" };
     return memory;
   }
 
@@ -592,6 +593,12 @@ export class HarnessSession<I = any, C extends Record<string, unknown> = any, S 
   private async boot(): Promise<void> {
     const spec = this.harness.spec;
     const envHash = await recordRunEnv(this.runDir, this.sandbox);
+    // Pin memory: a new run records the snapshot it reads; a resumed frozen run checks it still exists.
+    const mem = this.integrationManifest["memory"] as { mode: MemoryMode; snapshot: string } | undefined;
+    if (mem && spec.memory) {
+      const snapshot = await this.memory.snapshot();
+      if (mem.snapshot === "") mem.snapshot = snapshot;
+    }
     this.ctx.emit("run.started", {
       harness: spec.name,
       version: spec.version,

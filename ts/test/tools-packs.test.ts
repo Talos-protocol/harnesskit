@@ -14,10 +14,10 @@ test("packs: code, shell and artifact packs wrap the existing tools unchanged an
   sb.writeText("a.txt", "hello\n");
 
   const code = packs.code(sb, { viewLog: null });
-  assert.deepEqual(code.map((t) => t.spec.name), ["code_list", "code_search", "code_view", "code_edit", "code_create"]);
+  assert.deepEqual(code.map((t) => t.spec.name), ["code_list", "code_search", "code_view", "code_index", "code_edit", "code_create"]);
   const original = codeTools(sb, { viewLog: null }).filter((t) => t.spec.name !== "shell_run");
   assert.deepEqual(code.map((t) => t.spec), original.map((t) => t.spec), "same specs as codeTools");
-  assert.deepEqual(packs.code(sb, { readOnly: true, viewLog: null }).map((t) => t.spec.name), ["code_list", "code_search", "code_view"]);
+  assert.deepEqual(packs.code(sb, { readOnly: true, viewLog: null }).map((t) => t.spec.name), ["code_list", "code_search", "code_view", "code_index"]);
 
   const view = await code.find((t) => t.spec.name === "code_view")!.run({ path: "a.txt" }, { key: "k" });
   assert.match(view.content, /1 {2}hello/);

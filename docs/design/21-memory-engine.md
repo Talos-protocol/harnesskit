@@ -1,6 +1,6 @@
 # 21 — Memory engine (Rust) and the engine clients
 
-Status: **Built** (2026-12-09) · Covers: `rust/crates/hk-memory`, `rust/crates/hk-core`, `rust/crates/hk-engine`, `ts/src/engine`, `python/src/harnesskit/engine`, `evals/memory` · Builds on: doc 13 (memory tiers and rules), doc 20 (context engine) · Next: harness integration, end-to-end benchmarks
+Status: **Built and wired into the TypeScript harnesses** (2026-12-09) · Covers: `rust/crates/hk-memory`, `rust/crates/hk-core`, `rust/crates/hk-engine`, `ts/src/engine`, `ts/src/memory`, `ts/src/tools/code-context.ts`, `python/src/harnesskit/engine`, `evals/memory` · Builds on: doc 13 (memory tiers and rules), doc 20 (context engine) · Next: end-to-end benchmarks
 
 The memory engine stores what HarnessKit learns that the code does not say (facts, events,
 preferences, procedures, run episodes, reviewed notes, conversation turns) and answers questions
@@ -172,7 +172,51 @@ with open_workspace(root, run_id="run-42") as ws:
   anchors may be unit ids or paths; times may be `Date`/`datetime`.
 - Python is thread-safe and has `open_workspace_async` / `AsyncWorkspace` for asyncio.
 
-## 8. Distribution
+## 8. Harness integration (TypeScript)
+
+**Memory.** `ts/src/memory` keeps the harness-facing API (`openMemory`, project notes, the
+procedural playbook, episodes, review, consolidation, `memory_search` / `memory_note`) and maps it
+onto engine items; all storage, gating and ranking is the engine's. The file-based notes, proposal
+files, playbook logs, SQLite episodes and the TypeScript gate are gone.
+
+| Harness concept | Engine item |
+|---|---|
+| Project note | `note`; agent notes start `proposed` and are served once a second independent run writes the same note (merged at write time) or a person approves; anchors are file paths hashed from disk |
+| Playbook bullet | `procedure` tagged `harness:<name>` and `phase:<id>`; `top(phase)` lists by helpful minus harmful; an update writes the same slot key (supersedes); `tag_helpful`/`tag_harmful` are feedback; `remove` retires |
+| Episode | `episode`: symptom as title, symptom/cause/fix as text, links as detail, the run as session |
+
+The run semantics stay in TypeScript: reads are journaled `pure` activities (`memory.index`,
+`memory.read`, `memory.search`, `memory.top`, `memory.episodes.search`), so a replay returns what the
+run saw; `run.started` records the snapshot id `hk-memory:<seq>:<head>` (filled in at boot); a
+frozen run reads as of that log position (`as_of` on search, list and get) and refuses writes; a
+resumed frozen run whose position no longer exists is refused. Ids are the engine's (`m` + 15 hex
+digits). `ProposalResult.status` gains `accepted` (a person's write, served now) and `merged`.
+`harnesskit memory review | approve | reject | consolidate` works on the engine's store.
+
+**Several processes, one store.** Harness runs, the CLI and host agents may open the same
+workspace at once. Writes take an exclusive lock on `<dir>/LOCK` and first catch up with what other
+processes appended; every daemon request first picks up other processes' writes (a read of the log
+header and length); a compaction by one process is a reload for the others. The code index does the
+same: loads and writes are locked, and a writer that finds the log changed by another process writes
+a full base instead of appending.
+
+**Code context.** Every recipe's code tools (`codeTools`, `packs.code`) now include `code_index`, one
+tool with the commands `locate`, `map`, `symbol`, `expand` and `slice` (one tool, so phases stay under
+the router's deferral threshold and the core edit tools are never deferred). The triage pre-pass
+(`localize.rank`) is the engine's `locate`; the bootstrap repository map and the multi-agent
+supervisor's map are the engine's query-free `code.outline` (code files with their top-level
+definitions, then other files). Engine work inside recipes is journaled as `pure` steps.
+
+**Languages.** Besides the tree-sitter Python parser, a pattern-based parser covers JavaScript,
+TypeScript, Go, Rust, Java, Kotlin, C#, Scala, Swift, C, C++, Ruby and PHP: definitions by language
+family, bodies to the matching brace (template literals, nested `${…}` and Rust char literals
+handled) or Ruby `end`, nesting, calls, base types, JavaScript/TypeScript imports, doc comments.
+
+**Process lifecycle.** The TypeScript client stops an engine process after 30 s without requests and
+restarts it on the next call (`idleMs`), so evals that open many repositories never accumulate
+processes.
+
+## 9. Distribution
 
 `.github/workflows/engine-release.yml` builds `hk-engine` for linux-x64, linux-arm64, darwin-x64,
 darwin-arm64 and win32-x64 on an `engine-v*` tag, smoke-tests each binary, packs the npm platform
@@ -180,7 +224,7 @@ packages and `harnesskit-engine` wheels (maturin, `bindings = "bin"`), attaches 
 release and publishes them when the `NPM_TOKEN` and `PYPI_TOKEN` secrets exist. CI builds the
 engine before the TypeScript and Python jobs and runs their client tests against it.
 
-## 9. Measured
+## 10. Measured
 
 Tier 1 of the benchmark plan (retrieval, no model), through the real engine and the Python client
 (`evals/memory/longmemeval_retrieval.py`; LongMemEval-S cleaned, 470 questions without
@@ -200,14 +244,15 @@ session grouping, median 11 ms, p90 14 ms.
 Engine tests: `hk-core` 18, `hk-context` 18 + 7 + 4, `hk-memory` 6 + 7, `hk-engine` 7 + 4 (process
 level); TypeScript client 9; Python client 6.
 
-## 10. Limits and next steps
+## 11. Limits and next steps
 
 - Retrieval is lexical, graph, anchor and time; dense embeddings are not in yet (a local
   embedding model would need an ONNX runtime; measure on LongMemEval-M first).
 - Time windows come from English relative phrases; questions without one rely on stored times.
 - Entities are extracted without a model; callers can pass better ones.
-- Next: wire the clients into the harness (replace `ts/src/memory` reads and writes, journal
-  memory reads as activities, pin `as_of` per run), then tiers 2–4 of the benchmark plan:
+- The pattern-based parser misses definitions it has no pattern for and can be confused by regular
+  expression literals containing braces; tree-sitter grammars per language replace it one by one.
+- Next: tiers 2–4 of the benchmark plan:
   LongMemEval-M retrieval, end-to-end answers with one reader and judge for every system
   (against Mem0 open source and Graphiti), agent memory (LongMemEval-V2, repeated-repository
   coding tasks), and poisoning, staleness, replay and scale.

@@ -89,7 +89,7 @@ test("triage pre-pass: files the issue names and files defining its symbols rank
   execSync("git init -q && git add -A", { cwd: root });
   const top = await rankFiles(new LocalSandbox(root), "QuerySet.bulk_update() returns None instead of the row count", 3);
   assert.equal(top[0]!.path, "pkg/db/query.py");
-  assert.deepEqual(top[0]!.symbols, ["QuerySet", "bulk_update"]);
+  assert.deepEqual(top[0]!.symbols, ["QuerySet", "QuerySet.bulk_update"]);
   const named = await rankFiles(new LocalSandbox(root), "Crash in pkg.forms.fields when cleaning", 3);
   assert.equal(named[0]!.path, "pkg/forms/fields.py");
 });

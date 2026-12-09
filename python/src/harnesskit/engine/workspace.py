@@ -84,6 +84,10 @@ class CodeApi:
         """Rank the files and units a task, issue, question or stack trace is about."""
         return self._t.request("code.locate", _clean(query=query, max_files=max_files, max_units=max_units))
 
+    def outline(self, *, budget_tokens: int | None = None) -> MapResult:
+        """A query-free outline (``path: Name, other_name``, non-test files first) within a token budget."""
+        return self._t.request("code.outline", _clean(budget_tokens=budget_tokens))
+
     def map(self, query: str, *, budget_tokens: int | None = None) -> MapResult:
         """A ranked outline (``path``, then ``line: signature``) within a token budget."""
         return self._t.request("code.map", _clean(query=query, budget_tokens=budget_tokens))
@@ -181,9 +185,9 @@ class MemoryApi:
             params["budget_tokens"] = budget_tokens
         return self._t.request("memory.pack", params)
 
-    def get(self, ids: str | Sequence[str]) -> list[MemoryHit]:
-        """Items by id, with their detail."""
-        return self._t.request("memory.get", {"ids": [ids] if isinstance(ids, str) else list(ids)})["items"]
+    def get(self, ids: str | Sequence[str], *, as_of: int | None = None) -> list[MemoryHit]:
+        """Items by id, with their detail (as of log position ``as_of`` when given)."""
+        return self._t.request("memory.get", _clean(ids=[ids] if isinstance(ids, str) else list(ids), as_of=as_of))["items"]
 
     def timeline(
         self, *, key: str | None = None, entity: str | None = None, session: str | None = None, scope: str | None = None, limit: int | None = None
@@ -198,14 +202,23 @@ class MemoryApi:
         kinds: Sequence[str] | None = None,
         statuses: Sequence[str] | None = None,
         after_seq: int | None = None,
+        tags: Sequence[str] | None = None,
+        any_tags: Sequence[str] | None = None,
+        order: Literal["newest", "feedback"] | None = None,
+        as_of: int | None = None,
         limit: int | None = None,
     ) -> list[MemoryHit]:
-        """Items by status, kind or scope, newest first (review queues, audits)."""
+        """Items by status, kind, scope or tags, newest first or by feedback (review queues,
+        audits, playbooks)."""
         params = _clean(
             scope=scope,
             kinds=list(kinds) if kinds else None,
             statuses=list(statuses) if statuses else None,
             after_seq=after_seq,
+            tags=list(tags) if tags else None,
+            any_tags=list(any_tags) if any_tags else None,
+            order=order,
+            as_of=as_of,
             limit=limit,
         )
         return self._t.request("memory.list", params)["items"]

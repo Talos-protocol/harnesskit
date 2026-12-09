@@ -129,6 +129,7 @@ class MemoryHit(TypedDict):
     stale: bool
     runs: list[str]
     sources: list[str]
+    provenance: list[Provenance]
     untrusted: bool
     helpful: int
     harmful: int

@@ -68,7 +68,7 @@ export function itest(over: Partial<HarnessSpec<Input, Case, State>> = {}): Harn
             id: "length",
             async check(s, p: { body: string }) {
               const hits = await s.memory.project.search("tabs", 3);
-              const evidence = { chars: p.body.length, memory_hits: hits.map((h) => h.id), skills: s.skills.map((k) => k.name) };
+              const evidence = { chars: p.body.length, memory_hits: hits.map((h) => h.title), skills: s.skills.map((k) => k.name) };
               const wrote = s.toolCalls.some((c) => c.name === "note_write" && !c.is_error);
               if (!wrote) return { pass: false, evidence, feedback: "Write the note with note_write first." };
               return p.body.length >= 10 ? { pass: true, evidence } : { pass: false, evidence, feedback: "Too short: write at least 10 characters." };
@@ -95,15 +95,16 @@ export function itest(over: Partial<HarnessSpec<Input, Case, State>> = {}): Harn
   });
 }
 
-/** Seed project memory in `repo`: one note and one playbook bullet for the draft phase. */
-export function seedMemory(repo: string): void {
-  const notes = join(repo, ".harnesskit", "memory", "notes");
-  mkdirSync(notes, { recursive: true });
-  writeFileSync(join(notes, "use-tabs.md"), "---\ntitle: Use tabs\n---\nIndent notes with tabs, never spaces.\n");
-  const m = openMemory({ root: repo, harness: "itest", mode: "live" });
-  const r = m.procedural.propose({ op: "add", phase: "draft", text: "Keep notes under ten lines." }, { run_id: "seed", source: "human", evidence: ["seed"], ts: "2026-01-01T00:00:00Z" });
-  if (r.status !== "proposed") throw new Error(`seed bullet: ${r.status} ${r.reasons.join(", ")}`);
-  m.close();
+/** Seed project memory in `repo` (through the memory engine, as a person): one note and one playbook bullet for the draft phase. */
+export async function seedMemory(repo: string): Promise<void> {
+  // A fixed clock: identical seeds give identical memory (and snapshot ids) in every repo.
+  const m = openMemory({ root: repo, harness: "itest", mode: "live", clock: () => "2026-01-01T00:00:00.000Z" });
+  const prov = { run_id: "seed", source: "human" as const, evidence: ["seed"], ts: "2026-01-01T00:00:00Z" };
+  const n = await m.project.propose({ title: "Use tabs", body: "Indent notes with tabs, never spaces." }, prov);
+  if (n.status !== "accepted") throw new Error(`seed note: ${n.status} ${n.reasons.join(", ")}`);
+  const r = await m.procedural.propose({ op: "add", phase: "draft", text: "Keep notes under ten lines." }, prov);
+  if (r.status !== "accepted") throw new Error(`seed bullet: ${r.status} ${r.reasons.join(", ")}`);
+  await m.close();
 }
 
 /**

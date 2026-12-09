@@ -1,29 +1,33 @@
 /**
- * HarnessKit memory (doc 16 §3.6): project notes, procedural playbooks and an
- * episodic index, behind a write gate, with journaled reads and frozen/off modes.
+ * HarnessKit memory (doc 16 §3.6, doc 21): project notes, procedural playbooks and run episodes,
+ * stored and ranked by the Rust memory engine (`hk-memory`, through `ts/src/engine`). This module
+ * maps the harness's vocabulary onto engine items and adds the run semantics; it holds no storage
+ * or ranking of its own.
  *
- * Reads return promises: with a `DurableContext` each one is a `pure` activity
- * named `memory.<op>`, so a replayed run gets the recorded result even if the
- * files changed. Writes are synchronous and idempotent (content-addressed), so
- * re-executing them on replay is harmless.
+ * | Harness concept | Engine item |
+ * |---|---|
+ * | project note | `kind: "note"` (title, body as text, tags, file anchors); agent notes start proposed |
+ * | playbook bullet | `kind: "procedure"`, tags `harness:<name>` and `phase:<id>`, a slot key per bullet (an update supersedes), feedback for helpful/harmful |
+ * | episode | `kind: "episode"`: symptom as title, symptom/cause/fix as text, links as detail, the run as session |
+ *
+ * Modes: `live` reads and writes the current memory. `frozen` pins the log position at open (or
+ * the recorded one, for a resumed run) and answers every read as of it; writes throw. `off` reads
+ * nothing and writes nothing.
+ *
+ * Reads return promises and, with a `DurableContext`, are journaled as `pure` activities named
+ * `memory.<op>`, so a replayed run gets the recorded result even if memory changed since. Writes are
+ * idempotent in the engine (content-addressed items merge), so re-executing one on replay is harmless.
  */
-import { consolidate } from "./consolidate.ts";
-import { Bm25EpisodeStore, episodeId, type EpisodeStore, FtsEpisodeStore, fts5Available, normalizeEpisode } from "./episodic.ts";
-import { gateBullet, redactorOf } from "./gate.ts";
-import { loadNotes, readNote, renderIndex, searchNotes } from "./notes.ts";
-import { memoryPaths, type MemoryPaths } from "./paths.ts";
-import { applyDelta, fold, type FoldedBullet, playbookPath, rank, readDeltas } from "./playbook.ts";
-import { proposeNote, quarantineBullet } from "./proposals.ts";
-import { memoryReview, type MemoryReview } from "./review.ts";
-import { snapshotEpisodeStore, snapshotHash, storedEpisodes, takeSnapshot } from "./snapshot.ts";
-import { memoryTools, type MemoryToolOptions, type RawMemory } from "./tools.ts";
+import { openWorkspace, type MemoryHit, type Workspace } from "../engine/index.ts";
+import { EngineError, ErrorCode } from "../engine/errors.ts";
 import type { Tool } from "../runtime/tool.ts";
+import { memoryTools, type MemoryToolOptions, type RawMemory } from "./tools.ts";
 import type {
+  Anchor,
   Bullet,
   BulletDelta,
   ConsolidationReport,
   Episode,
-  GateOptions,
   MemoryMode,
   MemoryOptions,
   Note,
@@ -35,34 +39,58 @@ import type {
 
 export type * from "./types.ts";
 export type { MemoryToolOptions } from "./tools.ts";
-export type { ApproveOptions, MemoryReview, ReviewApproval, ReviewItem, ReviewRejection } from "./review.ts";
-export { Bm25Index, tokenize } from "./bm25.ts";
-export { fts5Available } from "./episodic.ts";
-export { DEFAULT_ALLOWED_HOSTS, DEFAULT_LIMITS, gateBullet, gateNote, injectionFindings } from "./gate.ts";
 
 export type ProjectMemory = {
-  /** At most 200 lines: `- [id] Title — hook`, `(stale)` appended when an anchor changed. */
+  /** At most 200 lines: `- [id] Title — hook`, `(stale)` appended when an anchored file changed. */
   index(): Promise<string>;
   read(id: string): Promise<Note | undefined>;
   search(q: string, k?: number): Promise<NoteHit[]>;
-  /** Gate a note and file it as a proposal. Agents never write notes directly. */
-  propose(note: NoteDraft, provenance: Provenance): ProposalResult;
+  /** Gate a note and store it as a proposal (served once a second run or a person confirms it). */
+  propose(note: NoteDraft, provenance: Provenance): Promise<ProposalResult>;
 };
 
 export type ProceduralMemory = {
-  /** This harness's bullets for `phase` (and phase `*`), best first. */
+  /** This harness's bullets for `phase` (and phase `*`), most helpful first. */
   top(phase: string, k?: number): Promise<Bullet[]>;
-  /** Gate a delta and append it to the playbook log. Untrusted deltas are quarantined, not applied. */
-  propose(delta: BulletDelta, provenance: Provenance): ProposalResult;
+  /** Apply a playbook delta: add, update (supersedes), tag helpful or harmful, remove. Gated by the engine. */
+  propose(delta: BulletDelta, provenance: Provenance): Promise<ProposalResult>;
 };
 
 export type EpisodeRecordResult = { status: "recorded" | "duplicate" | "rejected" | "skipped"; id?: string; reasons: string[] };
 
 export type EpisodicMemory = {
-  readonly backend: "fts5" | "bm25";
-  /** Store a past run. Secrets are redacted; identical episodes are stored once. */
-  record(episode: Episode): EpisodeRecordResult;
+  /** Store a past run. Secrets are redacted by the engine; identical episodes are stored once. */
+  record(episode: Episode): Promise<EpisodeRecordResult>;
   search(q: string, k?: number): Promise<Episode[]>;
+};
+
+export type ReviewItem = {
+  id: string;
+  /** `note`, `bullet` (a playbook procedure), or another memory kind. */
+  kind: string;
+  /** `pending`: waits for another run or a person. `quarantined`: the write gate held it; only a person can promote it. */
+  state: "pending" | "quarantined";
+  title: string;
+  body?: string;
+  /** The playbook a bullet belongs to. */
+  harness?: string;
+  provenance: Provenance[];
+  /** The write gate's reasons (`untrusted`, injection findings, …). */
+  reasons: string[];
+  created: string;
+};
+
+export type ReviewApproval = { id: string; kind: string; /** The item served from now on. */ promoted: string };
+export type ReviewRejection = { id: string; kind: string };
+export type ApproveOptions = { /** Who approved (recorded in the reason). Default "review". */ by?: string; evidence?: string[] };
+
+export type MemoryReview = {
+  /** Pending, then quarantined, oldest first. */
+  list(): Promise<ReviewItem[]>;
+  /** Accept an item (exact id or unique prefix). */
+  approve(id: string, opts?: ApproveOptions): Promise<ReviewApproval>;
+  /** Retire an item (exact id or unique prefix). */
+  reject(id: string): Promise<ReviewRejection>;
 };
 
 export type Memory = {
@@ -73,18 +101,18 @@ export type Memory = {
   readonly procedural: ProceduralMemory;
   readonly episodic: EpisodicMemory;
   /**
-   * `sha256:<hex>` of the served memory. Frozen: the snapshot taken at open.
-   * Live: recomputed now (record it in the run manifest to pin a run). Off: `"off"`.
+   * The memory the run reads: `hk-memory:<seq>:<head>` (a log position and its chain hash). Frozen:
+   * the position pinned at open. Live: the current one (record it in the run manifest). Off: `"off"`.
    */
-  snapshot(): string;
-  /** Offline: dedupe, promote (≥ 2 independent runs or a human), expire by TTL, report stale notes. */
-  consolidate(): ConsolidationReport;
-  /** Human review of pending and quarantined proposals: list, approve (as `source: "human"`), reject. */
+  snapshot(): Promise<string>;
+  /** Expire, promote (≥ 2 independent runs or a person), retire harmful procedures, re-anchor and report stale notes. */
+  consolidate(): Promise<ConsolidationReport>;
+  /** Human review of proposed and quarantined items. */
   readonly review: MemoryReview;
   /** `memory_search` and `memory_note`; none when memory is off. */
   tools(opts?: MemoryToolOptions): Tool[];
-  /** Close the episodic database, if one was opened. */
-  close(): void;
+  /** Release the engine handle. */
+  close(): Promise<void>;
 };
 
 export class MemoryFrozenError extends Error {
@@ -96,107 +124,360 @@ export class MemoryFrozenError extends Error {
   }
 }
 
-/** Raw (unjournaled) reads over either the live files or a frozen snapshot. */
-type Source = {
-  notes(): Note[];
-  note(id: string): Note | undefined;
-  bullets(): Iterable<FoldedBullet>;
-  episodes(): EpisodeStore;
-};
-
-const EMPTY_REPORT = (): ConsolidationReport => ({ deduped: 0, promoted: [], expired: [], stale: [], pending: 0, quarantined: 0 });
 const DEFAULT_K = 5;
-const DEFAULT_TTL_DAYS = 30;
+const INDEX_LINES = 200;
+const SNAPSHOT = /^hk-memory:(\d+):([0-9a-f]*)$/;
+
+const harnessTag = (h: string) => `harness:${h}`;
+const phaseTag = (p: string) => `phase:${p}`;
+
+function hookOf(body: string): string {
+  const line = body.split("\n").map((l) => l.trim()).find((l) => l.length > 0) ?? "";
+  return line.length > 160 ? `${line.slice(0, 159)}…` : line;
+}
+
+function provenanceOf(h: MemoryHit): Provenance[] {
+  return h.provenance.map((p) => ({
+    run_id: p.run_id,
+    source: p.source,
+    evidence: p.evidence ?? [],
+    ts: h.recorded_at,
+    ...(p.untrusted ? { untrusted: true } : {}),
+  }));
+}
+
+function noteOf(h: MemoryHit): Note {
+  return {
+    id: h.id,
+    title: h.title ?? "",
+    hook: hookOf(h.text),
+    tags: h.tags ?? [],
+    provenance: provenanceOf(h),
+    anchors: (h.anchors ?? []).map((a) => ({ path: a.path, sha256: a.hash ?? "" })),
+    created: h.recorded_at,
+    updated: h.recorded_at,
+    body: h.text,
+    stale: h.stale,
+    stale_anchors: h.stale_anchors ?? [],
+  };
+}
+
+function episodeOf(h: MemoryHit, harness: string): Episode {
+  const field = (name: string) =>
+    h.text
+      .split("\n")
+      .find((l) => l.startsWith(`${name}: `))
+      ?.slice(name.length + 2) ?? "";
+  return {
+    run_id: h.session ?? h.runs[0] ?? "",
+    harness: (h.tags ?? []).find((t) => t.startsWith("harness:"))?.slice(8) ?? harness,
+    symptom: h.title ?? h.text.split("\n")[0] ?? "",
+    cause: field("cause"),
+    fix: field("fix"),
+    links: (h.detail ?? "").split("\n").filter(Boolean),
+    ts: h.valid_from ?? h.recorded_at,
+  };
+}
+
+function bulletOf(h: MemoryHit): Bullet {
+  return {
+    id: h.id,
+    phase: (h.tags ?? []).find((t) => t.startsWith("phase:"))?.slice(6) ?? "*",
+    text: h.text,
+    helpful: h.helpful,
+    harmful: h.harmful,
+    created_from: h.runs[0] ?? "",
+  };
+}
+
+function slug(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "x";
+}
+
+function wireProvenance(p: Provenance) {
+  return {
+    run_id: p.run_id,
+    source: p.source,
+    evidence: p.evidence,
+    ...(p.untrusted ? { untrusted: true } : {}),
+  };
+}
+
+function anchorOf(a: string | Anchor): { path: string; hash?: string } {
+  return typeof a === "string" ? { path: a.replace(/^\.\//, "") } : { path: a.path, ...(a.sha256 ? { hash: a.sha256 } : {}) };
+}
 
 export function openMemory(opts: MemoryOptions): Memory {
   const { root, harness, mode, ctx } = opts;
   if (mode !== "live" && mode !== "frozen" && mode !== "off") throw new Error(`openMemory: unknown mode ${String(mode)}`);
-  const paths: MemoryPaths = memoryPaths(root);
-  const clock = opts.clock ?? (() => new Date().toISOString());
-  const gate: GateOptions = { redactor: opts.redactor, allowedHosts: opts.allowedHosts, limits: opts.limits };
-  const backend: "fts5" | "bm25" = opts.episodic === "fts5" || opts.episodic === "bm25" ? opts.episodic : fts5Available() ? "fts5" : "bm25";
   const off = mode === "off";
+  const clock = opts.clock ?? (() => new Date().toISOString());
 
-  let store: EpisodeStore | undefined;
-  let src: Source;
-  let snapshotId: string | undefined;
+  let wsP: Promise<Workspace> | undefined;
+  const engine = (): Promise<Workspace> => (wsP ??= openWorkspace({ root, persist: opts.persist ?? true, runId: `harness:${harness}` }));
 
-  if (mode === "frozen") {
-    const snap = takeSnapshot(paths, harness, backend);
-    if (opts.expectSnapshot !== undefined && opts.expectSnapshot !== snap.id) {
-      throw new Error(`memory snapshot mismatch: expected ${opts.expectSnapshot}, found ${snap.id}`);
-    }
-    snapshotId = snap.id;
-    // Callers get copies, so nothing they do can alter the snapshot.
-    src = {
-      notes: () => structuredClone(snap.notes),
-      note: (id) => structuredClone(snap.notes.find((n) => n.id === id)),
-      bullets: () => snap.bullets.values(),
-      episodes: () => (store ??= snapshotEpisodeStore(snap, backend)),
-    };
-  } else {
-    src = {
-      notes: () => loadNotes(paths.root, paths.notes),
-      note: (id) => readNote(paths.root, paths.notes, id),
-      bullets: () => fold(readDeltas(playbookPath(paths.playbooks, harness))).values(),
-      episodes: () => (store ??= backend === "fts5" ? new FtsEpisodeStore(paths.db) : new Bm25EpisodeStore(paths.episodesFallback)),
-    };
-  }
+  // Frozen: the pinned position. Resolved on first use (or by `snapshot()` when the run starts).
+  let pinP: Promise<{ seq: number; head: string }> | undefined;
+  const pinned = (): Promise<{ seq: number; head: string }> =>
+    (pinP ??= (async () => {
+      const now = await (await engine()).memory.snapshot();
+      if (opts.expectSnapshot === undefined) return now;
+      const m = SNAPSHOT.exec(opts.expectSnapshot);
+      if (!m) throw new Error(`memory snapshot mismatch: expected ${opts.expectSnapshot}, which is not an engine snapshot id`);
+      const seq = Number(m[1]);
+      const head = m[2]!;
+      if (seq > now.seq || (seq === now.seq && head !== now.head)) {
+        throw new Error(`memory snapshot mismatch: expected ${opts.expectSnapshot}, found hk-memory:${now.seq}:${now.head}`);
+      }
+      return { seq, head };
+    })());
+  const asOf = async (): Promise<number | undefined> => (mode === "frozen" ? (await pinned()).seq : undefined);
+  const snapshotId = async (): Promise<string> => {
+    if (off) return "off";
+    const s = mode === "frozen" ? await pinned() : await (await engine()).memory.snapshot();
+    return `hk-memory:${s.seq}:${s.head}`;
+  };
 
   /** Journal a read when a durable context is attached; replay returns the recorded result. */
-  const journaled = async <T>(op: string, input: Record<string, unknown>, fn: () => T): Promise<T> => {
+  const journaled = async <T>(op: string, input: Record<string, unknown>, fn: () => Promise<T>): Promise<T> => {
     if (!ctx) return fn();
-    const out = await ctx.activity(`memory.${op}`, { harness, mode, ...input }, async () => (fn() ?? null) as T, { effect: "pure" });
+    const out = await ctx.activity(`memory.${op}`, { harness, mode, ...input }, async () => ((await fn()) ?? null) as T, { effect: "pure" });
     return (out ?? undefined) as T;
   };
 
   /** Every write goes through here: off → skipped, frozen → throws. */
-  const write = <T>(op: string, skipped: T, fn: () => T): T => {
+  const write = async <T>(op: string, skipped: T, fn: (ws: Workspace) => Promise<T>): Promise<T> => {
     if (off) return skipped;
-    if (snapshotId !== undefined) throw new MemoryFrozenError(op, snapshotId);
-    return fn();
+    if (mode === "frozen") throw new MemoryFrozenError(op, await snapshotId());
+    return fn(await engine());
   };
   const skipped: ProposalResult = { status: "skipped", reasons: ["memory.off"] };
 
+  const proposalOf = (r: { status: string; id?: string; reasons?: string[] }, fresh: "proposed" | "accepted"): ProposalResult => {
+    const reasons = r.reasons ?? [];
+    switch (r.status) {
+      case "added":
+        return { status: "accepted", ...(r.id ? { id: r.id } : {}), reasons };
+      case "proposed":
+        return { status: fresh, ...(r.id ? { id: r.id } : {}), reasons };
+      case "merged":
+        return { status: "merged", ...(r.id ? { id: r.id } : {}), reasons };
+      case "quarantined":
+        return { status: "quarantined", ...(r.id ? { id: r.id } : {}), reasons };
+      default:
+        return { status: "rejected", reasons };
+    }
+  };
+
   const raw: RawMemory = {
-    searchNotes: (q, k) => (off ? [] : searchNotes(src.notes(), q, k)),
-    readNote: (id) => (off ? undefined : src.note(id)),
-    searchEpisodes: (q, k) => (off ? [] : src.episodes().search(q, k)),
-    proposeNote: (note, provenance) => write("project.propose", skipped, () => proposeNote(paths, note, provenance, gate, clock())),
+    async search(q, k, kinds) {
+      if (off || !q.trim()) return [];
+      const ws = await engine();
+      const at = await asOf();
+      const r = await ws.memory.search(q, { k, ...(kinds ? { kinds } : {}), includeDetail: true, ...(at !== undefined ? { asOf: at } : {}) });
+      return r.hits;
+    },
+    async get(id) {
+      if (off) return undefined;
+      try {
+        const at = await asOf();
+        const [h] = await (await engine()).memory.get(id, at !== undefined ? { asOf: at } : {});
+        return h && h.status === "active" ? h : undefined;
+      } catch (e) {
+        if (e instanceof EngineError && e.code === ErrorCode.UnknownItem) return undefined;
+        throw e;
+      }
+    },
+    proposeNote: (note, prov) =>
+      write("project.propose", skipped, async (ws) => {
+        const r = await ws.memory.remember(
+          {
+            kind: "note",
+            title: note.title,
+            text: note.body,
+            ...(note.tags?.length ? { tags: note.tags } : {}),
+            ...(note.anchors?.length ? { anchors: note.anchors.map(anchorOf) } : {}),
+            provenance: wireProvenance(prov),
+          },
+          { now: clock() },
+        );
+        return proposalOf(r.results[0]!, "proposed");
+      }),
     now: clock,
   };
 
   const project: ProjectMemory = {
-    index: () => journaled("index", {}, () => (off ? "" : renderIndex(src.notes()))),
-    read: (id) => journaled("read", { id }, () => raw.readNote(id)),
-    search: (q, k = DEFAULT_K) => journaled("search", { q, k }, () => raw.searchNotes(q, k)),
-    propose: raw.proposeNote,
+    index: () =>
+      journaled("index", {}, async () => {
+        if (off) return "";
+        const ws = await engine();
+        const at = await asOf();
+        const notes = await ws.memory.list({ kinds: ["note"], statuses: ["active"], limit: INDEX_LINES, ...(at !== undefined ? { asOf: at } : {}) });
+        return notes
+          .map((h) => {
+            const hook = hookOf(h.text);
+            return `- [${h.id}] ${h.title ?? ""}${hook ? ` — ${hook}` : ""}${h.stale ? " (stale)" : ""}`;
+          })
+          .join("\n");
+      }),
+    read: (id) => journaled("read", { id }, async () => {
+      const h = await raw.get(id);
+      return h && h.kind === "note" ? noteOf(h) : undefined;
+    }),
+    search: (q, k = DEFAULT_K) =>
+      journaled("search", { q, k }, async () =>
+        (await raw.search(q, k, ["note"])).map((h) => ({ id: h.id, title: h.title ?? "", hook: hookOf(h.text), tags: h.tags ?? [], score: h.score ?? 0, stale: h.stale })),
+      ),
+    propose: (note, prov) => raw.proposeNote(note, prov),
   };
 
   const procedural: ProceduralMemory = {
-    top: (phase, k = DEFAULT_K) => journaled("top", { phase, k }, () => (off ? [] : rank(src.bullets(), phase, k))),
-    propose: (delta, provenance) =>
-      write("procedural.propose", skipped, () => {
-        const v = gateBullet(delta, provenance, gate);
-        if (v.status === "reject") return { status: "rejected", reasons: v.reasons };
+    top: (phase, k = DEFAULT_K) =>
+      journaled("top", { phase, k }, async () => {
+        if (off) return [];
+        const ws = await engine();
+        const at = await asOf();
+        const items = await ws.memory.list({
+          kinds: ["procedure"],
+          statuses: ["active"],
+          tags: [harnessTag(harness)],
+          anyTags: [phaseTag(phase), phaseTag("*")],
+          order: "feedback",
+          limit: k,
+          ...(at !== undefined ? { asOf: at } : {}),
+        });
+        return items.filter((h) => !h.superseded_by).map(bulletOf);
+      }),
+    propose: (delta, prov) =>
+      write("procedural.propose", skipped, async (ws) => {
         const now = clock();
-        if (v.status === "quarantine") return quarantineBullet(paths, harness, delta, provenance, v, now);
-        const r = applyDelta(playbookPath(paths.playbooks, harness), delta, provenance, now);
-        if (!r.applied && !r.reasons.includes("duplicate")) return { status: "rejected", reasons: r.reasons };
-        return { status: "proposed", id: r.id, reasons: r.reasons };
+        switch (delta.op) {
+          case "add": {
+            const r = await ws.memory.remember(
+              {
+                kind: "procedure",
+                text: delta.text,
+                key: `playbook.${slug(harness)}.${slug(delta.phase)}.${slug(delta.id ?? delta.text)}`,
+                tags: [harnessTag(harness), phaseTag(delta.phase)],
+                provenance: wireProvenance(prov),
+              },
+              { now },
+            );
+            return proposalOf(r.results[0]!, "accepted");
+          }
+          case "update": {
+            const [old] = await ws.memory.get(delta.id).catch(() => []);
+            if (!old || old.kind !== "procedure") return { status: "rejected", reasons: [`unknown bullet ${delta.id}`] };
+            const r = await ws.memory.remember(
+              {
+                kind: "procedure",
+                text: delta.text,
+                key: old.key ?? `playbook.${slug(harness)}.${old.id}`,
+                tags: old.tags ?? [harnessTag(harness)],
+                provenance: wireProvenance(prov),
+              },
+              { now },
+            );
+            return proposalOf(r.results[0]!, "accepted");
+          }
+          case "tag_helpful":
+          case "tag_harmful":
+            try {
+              await ws.memory.feedback(delta.id, delta.op === "tag_helpful", { runId: prov.run_id, now });
+              return { status: "accepted", id: delta.id, reasons: [] };
+            } catch (e) {
+              return { status: "rejected", reasons: [e instanceof Error ? e.message : String(e)] };
+            }
+          case "remove":
+            try {
+              await ws.memory.review(delta.id, false, { reason: `removed by ${prov.source} ${prov.run_id}`, now });
+              return { status: "accepted", id: delta.id, reasons: [] };
+            } catch (e) {
+              return { status: "rejected", reasons: [e instanceof Error ? e.message : String(e)] };
+            }
+        }
       }),
   };
 
   const episodic: EpisodicMemory = {
-    backend,
-    record: (episode) =>
-      write<EpisodeRecordResult>("episodic.record", { status: "skipped", reasons: ["memory.off"] }, () => {
-        const { episode: e, problems } = normalizeEpisode(episode, redactorOf(gate));
-        if (!e) return { status: "rejected", reasons: problems };
-        return { status: src.episodes().add(e) ? "recorded" : "duplicate", id: episodeId(e), reasons: [] };
+    record: (e) =>
+      write<EpisodeRecordResult>("episodic.record", { status: "skipped", reasons: ["memory.off"] }, async (ws) => {
+        const text = [e.symptom.trim(), e.cause.trim() && `cause: ${e.cause.trim()}`, e.fix.trim() && `fix: ${e.fix.trim()}`].filter(Boolean).join("\n");
+        if (!e.symptom.trim()) return { status: "rejected", reasons: ["empty:symptom"] };
+        const r = await ws.memory.remember(
+          {
+            kind: "episode",
+            title: e.symptom.trim(),
+            text,
+            ...(e.links.length ? { detail: e.links.join("\n") } : {}),
+            tags: [harnessTag(e.harness || harness)],
+            session: e.run_id,
+            valid_from: e.ts,
+            provenance: { run_id: e.run_id, source: "agent", evidence: e.links.length ? e.links : [`run:${e.run_id}`] },
+          },
+          { now: clock() },
+        );
+        const w = r.results[0]!;
+        if (w.status === "added") return { status: "recorded", id: w.id!, reasons: [] };
+        if (w.status === "merged") return { status: "duplicate", id: w.id!, reasons: w.reasons ?? [] };
+        return { status: "rejected", reasons: [w.status, ...(w.reasons ?? [])] };
       }),
-    search: (q, k = DEFAULT_K) => journaled("episodes.search", { q, k }, () => raw.searchEpisodes(q, k)),
+    search: (q, k = DEFAULT_K) => journaled("episodes.search", { q, k }, async () => (await raw.search(q, k, ["episode"])).map((h) => episodeOf(h, harness))),
   };
+
+  const findReviewable = async (ws: Workspace, id: string): Promise<MemoryHit> => {
+    const items = await ws.memory.list({ statuses: ["proposed", "quarantined"], limit: 10_000 });
+    const exact = items.find((h) => h.id === id);
+    if (exact) return exact;
+    const hits = id ? items.filter((h) => h.id.startsWith(id)) : [];
+    if (hits.length === 1) return hits[0]!;
+    if (hits.length > 1) throw new Error(`memory proposal id "${id}" is ambiguous: ${hits.map((h) => h.id).join(", ")}`);
+    throw new Error(`no memory proposal "${id}"`);
+  };
+  const reviewKind = (h: MemoryHit) => (h.kind === "procedure" ? "bullet" : h.kind);
+  const needsLive = (op: string) => {
+    if (off) throw new Error(`memory is off: ${op} rejected; open memory in "live" mode to review`);
+  };
+
+  const review: MemoryReview = {
+    async list() {
+      if (off) return [];
+      const ws = await engine();
+      const items = await ws.memory.list({ statuses: ["proposed", "quarantined"], limit: 10_000 });
+      return items
+        .map((h): ReviewItem => ({
+          id: h.id,
+          kind: reviewKind(h),
+          state: h.status === "quarantined" ? "quarantined" : "pending",
+          title: h.title ?? (h.kind === "procedure" ? `${bulletOf(h).phase}: ${h.text}` : h.text.split("\n")[0]!),
+          ...(h.title ? { body: h.text } : {}),
+          ...(h.kind === "procedure" ? { harness: (h.tags ?? []).find((t) => t.startsWith("harness:"))?.slice(8) ?? "" } : {}),
+          provenance: provenanceOf(h),
+          reasons: (h.status_reason ?? "").split(",").filter(Boolean),
+          created: h.recorded_at,
+        }))
+        .sort((a, b) => (a.state === b.state ? (a.created < b.created ? -1 : a.created > b.created ? 1 : 0) : a.state === "pending" ? -1 : 1));
+    },
+    async approve(id, o = {}) {
+      needsLive("review.approve");
+      if (mode === "frozen") throw new MemoryFrozenError("review.approve", await snapshotId());
+      const ws = await engine();
+      const h = await findReviewable(ws, id);
+      const why = [`approved by ${o.by ?? "review"}`, ...(o.evidence ?? [])].join("; ");
+      await ws.memory.review(h.id, true, { reason: why, now: clock() });
+      return { id: h.id, kind: reviewKind(h), promoted: h.id };
+    },
+    async reject(id) {
+      needsLive("review.reject");
+      if (mode === "frozen") throw new MemoryFrozenError("review.reject", await snapshotId());
+      const ws = await engine();
+      const h = await findReviewable(ws, id);
+      await ws.memory.review(h.id, false, { reason: "rejected in review", now: clock() });
+      return { id: h.id, kind: reviewKind(h) };
+    },
+  };
+
+  const emptyReport = (): ConsolidationReport => ({ deduped: 0, promoted: [], expired: [], stale: [], harmful: [], reanchored: [], pending: 0, quarantined: 0 });
 
   return {
     mode,
@@ -205,25 +486,29 @@ export function openMemory(opts: MemoryOptions): Memory {
     project,
     procedural,
     episodic,
-    snapshot: () => {
-      if (off) return "off";
-      if (snapshotId !== undefined) return snapshotId;
-      return snapshotHash(paths, loadNotes(paths.root, paths.notes), storedEpisodes(paths, backend, store));
-    },
-    consolidate: () => write("consolidate", EMPTY_REPORT(), () => consolidate(paths, clock(), opts.ttlDays ?? DEFAULT_TTL_DAYS)),
-    review: memoryReview(
-      paths,
-      clock,
-      (op, fn) => {
-        if (off) throw new Error(`memory is off: ${op} rejected; open memory in "live" mode to review`);
-        return write(op, undefined as never, fn);
-      },
-      off,
-    ),
+    snapshot: snapshotId,
+    consolidate: () =>
+      write("consolidate", emptyReport(), async (ws) => {
+        const r = await ws.memory.consolidate({ now: clock() });
+        const stale = r.stale.length ? await ws.memory.get(r.stale) : [];
+        const left = await ws.memory.list({ statuses: ["proposed", "quarantined"], limit: 10_000 });
+        return {
+          deduped: 0,
+          promoted: r.promoted.map((id) => ({ proposal: id, note: id, reason: "independent_runs" as const })),
+          expired: [...r.expired, ...r.unreviewed],
+          stale: stale.map((h) => ({ id: h.id, anchors: h.stale_anchors ?? [] })),
+          harmful: r.harmful,
+          reanchored: r.reanchored,
+          pending: left.filter((h) => h.status === "proposed").length,
+          quarantined: left.filter((h) => h.status === "quarantined").length,
+        };
+      }),
+    review,
     tools: (toolOpts) => (off ? [] : memoryTools(raw, toolOpts)),
-    close: () => {
-      store?.close();
-      store = undefined;
+    close: async () => {
+      const p = wsP;
+      wsP = undefined;
+      if (p) await (await p.catch(() => undefined))?.close();
     },
   };
 }

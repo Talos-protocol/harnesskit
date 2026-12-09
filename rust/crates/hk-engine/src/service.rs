@@ -35,6 +35,7 @@ pub const METHODS: &[&str] = &[
     "code.expand",
     "code.slice",
     "code.map",
+    "code.outline",
     "code.units_at",
     "memory.remember",
     "memory.search",
@@ -84,7 +85,8 @@ impl Settings {
     }
 }
 
-/// The code engine as the memory engine sees it.
+/// The code engine as the memory engine sees it. Files the code index does not cover (a schema,
+/// a config file, documentation) are hashed from disk, so memories can anchor to any file.
 pub struct CodeAdapter<'a>(pub &'a Engine);
 
 impl CodeIndex for CodeAdapter<'_> {
@@ -92,7 +94,19 @@ impl CodeIndex for CodeAdapter<'_> {
         self.0.unit_hash(unit)
     }
     fn file_hash(&self, path: &str) -> Option<String> {
-        self.0.file_hash(path)
+        self.0.file_hash(path).or_else(|| {
+            use sha2::{Digest, Sha256};
+            if path.split('/').any(|p| p == "..") {
+                return None;
+            }
+            let bytes = std::fs::read(self.0.root().join(path)).ok()?;
+            Some(
+                Sha256::digest(&bytes)
+                    .iter()
+                    .map(|b| format!("{b:02x}"))
+                    .collect(),
+            )
+        })
     }
     fn relocate(&self, unit: &str) -> Option<String> {
         self.0.relocate(unit)
@@ -229,6 +243,8 @@ struct MemoryPackParams {
 #[serde(deny_unknown_fields)]
 struct GetParams {
     ids: Vec<String>,
+    #[serde(default)]
+    as_of: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -343,9 +359,13 @@ impl Service {
         ))
     }
 
-    /// Open the memory engine if needed; returns its stats.
+    /// Open the memory engine if needed (or catch up with other processes' writes); returns its
+    /// stats.
     pub fn open_memory(&mut self) -> Result<Value, RpcError> {
-        if self.memory.is_none() {
+        if let Some(m) = self.memory.as_mut() {
+            // Other processes (another harness, the CLI) may share this store: pick up their writes.
+            m.sync().map_err(mem_err)?;
+        } else {
             let root = &self.settings.root;
             if !root.is_dir() {
                 return Err(RpcError::params(format!(
@@ -409,6 +429,7 @@ impl Service {
             "code.expand" => self.expand(p),
             "code.slice" => self.slice(p),
             "code.map" => self.map(p),
+            "code.outline" => self.outline(p),
             "code.units_at" => self.units_at(p),
             "memory.remember" => self.remember(p),
             "memory.search" => self.memory_search(p),
@@ -508,6 +529,22 @@ impl Service {
         Ok(to_value(e.map(&p.query, p.budget_tokens)))
     }
 
+    fn outline(&mut self, p: Value) -> Result<Value, RpcError> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct OutlineParams {
+            #[serde(default = "d1500")]
+            budget_tokens: usize,
+        }
+        let p: OutlineParams = params(p)?;
+        check(
+            (1..=100_000).contains(&p.budget_tokens),
+            "budget_tokens must be between 1 and 100000",
+        )?;
+        let e = self.fresh()?;
+        Ok(to_value(e.outline(p.budget_tokens)))
+    }
+
     fn units_at(&mut self, p: Value) -> Result<Value, RpcError> {
         let p: UnitsAtParams = params(p)?;
         check(
@@ -584,7 +621,7 @@ impl Service {
         let (m, e) = self.both(need_code)?;
         let code = e.map(CodeAdapter);
         let items = m
-            .get(&p.ids, code.as_ref().map(|c| c as &dyn CodeIndex))
+            .get_at(&p.ids, code.as_ref().map(|c| c as &dyn CodeIndex), p.as_of)
             .map_err(mem_err)?;
         Ok(json!({ "snapshot": m.snapshot(), "items": items }))
     }
@@ -602,8 +639,13 @@ impl Service {
 
     fn memory_list(&mut self, p: Value) -> Result<Value, RpcError> {
         let q: ListQuery = params(p)?;
-        let (m, _) = self.both(false)?;
-        Ok(json!({ "snapshot": m.snapshot(), "items": m.list(&q) }))
+        let need_code = self.memory_has_anchors()?;
+        let (m, e) = self.both(need_code)?;
+        let code = e.map(CodeAdapter);
+        let items = m
+            .list(&q, code.as_ref().map(|c| c as &dyn CodeIndex))
+            .map_err(mem_err)?;
+        Ok(json!({ "snapshot": m.snapshot(), "items": items }))
     }
 
     fn memory_feedback(&mut self, p: Value) -> Result<Value, RpcError> {

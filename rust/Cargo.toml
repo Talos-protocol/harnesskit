@@ -24,7 +24,7 @@ resolver = "2"
 edition = "2021"
 license = "UNLICENSED"
 publish = false
-rust-version = "1.82"
+rust-version = "1.89"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }

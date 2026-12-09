@@ -107,7 +107,7 @@
       "name": "code-tools",
       "type": "tool",
       "title": "Code tools",
-      "description": "Agent-computer interface for code: windowed views, capped search, unique-match edits with stale-write protection, shell.",
+      "description": "Agent-computer interface for code: windowed views, capped search, unique-match edits with stale-write protection, shell; and code_index, the context engine's locate, map, symbol, expand and slice.",
       "status": "stable"
     },
     {
@@ -128,7 +128,7 @@
       "name": "memory",
       "type": "primitive",
       "title": "Memory",
-      "description": "Project notes, procedural playbooks and an episodic index (node:sqlite FTS5, BM25 fallback) behind a write gate; journaled reads, frozen and off modes, offline consolidation and human review.",
+      "description": "Project notes, procedural playbooks and run episodes over the Rust memory engine (hk-memory): gated writes, proposals confirmed by a second run or a person, journaled reads, frozen (pinned log position) and off modes, consolidation, human review, and the memory_search / memory_note tools.",
       "status": "experimental"
     },
     {

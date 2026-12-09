@@ -67,6 +67,8 @@ export type WorkspaceOptions = {
   timeoutMs?: number;
   /** Engine binary (default: found automatically; see `resolveEngineBinary`). */
   bin?: string;
+  /** Stop the engine process after this many ms without requests; it restarts on the next call. Default 30000 (0: never). */
+  idleMs?: number;
 };
 
 export type SearchOptions = {
@@ -137,6 +139,11 @@ export class CodeApi {
   /** Rank the files and units a task, issue, question or stack trace is about. */
   locate(query: string, o: { maxFiles?: number; maxUnits?: number } = {}): Promise<LocateResult> {
     return this.t.request("code.locate", clean({ query, max_files: o.maxFiles, max_units: o.maxUnits }));
+  }
+
+  /** A query-free outline (`path: Name, other_name`, non-test files first) within a token budget. */
+  outline(o: { budgetTokens?: number } = {}): Promise<MapResult> {
+    return this.t.request("code.outline", clean({ budget_tokens: o.budgetTokens }));
   }
 
   /** A ranked outline (`path`, then `line: signature`) within a token budget. */
@@ -214,9 +221,9 @@ export class MemoryApi {
     return this.t.request("memory.pack", { ...searchParams(query, o), ...clean({ budget_tokens: o.budgetTokens }) });
   }
 
-  /** Items by id, with their detail. */
-  async get(ids: string | string[]): Promise<MemoryHit[]> {
-    const r = await this.t.request<{ items: MemoryHit[] }>("memory.get", { ids: Array.isArray(ids) ? ids : [ids] });
+  /** Items by id, with their detail (as of log position `asOf` when given). */
+  async get(ids: string | string[], o: { asOf?: number } = {}): Promise<MemoryHit[]> {
+    const r = await this.t.request<{ items: MemoryHit[] }>("memory.get", clean({ ids: Array.isArray(ids) ? ids : [ids], as_of: o.asOf }));
     return r.items;
   }
 
@@ -225,11 +232,35 @@ export class MemoryApi {
     return this.t.request("memory.timeline", clean(q));
   }
 
-  /** Items by status, kind or scope, newest first (review queues, audits). */
-  async list(q: { scope?: string; kinds?: MemoryKind[]; statuses?: MemoryStatus[]; afterSeq?: number; limit?: number } = {}): Promise<MemoryHit[]> {
+  /** Items by status, kind, scope or tags, newest first or by feedback (review queues, audits, playbooks). */
+  async list(
+    q: {
+      scope?: string;
+      kinds?: MemoryKind[];
+      statuses?: MemoryStatus[];
+      afterSeq?: number;
+      /** All of these tags. */
+      tags?: string[];
+      /** At least one of these tags. */
+      anyTags?: string[];
+      order?: "newest" | "feedback";
+      asOf?: number;
+      limit?: number;
+    } = {},
+  ): Promise<MemoryHit[]> {
     const r = await this.t.request<{ items: MemoryHit[] }>(
       "memory.list",
-      clean({ scope: q.scope, kinds: q.kinds, statuses: q.statuses, after_seq: q.afterSeq, limit: q.limit }),
+      clean({
+        scope: q.scope,
+        kinds: q.kinds,
+        statuses: q.statuses,
+        after_seq: q.afterSeq,
+        tags: q.tags,
+        any_tags: q.anyTags,
+        order: q.order,
+        as_of: q.asOf,
+        limit: q.limit,
+      }),
     );
     return r.items;
   }
@@ -359,7 +390,7 @@ export async function openWorkspace(opts: WorkspaceOptions = {}): Promise<Worksp
       client: { name: "harnesskit-ts" },
     });
     entry = {
-      transport: new EngineTransport({ bin, args: ["serve", "--root", root], init, timeoutMs: opts.timeoutMs ?? 120_000 }),
+      transport: new EngineTransport({ bin, args: ["serve", "--root", root], init, timeoutMs: opts.timeoutMs ?? 120_000, idleMs: opts.idleMs ?? 30_000 }),
       refs: 0,
     };
     shared.set(key, entry);

@@ -1,8 +1,9 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { listFiles } from "../../tools/code.ts";
+import { codeWorkspace } from "../../tools/code-context.ts";
 
-/** Bootstrap helpers (the Coding Agent P1): command discovery, a compact repository map, the test-path rule. */
+/** Bootstrap helpers (the Coding Agent P1): command discovery, a compact repository map (from the context engine), the test-path rule. */
 
 export type Commands = { test: string | null; lint: string | null };
 
@@ -30,42 +31,26 @@ export function detectCommands(root: string, override?: { test?: string; lint?: 
   return { test: override?.test ?? test, lint: override?.lint ?? lint };
 }
 
-const SYMBOL_PATTERNS: RegExp[] = [
-  /^\s*export\s+(?:default\s+)?(?:async\s+)?(?:function|class|const|interface|type)\s+([A-Za-z_$][\w$]*)/,
-  /^\s*(?:async\s+)?function\s+([A-Za-z_$][\w$]*)/,
-  /^\s*class\s+([A-Za-z_]\w*)/,
-  /^\s*(?:async\s+)?def\s+([A-Za-z_]\w*)/,
-  /^\s*(?:pub\s+)?(?:async\s+)?fn\s+([A-Za-z_]\w*)/,
-  /^\s*func\s+(?:\([^)]*\)\s*)?([A-Za-z_]\w*)/,
-];
-const CODE_EXT = /\.(?:[cm]?[jt]sx?|py|rs|go|java|kt|rb|php|cs)$/;
-
-/** Files with their top-level symbols, capped to a character budget. */
-export function repoMap(root: string, budgetChars = 6000): string {
-  const lines: string[] = [];
-  let used = 0;
+/**
+ * A compact repository map: the context engine's outline (code files, non-test first, each with its
+ * top-level definitions: `path: Name, other_name`), then the other files (configs, docs) while the
+ * character budget lasts.
+ */
+export async function repoMap(root: string, budgetChars = 6000): Promise<string> {
+  const ws = await codeWorkspace(root);
+  const outline = await ws.code.outline({ budgetTokens: Math.max(1, Math.floor(budgetChars / 4)) });
+  const lines = outline.text ? outline.text.replace(/\n$/, "").split("\n") : [];
+  let used = outline.text.length;
+  if (outline.truncated) return [...lines, "[repo map truncated]"].join("\n");
+  const indexed = new Set(lines.map((l) => l.split(":")[0]));
   for (const f of listFiles(root)) {
-    let entry = f;
-    if (CODE_EXT.test(f)) {
-      const symbols = new Set<string>();
-      for (const l of readFileSync(join(root, f), "utf8").split("\n")) {
-        for (const re of SYMBOL_PATTERNS) {
-          const m = re.exec(l);
-          if (m?.[1]) {
-            symbols.add(m[1]);
-            break;
-          }
-        }
-        if (symbols.size >= 12) break;
-      }
-      if (symbols.size) entry += `: ${[...symbols].join(", ")}`;
-    }
-    if (used + entry.length > budgetChars) {
+    if (indexed.has(f)) continue;
+    if (used + f.length + 1 > budgetChars) {
       lines.push("[repo map truncated]");
       break;
     }
-    lines.push(entry);
-    used += entry.length + 1;
+    lines.push(f);
+    used += f.length + 1;
   }
   return lines.join("\n");
 }

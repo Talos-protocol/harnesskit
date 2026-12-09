@@ -10,6 +10,7 @@
 //! Adding a language means implementing [`LanguageParser`] (normally a tree-sitter grammar plus
 //! a walk over its definition, call and import nodes) and registering it in [`Registry`].
 
+pub mod generic;
 pub mod python;
 
 use crate::error::Result;
@@ -147,7 +148,10 @@ pub struct Registry {
 impl Default for Registry {
     fn default() -> Self {
         Registry {
-            parsers: vec![Box::new(python::PythonParser)],
+            parsers: vec![
+                Box::new(python::PythonParser),
+                Box::new(generic::GenericParser),
+            ],
         }
     }
 }

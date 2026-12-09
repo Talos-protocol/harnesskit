@@ -284,6 +284,19 @@ impl Store {
         self.log.len() > limit
     }
 
+    /// (generation, length) of the log on disk, as another process may have left it.
+    pub(crate) fn on_disk(&self) -> Option<(u64, u64)> {
+        log::read_from(&self.dir.join(LOG_FILE), u64::MAX)
+            .ok()
+            .flatten()
+            .map(|t| (t.generation, t.file_len))
+    }
+
+    /// Treat the store as being at `generation` (so the next base supersedes another writer's).
+    pub(crate) fn set_generation(&mut self, generation: u64) {
+        self.generation = generation;
+    }
+
     pub(crate) fn generation(&self) -> u64 {
         self.generation
     }

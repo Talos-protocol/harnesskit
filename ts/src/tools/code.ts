@@ -1,3 +1,4 @@
+import { codeContextTools } from "./code-context.ts";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
@@ -85,6 +86,8 @@ export function codeTools(
     trustUnviewed?: () => boolean;
     /** Where view hashes persist across crashes (host path). Default `<root>/.harness/views.json`; null disables. */
     viewLog?: string | null;
+    /** Include the code context engine's `code_index` tool (locate, map, symbol, expand, slice). Default true. */
+    context?: boolean;
   } = {},
 ): Tool[] {
   const tracker = opts.tracker ?? new Map<string, string>();
@@ -166,7 +169,8 @@ export function codeTools(
     },
   };
 
-  if (opts.readOnly) return [list, search, view];
+  const context = opts.context === false ? [] : codeContextTools(sb);
+  if (opts.readOnly) return [list, search, view, ...context];
 
   const edit: Tool<{ path: string; old: string; new: string }> = {
     spec: toolSpec({
@@ -243,7 +247,7 @@ export function codeTools(
     },
   };
 
-  return [list, search, view, edit, create, shellTool(sb)];
+  return [list, search, view, ...context, edit, create, shellTool(sb)];
 }
 
 /** The shell_run description, stating only what the sandbox driver actually enforces. */

@@ -160,6 +160,9 @@ pub struct Hit {
     pub scope: String,
     /// Status as of the answer's position.
     pub status: Status,
+    /// Why it has that status (the gate's findings for quarantined items, a reviewer's note).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status_reason: Option<String>,
     /// Slot.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
@@ -209,6 +212,8 @@ pub struct Hit {
     pub runs: Vec<String>,
     /// Who wrote it.
     pub sources: Vec<Source>,
+    /// Every write that produced it, with its evidence.
+    pub provenance: Vec<crate::model::Provenance>,
     /// True when any write of it came from untrusted text.
     pub untrusted: bool,
     /// Runs that reported it helped.
@@ -353,6 +358,14 @@ pub struct ListQuery {
     pub statuses: Vec<Status>,
     /// Only items created after this sequence number.
     pub after_seq: Option<u64>,
+    /// Only items carrying all these tags.
+    pub tags: Vec<String>,
+    /// Only items carrying at least one of these tags.
+    pub any_tags: Vec<String>,
+    /// `newest` (default): newest first. `feedback`: helpful minus harmful, then newest.
+    pub order: Option<String>,
+    /// Answer as of this log position.
+    pub as_of: Option<u64>,
     /// Most items. Default 100.
     pub limit: Option<usize>,
 }

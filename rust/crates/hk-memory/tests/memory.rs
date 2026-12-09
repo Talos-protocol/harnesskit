@@ -258,10 +258,15 @@ fn duplicates_merge_notes_wait_for_review_and_the_gate_holds() {
         .clone()
         .unwrap();
     assert!(search(&m, "flaky refund test").is_empty());
-    let queue = m.list(&ListQuery {
-        statuses: vec![Status::Quarantined],
-        ..Default::default()
-    });
+    let queue = m
+        .list(
+            &ListQuery {
+                statuses: vec![Status::Quarantined],
+                ..Default::default()
+            },
+            None,
+        )
+        .unwrap();
     assert_eq!(queue.len(), 2);
     m.review(&q, true, "checked the CI history", now).unwrap();
     let hits = m
@@ -724,4 +729,132 @@ fn identical_writes_give_identical_state_and_cached_reads_are_invalidated() {
     let after = m.search(&opts, None).unwrap();
     assert!(after.hits.iter().any(|h| h.text.contains("99")));
     assert!(m.stats().dir.is_none());
+}
+
+#[test]
+fn list_filters_by_tags_orders_by_feedback_and_pins() {
+    let d = tempfile::tempdir().unwrap();
+    let mut m = mem(d.path());
+    let now = t("2026-12-01");
+    let mut ids = Vec::new();
+    for (text, phase) in [
+        ("Run the linter first.", "implement"),
+        ("Write the failing test first.", "implement"),
+        ("Read the issue twice.", "*"),
+        ("Check the docs.", "review"),
+    ] {
+        let mut x = draft(Kind::Procedure, text, "r1");
+        x.tags = vec!["harness:coding".into(), format!("phase:{phase}")];
+        ids.push(
+            m.remember(vec![x], None, now).unwrap().results[0]
+                .id
+                .clone()
+                .unwrap(),
+        );
+    }
+    let pin = m.snapshot().seq;
+    m.feedback(&ids[1], true, "r2", now).unwrap();
+    m.feedback(&ids[1], true, "r3", now).unwrap();
+    m.feedback(&ids[0], false, "r4", now).unwrap();
+    let q = ListQuery {
+        kinds: vec![Kind::Procedure],
+        tags: vec!["harness:coding".into()],
+        any_tags: vec!["phase:implement".into(), "phase:*".into()],
+        order: Some("feedback".into()),
+        ..Default::default()
+    };
+    let texts: Vec<String> = m
+        .list(&q, None)
+        .unwrap()
+        .into_iter()
+        .map(|h| h.text)
+        .collect();
+    assert_eq!(
+        texts,
+        vec![
+            "Write the failing test first.",
+            "Read the issue twice.",
+            "Run the linter first."
+        ]
+    );
+    let pinned = m
+        .list(
+            &ListQuery {
+                as_of: Some(pin),
+                ..q.clone()
+            },
+            None,
+        )
+        .unwrap();
+    assert!(pinned.iter().all(|h| h.helpful == 0 && h.harmful == 0));
+    assert!(m
+        .list(
+            &ListQuery {
+                order: Some("best".into()),
+                ..Default::default()
+            },
+            None
+        )
+        .is_err());
+}
+
+#[test]
+fn two_processes_share_one_store() {
+    let d = tempfile::tempdir().unwrap();
+    let now = t("2026-12-01");
+    let mut a = mem(d.path());
+    let mut b = mem(d.path());
+    a.remember(
+        vec![draft(
+            Kind::Fact,
+            "The billing service talks to Stripe.",
+            "r1",
+        )],
+        None,
+        now,
+    )
+    .unwrap();
+    // b catches up before reading, and before writing (so sequence numbers never collide).
+    assert!(b.sync().unwrap());
+    assert_eq!(
+        search(&b, "billing Stripe"),
+        vec!["The billing service talks to Stripe."]
+    );
+    b.remember(
+        vec![draft(
+            Kind::Fact,
+            "Refunds go through the ledger service.",
+            "r2",
+        )],
+        None,
+        now,
+    )
+    .unwrap();
+    a.remember(
+        vec![draft(Kind::Fact, "Invoices are generated nightly.", "r3")],
+        None,
+        now,
+    )
+    .unwrap();
+    assert_eq!(a.snapshot().seq, 3);
+    assert!(b.sync().unwrap());
+    assert_eq!(a.snapshot(), b.snapshot());
+    // A compaction by one (forget) is a reload for the other.
+    let f = b
+        .forget(
+            &ForgetSelector {
+                ids: vec![b.list(&ListQuery::default(), None).unwrap()[0].id.clone()],
+                ..Default::default()
+            },
+            "test",
+            now,
+        )
+        .unwrap();
+    assert_eq!(f.forgotten.len(), 1);
+    assert!(a.sync().unwrap());
+    assert_eq!(a.snapshot(), b.snapshot());
+    assert!(!a.sync().unwrap(), "nothing new");
+    let fresh = mem(d.path());
+    assert_eq!(fresh.snapshot(), a.snapshot());
+    assert_eq!(fresh.stats().by_status["forgotten"], 1);
 }

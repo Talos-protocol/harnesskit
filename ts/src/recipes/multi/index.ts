@@ -158,6 +158,8 @@ type Failure = { task: string; attempt: number; problem: string };
 /** In-memory recipe state. Never persisted: replay rebuilds it (doc 15 §5). */
 export type MultiState = {
   dag?: Dag;
+  /** Adaptive: the repository map for the supervisor, built once in setup (journaled). */
+  repoMap?: string;
   byId: Map<string, Task>;
   /** The current attempt and objective of each task. */
   attempt: Record<string, number>;
@@ -282,6 +284,7 @@ export const multiHarness = defineHarness<MultiInput, MultiCase, MultiState>({
   async setup(s) {
     const wt = worktreeRoot(s);
     await git(s, "setup.integration", `grep -qx '.harness/' .git/info/exclude 2>/dev/null || echo '.harness/' >> .git/info/exclude; [ -d '${wt}/integration' ] || git worktree add -q -B '${integrationBranch(s)}' '${wt}/integration' HEAD`);
+    if (s.input.strategy === "adaptive") s.state.repoMap = await s.step("setup.repo_map", null, () => repoMap(s.sandbox.resolve("."), 4000), { effect: "pure" });
   },
 
   start: "decompose",
@@ -293,7 +296,7 @@ export const multiHarness = defineHarness<MultiInput, MultiCase, MultiState>({
       // Adaptive: give the supervisor a map (files and top-level symbols), so areas and acceptance commands name real paths.
       brief: (s) =>
         s.input.strategy === "adaptive"
-          ? `Goal:\n${s.input.goal}\n\nRepository map:\n${repoMap(s.sandbox.resolve("."), 4000) || "(empty repository)"}\n\nIf the goal is one coherent change (one or two files), plan ONE task: splitting it only adds merges. Split when parts can be built and verified independently.`
+          ? `Goal:\n${s.input.goal}\n\nRepository map:\n${s.state.repoMap || "(empty repository)"}\n\nIf the goal is one coherent change (one or two files), plan ONE task: splitting it only adds merges. Split when parts can be built and verified independently.`
           : `Goal:\n${s.input.goal}`,
       submit: {
         name: "submit_dag",

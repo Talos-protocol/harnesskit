@@ -1,9 +1,8 @@
 import type { DurableContext } from "../durable/context.ts";
-import type { Redactor } from "../runtime/redact.ts";
 
 export type MemoryMode = "live" | "frozen" | "off";
 
-export type ProvenanceSource = "agent" | "human" | "consolidation";
+export type ProvenanceSource = "agent" | "human" | "consolidation" | "import";
 
 /** Where a memory item came from. Required on every write (doc 16 §3.6). */
 export type Provenance = {
@@ -16,14 +15,14 @@ export type Provenance = {
   untrusted?: boolean;
 };
 
-/** A repo file a note is about; the note is stale once the file's hash changes. */
+/** A repository file a note is about; the note is stale once the file's hash changes. */
 export type Anchor = { path: string; sha256: string };
 
 export type NoteDraft = {
   title: string;
   body: string;
   tags?: string[];
-  /** Paths (hashed at proposal time) or explicit `{ path, sha256 }` anchors. */
+  /** Repository paths (hashed by the engine at write time) or explicit `{ path, sha256 }` anchors. */
   anchors?: Array<string | Anchor>;
   /** One-line summary for `index()`. Defaults to the first body line. */
   hook?: string;
@@ -46,7 +45,13 @@ export type Note = {
 
 export type NoteHit = { id: string; title: string; hook: string; tags: string[]; score: number; stale: boolean };
 
-export type ProposalStatus = "proposed" | "quarantined" | "rejected" | "skipped";
+/**
+ * `proposed`: stored, waiting for a second independent run or a person. `accepted`: stored and
+ * served now (a person wrote it). `merged`: the same content was already stored; this write's
+ * provenance was added (and a proposal confirmed by another run became a note). `quarantined`: held
+ * by the write gate for review. `rejected`: not stored. `skipped`: memory is off.
+ */
+export type ProposalStatus = "proposed" | "accepted" | "merged" | "quarantined" | "rejected" | "skipped";
 
 export type ProposalResult = { status: ProposalStatus; id?: string; reasons: string[] };
 
@@ -71,51 +76,30 @@ export type Episode = {
 };
 
 export type ConsolidationReport = {
-  /** Proposal files merged into an identical earlier proposal. */
+  /** Kept for compatibility: duplicates merge at write time now, so this is always 0. */
   deduped: number;
   promoted: Array<{ proposal: string; note: string; reason: "independent_runs" | "human" }>;
-  /** Proposal ids dropped because they outlived the TTL. */
+  /** Items whose expiry passed, and proposals never confirmed within 30 days. */
   expired: string[];
   stale: Array<{ id: string; anchors: string[] }>;
+  /** Procedures retired because they hurt more often than they helped. */
+  harmful: string[];
+  /** Items whose anchored code moved unchanged and were re-anchored. */
+  reanchored: string[];
   pending: number;
   quarantined: number;
 };
 
-export type GateLimits = {
-  titleChars: number;
-  bodyChars: number;
-  hookChars: number;
-  tags: number;
-  tagChars: number;
-  bulletChars: number;
-  evidence: number;
-  evidenceChars: number;
-  anchors: number;
-};
-
-export type GateOptions = {
-  redactor?: Redactor;
-  /** Hosts URLs may point at (subdomains included). Replaces the default list. */
-  allowedHosts?: string[];
-  limits?: Partial<GateLimits>;
-};
-
-export type GateVerdict = { status: "accept" | "quarantine" | "reject"; reasons: string[] };
-
-export type EpisodicBackend = "auto" | "fts5" | "bm25";
-
-export type MemoryOptions = GateOptions & {
-  /** Repository root. Memory lives in `<root>/.harnesskit/memory` and `<root>/.harness/`. */
+export type MemoryOptions = {
+  /** Repository root. Memory lives in `<root>/.harness/memory/` (the engine's store). */
   root: string;
   harness: string;
   mode: MemoryMode;
   ctx?: DurableContext;
-  /** Wall clock for timestamps and TTLs. Default: `new Date().toISOString()`. */
+  /** Wall clock for timestamps. Default: `new Date().toISOString()`. */
   clock?: () => string;
-  /** Proposals older than this are dropped by `consolidate()`. Default 30. */
-  ttlDays?: number;
-  /** Episodic index backend. `auto` uses FTS5 when the bundled SQLite has it. */
-  episodic?: EpisodicBackend;
-  /** Frozen mode: fail to open unless the snapshot hash equals this. */
+  /** Frozen mode: fail to open unless the snapshot id equals this. */
   expectSnapshot?: string;
+  /** Persist under `.harness/` (default true; false keeps memory in the engine process only). */
+  persist?: boolean;
 };

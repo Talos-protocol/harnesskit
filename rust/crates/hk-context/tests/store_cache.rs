@@ -261,3 +261,47 @@ fn units_at_hashes_and_relocation() {
     );
     assert!(e.relocate("shop/models.py::gone").is_none());
 }
+
+#[test]
+fn two_engines_on_one_index_never_corrupt_it() {
+    let d = workspace();
+    let r = d.path();
+    let mut a = Engine::open(r, cfg()).unwrap();
+    let mut b = Engine::open(r, cfg()).unwrap();
+    edit(
+        r,
+        "shop/models.py",
+        &MODELS.replace("return 10", "return 11"),
+    );
+    assert!(a.refresh().unwrap().appended_bytes > 0);
+    // b has not seen a's append: it writes a new base instead of appending after it.
+    write(r, "shop/extra.py", "def helper():\n    return 1\n");
+    let rb = b.refresh().unwrap();
+    assert!(rb.compacted, "a concurrent writer forces a full base");
+    edit(
+        r,
+        "shop/models.py",
+        &MODELS.replace("return 10", "return 12"),
+    );
+    a.refresh().unwrap();
+    let q = "coupon lookup helper";
+    let c = Engine::open(r, cfg()).unwrap();
+    assert!(c.stats().last_refresh.from_snapshot);
+    let fresh = Engine::open(
+        r,
+        EngineConfig {
+            persist: false,
+            ..cfg()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        serde_json::to_string(&c.locate(q, &LocateOptions::default())).unwrap(),
+        serde_json::to_string(&fresh.locate(q, &LocateOptions::default())).unwrap()
+    );
+    assert!(c
+        .slice("shop/models.py::lookup_coupon", SliceForm::Body, None)
+        .unwrap()
+        .text
+        .contains("return 12"));
+}

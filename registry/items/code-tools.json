@@ -3,7 +3,7 @@
   "name": "code-tools",
   "type": "tool",
   "title": "Code tools",
-  "description": "Agent-computer interface for code: windowed views, capped search, unique-match edits with stale-write protection, shell.",
+  "description": "Agent-computer interface for code: windowed views, capped search, unique-match edits with stale-write protection, shell; and code_index, the context engine's locate, map, symbol, expand and slice.",
   "status": "stable",
   "files": [
     {
@@ -13,6 +13,10 @@
     {
       "path": "tools/shell.ts",
       "target": "tools/shell.ts"
+    },
+    {
+      "path": "tools/code-context.ts",
+      "target": "tools/code-context.ts"
     }
   ],
   "dependencies": [],
@@ -20,6 +24,7 @@
     "@types/node@^24"
   ],
   "registryDependencies": [
+    "engine",
     "runtime",
     "sandbox"
   ],

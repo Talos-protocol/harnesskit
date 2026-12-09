@@ -50,6 +50,16 @@ pub(crate) struct LoadInfo {
 /// replay found.
 pub(crate) type Loaded = (Store, Base, Vec<Record>, LoadInfo);
 
+/// What changed on disk since a store last looked.
+pub(crate) enum Tail {
+    /// Nothing.
+    Same,
+    /// Another process appended these records.
+    Grew(Vec<Record>),
+    /// Another process compacted (or the files were replaced): reload.
+    Replaced,
+}
+
 /// An open store.
 #[derive(Debug)]
 pub(crate) struct Store {
@@ -68,7 +78,9 @@ fn store_err(path: &Path, reason: impl Into<String>) -> Error {
 
 impl Store {
     /// Load the base and the records of the matching log. `Ok(None)` when there is no store.
-    pub(crate) fn load(dir: &Path) -> Result<Option<Loaded>> {
+    /// `locked`: the caller holds the directory lock, so a torn tail may be truncated (and copied
+    /// aside); otherwise the file is left as it is (another process may be mid-append).
+    pub(crate) fn load(dir: &Path, locked: bool) -> Result<Option<Loaded>> {
         let base_path = dir.join(BASE_FILE);
         let bytes = match std::fs::read(&base_path) {
             Ok(b) => b,
@@ -115,7 +127,7 @@ impl Store {
                 if c.torn && info.problem.is_none() {
                     info.problem = Some("torn record at the end of the log (dropped)".into());
                 }
-                if valid < c.valid_len || c.torn {
+                if locked && (valid < c.valid_len || c.torn) {
                     let aside = dir.join(format!(
                         "{LOG_FILE}.damaged-{}-{}",
                         base.generation,
@@ -124,8 +136,13 @@ impl Store {
                     std::fs::copy(&log_path, &aside).map_err(|e| Error::io("copy", &aside, e))?;
                 }
                 info.replayed = records.len();
-                log::LogWriter::open(&log_path, valid)
-                    .map_err(|e| Error::io("open", &log_path, e))?
+                if locked {
+                    log::LogWriter::open(&log_path, valid)
+                        .map_err(|e| Error::io("open", &log_path, e))?
+                } else {
+                    log::LogWriter::open_at(&log_path, valid)
+                        .map_err(|e| Error::io("open", &log_path, e))?
+                }
             }
             Some(c) if c.generation > base.generation => {
                 return Err(store_err(
@@ -181,6 +198,32 @@ impl Store {
             .append(&encoded)
             .map_err(|e| Error::io("append", &path, e))?;
         Ok(self.log.len() - before)
+    }
+
+    /// What other processes wrote since this store last read or wrote the log.
+    pub(crate) fn tail(&mut self) -> Result<Tail> {
+        let path = self.dir.join(LOG_FILE);
+        let t = match log::read_from(&path, self.log.len()) {
+            Ok(Some(t)) => t,
+            _ => return Ok(Tail::Replaced),
+        };
+        if t.generation != self.generation || t.file_len < self.log.len() {
+            return Ok(Tail::Replaced);
+        }
+        if t.records.is_empty() {
+            return Ok(Tail::Same);
+        }
+        let mut records = Vec::with_capacity(t.records.len());
+        for raw in &t.records {
+            match bincode::deserialize::<Record>(raw) {
+                Ok(r) => records.push(r),
+                Err(_) => return Ok(Tail::Replaced),
+            }
+        }
+        self.log
+            .adopt(t.end)
+            .map_err(|e| Error::io("seek", &path, e))?;
+        Ok(Tail::Grew(records))
     }
 
     pub(crate) fn needs_compaction(&self, min_bytes: u64) -> bool {

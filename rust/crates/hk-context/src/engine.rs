@@ -405,6 +405,13 @@ impl Engine {
         let mut rejected = None;
         let (mut replayed, mut log_problem) = (0, None);
         if let Some(dir) = engine.index_dir() {
+            // Another process may be writing the same index: load under its lock (a torn tail is
+            // truncated on load, which must not race an append).
+            let _guard = if Store::base_path(&dir).exists() {
+                hk_core::log::lock_dir(&dir).ok()
+            } else {
+                None
+            };
             match Store::load(&dir, ENGINE_VERSION, &engine.parser_ids()) {
                 Ok(Some((st, body, info))) => {
                     engine.terms = body.terms;
@@ -692,7 +699,28 @@ impl Engine {
     fn persist(&mut self, mut delta: Delta, fresh: bool) -> Result<(u64, bool)> {
         let dir = self.index_dir().expect("persist is on");
         let min = self.config.compact_log_bytes;
-        let compact = fresh || self.store.as_ref().is_none_or(|s| s.needs_compaction(min));
+        // Writers on one index directory (several engine processes) are serialized by its lock.
+        // If another process wrote since this one last did, its records are not in this delta's
+        // base: write a full base instead of appending.
+        let _guard = if dir.exists() || !self.files.is_empty() {
+            Some(hk_core::log::lock_dir(&dir).map_err(|e| Error::io("lock", &dir, e))?)
+        } else {
+            None
+        };
+        let disk = self.store.as_ref().and_then(|s| s.on_disk());
+        let moved = self
+            .store
+            .as_ref()
+            .is_some_and(|s| disk != Some((s.generation(), s.log_bytes())));
+        if moved {
+            let newest = disk
+                .map_or(0, |d| d.0)
+                .max(self.store.as_ref().map_or(0, |s| s.generation()));
+            if let Some(st) = self.store.as_mut() {
+                st.set_generation(newest);
+            }
+        }
+        let compact = fresh || moved || self.store.as_ref().is_none_or(|s| s.needs_compaction(min));
         if compact {
             if self.files.is_empty() && self.store.is_none() && !dir.exists() {
                 return Ok((0, false));
