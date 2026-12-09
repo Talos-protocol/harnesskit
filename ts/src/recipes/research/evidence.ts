@@ -1,0 +1,268 @@
+/**
+ * The research recipe's `evidence` strategy (design doc 24 §6): hop-by-hop research on the
+ * evidence engine, driven by a requirement register the code enforces.
+ *
+ * - The run's documents go into an engine collection: a whole recorded corpus at once, live web
+ *   pages as they are fetched.
+ * - `plan_requirements` writes the sub-questions (with dependencies). `search` works on the
+ *   active sub-question, carrying the answers of the ones it depends on, and shows the best
+ *   unread passages in full (they count as read). `read` opens more. `resolve` closes a
+ *   sub-question with an answer and passages that were read; `retire` and `reopen` need reasons.
+ * - Every tool result starts with the register, so the model always sees what is open.
+ *
+ * Replay: tool calls replay from the journal without running, so the engine's state (the
+ * collection, what was read) and the register are written to the run directory as they change
+ * and restored, idempotently, before the first live call of a resumed run.
+ */
+import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { isEngineError, openWorkspace, type EvidenceHit, type RegisterNext, type RegisterOp, type RequirementRegister, type Workspace } from "../../engine/index.ts";
+import { toolSpec, type Tool, type ToolOutput } from "../../runtime/tool.ts";
+import { isCorpusProvider, sourceTools, type Document, type SourceProvider } from "./sources.ts";
+
+/** Passages shown in full by `search` (and so counted as read). */
+const SHOW_FULL = 3;
+const SHOW_SNIPPETS = 3;
+
+export type EvidenceRun = {
+  /** The engine collection: one per run. */
+  collection: string;
+  /** Files in the run directory that make the state survive a resume. */
+  files: { docs: string; read: string; register: string };
+  /** Engine handle (shared per root; the engine stops when idle). */
+  ws: () => Promise<Workspace>;
+  /** Restore engine state from the files once per process. */
+  ready?: Promise<void>;
+  register: RequirementRegister;
+};
+
+const handles = new Map<string, Promise<Workspace>>();
+function engineFor(root: string): Promise<Workspace> {
+  let h = handles.get(root);
+  if (!h) {
+    h = openWorkspace({ root, persist: false });
+    h.catch(() => handles.delete(root));
+    handles.set(root, h);
+  }
+  return h;
+}
+
+/** The evidence state of a run (one per session; created on first use). */
+export function evidenceRun(runId: string, runDir: string, question: string): EvidenceRun {
+  const files = { docs: join(runDir, "evidence", "docs.jsonl"), read: join(runDir, "evidence", "read.jsonl"), register: join(runDir, "evidence", "register.json") };
+  const register: RequirementRegister = existsSync(files.register) ? (JSON.parse(readFileSync(files.register, "utf8")) as RequirementRegister) : { question, items: [] };
+  return { collection: `research:${runId}`, files, ws: () => engineFor(runDir), register };
+}
+
+function lines(path: string): string[] {
+  return existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean) : [];
+}
+
+function append(path: string, rows: unknown[]): void {
+  if (!rows.length) return;
+  mkdirSync(dirname(path), { recursive: true });
+  appendFileSync(path, rows.map((r) => JSON.stringify(r)).join("\n") + "\n");
+}
+
+/** Bring the engine up to date with the run's files (idempotent): the corpus, fetched pages, what was read. */
+async function ensure(run: EvidenceRun, provider: SourceProvider): Promise<Workspace> {
+  run.ready ??= (async () => {
+    const ws = await run.ws();
+    if (isCorpusProvider(provider)) await ws.evidence.add(run.collection, provider.all().map(toDoc));
+    const fetched = lines(run.files.docs).map((l) => JSON.parse(l) as Document);
+    if (fetched.length) await ws.evidence.add(run.collection, fetched.map(toDoc));
+    const read = [...new Set(lines(run.files.read).map((l) => JSON.parse(l) as string))];
+    if (read.length) await ws.evidence.read(run.collection, read);
+  })();
+  try {
+    await run.ready;
+  } catch (e) {
+    run.ready = undefined;
+    throw e;
+  }
+  return run.ws();
+}
+
+const toDoc = (d: Document) => ({ url: d.url, title: d.title, text: d.text, kind: d.type });
+
+function saveRegister(run: EvidenceRun, r: RequirementRegister): void {
+  run.register = r;
+  mkdirSync(dirname(run.files.register), { recursive: true });
+  writeFileSync(run.files.register, JSON.stringify(r, null, 1) + "\n");
+}
+
+/** The register as the model sees it at the top of every result. */
+export function registerText(r: RequirementRegister, next?: RegisterNext): string {
+  if (!r.items.length) return "Requirements: none yet. Break the question into sub-questions with plan_requirements (one per hop; a later hop depends_on the earlier one).";
+  const rows = r.items.map((it) => {
+    const mark = it.status === "resolved" ? "[x]" : it.status === "active" ? "[>]" : it.status === "retired" ? "[-]" : "[ ]";
+    const after = it.depends_on?.length && it.status === "pending" ? ` (after ${it.depends_on.join(", ")})` : "";
+    return `  ${mark} ${it.id} ${it.text}${it.answer ? ` → ${it.answer}` : ""}${after}`;
+  });
+  const n = next ?? undefined;
+  const tail =
+    n?.status === "answer"
+      ? "Every requirement is resolved or retired: call submit_answer with the answer of the last hop."
+      : n?.status === "blocked"
+        ? "Open requirements depend on retired ones: retire them too or add a replacement."
+        : n?.item
+          ? `Now: ${n.item.id} ${n.item.text}${n.carry.length ? ` (carry: ${n.carry.join("; ")})` : ""}. Call search (it searches for ${n.item.id} by default).`
+          : "";
+  return `Requirements:\n${rows.join("\n")}${tail ? `\n${tail}` : ""}`;
+}
+
+function show(h: EvidenceHit, full: boolean): string {
+  const text = full ? h.text : `${h.text.slice(0, 200)}${h.text.length > 200 ? "…" : ""}`;
+  return `<passage id="${h.id}" title="${h.title}"${full ? "" : ' preview="true"'} untrusted="true">\n${text}\n</passage>`;
+}
+
+const err = (content: string): ToolOutput => ({ content, is_error: true });
+
+/** The evidence strategy's tools. Live web providers keep their web_search / web_fetch; fetched pages join the collection. */
+export function evidenceTools(run: EvidenceRun, provider: SourceProvider, fetched: Pick<Map<string, Document>, "get" | "set">): Tool[] {
+  const next = async (r: RequirementRegister) => (await (await ensure(run, provider)).evidence.register(r)).next;
+  const op = async (o: RegisterOp, check = true): Promise<ToolOutput> => {
+    const ws = await ensure(run, provider);
+    try {
+      const out = await ws.evidence.register(run.register, o, check ? { collection: run.collection } : {});
+      saveRegister(run, out.register);
+      return { content: registerText(out.register, out.next) };
+    } catch (e) {
+      if (isEngineError(e)) return err(`${e.message.replace(/^evidence\.register: (register: )?/, "")}\n\n${registerText(run.register, await next(run.register))}`);
+      throw e;
+    }
+  };
+  const tools: Tool[] = [
+    {
+      spec: toolSpec({
+        name: "plan_requirements",
+        description:
+          "Write the sub-questions that answer the question, one per hop, in order. A sub-question that needs an earlier one's answer lists it in depends_on (its search then carries that answer). Call again to add more.",
+        input_schema: {
+          type: "object",
+          properties: {
+            sub_questions: {
+              type: "array",
+              minItems: 1,
+              items: { type: "object", properties: { id: { type: "string", description: "Optional; default R1, R2, …" }, text: { type: "string" }, depends_on: { type: "array", items: { type: "string" } } }, required: ["text"], additionalProperties: false },
+            },
+          },
+          required: ["sub_questions"],
+          additionalProperties: false,
+        },
+        annotations: { read_only: false, idempotent: false },
+        effect: "pure",
+      }),
+      async run({ sub_questions }: { sub_questions: { id?: string; text: string; depends_on?: string[] }[] }) {
+        let out: ToolOutput = { content: "" };
+        for (const q of sub_questions) {
+          out = await op({ op: "add", text: q.text, ...(q.id ? { id: q.id } : {}), ...(q.depends_on?.length ? { depends_on: q.depends_on } : {}) }, false);
+          if (out.is_error) return out;
+        }
+        return out;
+      },
+    },
+    {
+      spec: toolSpec({
+        name: "search",
+        description: `Search the sources for the current sub-question (by default: the active requirement, carrying the answers it depends on). Give a query to search differently. The best ${SHOW_FULL} unread passages are shown in full (cite them by id); a few more are previewed (open them with read).`,
+        input_schema: { type: "object", properties: { query: { type: "string" }, requirement: { type: "string", description: "Search for this requirement instead of the active one." } }, additionalProperties: false },
+        annotations: { read_only: true },
+        effect: "pure",
+      }),
+      async run({ query, requirement }: { query?: string; requirement?: string }) {
+        const ws = await ensure(run, provider);
+        const n = await next(run.register);
+        const item = requirement ? run.register.items.find((i) => i.id === requirement) : n.item;
+        const carry = item?.depends_on?.length ? item.depends_on.map((d) => run.register.items.find((i) => i.id === d)?.answer).filter((a): a is string => !!a) : [];
+        const q = (query?.trim() || item?.text || run.register.question).trim();
+        const hits = await ws.evidence.search(run.collection, q, { carry, unreadOnly: true, k: SHOW_FULL + SHOW_SNIPPETS });
+        if (!hits.length) return { content: `${registerText(run.register, n)}\n\nNo unread passages match. Try another query, or read the bridges of what you found.` };
+        const full = hits.slice(0, SHOW_FULL);
+        await ws.evidence.read(run.collection, full.map((h) => h.id));
+        append(run.files.read, full.map((h) => h.id));
+        const body = [...full.map((h) => show(h, true)), ...hits.slice(SHOW_FULL).map((h) => show(h, false))].join("\n");
+        return { content: `${registerText(run.register, n)}\n\nSearch: ${q}${carry.length ? ` (carrying: ${carry.join("; ")})` : ""}\n${body}` };
+      },
+    },
+    {
+      spec: toolSpec({
+        name: "read",
+        description: "Read passages in full by id (from search previews), or a whole source by url.",
+        input_schema: { type: "object", properties: { ids: { type: "array", items: { type: "string" }, minItems: 1 } }, required: ["ids"], additionalProperties: false },
+        annotations: { read_only: true },
+        effect: "pure",
+      }),
+      async run({ ids }: { ids: string[] }) {
+        const ws = await ensure(run, provider);
+        try {
+          const ps = await ws.evidence.read(run.collection, ids);
+          append(run.files.read, ps.map((p) => p.id));
+          return { content: ps.map((p) => show({ ...p, score: 0, ranks: {} }, true)).join("\n") };
+        } catch (e) {
+          if (isEngineError(e)) return err(`${e.message}. Use ids exactly as search shows them (url#n).`);
+          throw e;
+        }
+      },
+    },
+    {
+      spec: toolSpec({
+        name: "resolve",
+        description: "Close a sub-question with its answer and the ids of passages you read that show it.",
+        input_schema: { type: "object", properties: { id: { type: "string" }, answer: { type: "string" }, evidence: { type: "array", items: { type: "string" }, minItems: 1 } }, required: ["id", "answer", "evidence"], additionalProperties: false },
+        annotations: { read_only: false, idempotent: false },
+        effect: "pure",
+      }),
+      run: ({ id, answer, evidence }: { id: string; answer: string; evidence: string[] }) => op({ op: "resolve", id, answer, evidence }),
+    },
+    {
+      spec: toolSpec({
+        name: "retire",
+        description: "Drop a sub-question that turned out not to be needed or not to be answerable, with the reason and the passages that show it.",
+        input_schema: { type: "object", properties: { id: { type: "string" }, reason: { type: "string" }, evidence: { type: "array", items: { type: "string" }, minItems: 1 } }, required: ["id", "reason", "evidence"], additionalProperties: false },
+        annotations: { read_only: false, idempotent: false },
+        effect: "pure",
+      }),
+      run: ({ id, reason, evidence }: { id: string; reason: string; evidence: string[] }) => op({ op: "retire", id, reason, evidence }),
+    },
+    {
+      spec: toolSpec({
+        name: "reopen",
+        description: "Reopen a resolved sub-question whose answer turned out wrong (sub-questions built on it reopen too).",
+        input_schema: { type: "object", properties: { id: { type: "string" }, reason: { type: "string" } }, required: ["id", "reason"], additionalProperties: false },
+        annotations: { read_only: false, idempotent: false },
+        effect: "pure",
+      }),
+      run: ({ id, reason }: { id: string; reason: string }) => op({ op: "reopen", id, reason }, false),
+    },
+  ];
+  if (isCorpusProvider(provider)) return tools;
+  // A live provider: its search finds pages; fetching one adds it to the collection, so the engine searches it too.
+  const [webSearch, webFetch] = sourceTools(provider, fetched);
+  const fetchInto: Tool = {
+    ...webFetch!,
+    async run(input, ctx) {
+      const out = await webFetch!.run(input, ctx);
+      const d = fetched.get(String((input as { url: string }).url));
+      if (!out.is_error && d) {
+        const ws = await ensure(run, provider);
+        const r = await ws.evidence.add(run.collection, [toDoc(d)]);
+        if (r.added) append(run.files.docs, [d]);
+      }
+      return out;
+    },
+  };
+  return [...tools, webSearch!, fetchInto];
+}
+
+/** The register as recorded at the time of a gate check (journaled by the caller). */
+export function snapshotRegister(run: EvidenceRun): RequirementRegister {
+  return structuredClone(run.register);
+}
+
+/** Resolved requirements no other resolved requirement depends on: the last hops. */
+export function terminals(r: RequirementRegister): { id: string; answer: string }[] {
+  const resolved = r.items.filter((i) => i.status === "resolved" && i.answer);
+  const usedBy = new Set(resolved.flatMap((i) => i.depends_on ?? []));
+  return resolved.filter((i) => !usedBy.has(i.id)).map((i) => ({ id: i.id, answer: i.answer! }));
+}

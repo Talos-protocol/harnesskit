@@ -15,6 +15,16 @@ export interface SourceProvider {
   fetch(url: string): Promise<Document | null>;
 }
 
+/** A provider whose whole corpus is known up front (a recorded corpus, a benchmark's paragraphs). */
+export interface CorpusProvider extends SourceProvider {
+  all(): Document[];
+}
+
+/** Does this provider expose its whole corpus? */
+export function isCorpusProvider(p: SourceProvider): p is CorpusProvider {
+  return typeof (p as Partial<CorpusProvider>).all === "function";
+}
+
 export type HostResult = { ok: true; title: string; chars: number; type: SourceType } | { ok: false; reason: string };
 
 /**
@@ -53,6 +63,9 @@ export class FixtureSources implements SourceProvider {
   }
   async fetch(url: string) {
     return this.docs.find((d) => d.url === url) ?? null;
+  }
+  all(): Document[] {
+    return this.docs;
   }
 }
 
