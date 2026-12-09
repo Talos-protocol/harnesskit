@@ -6,16 +6,21 @@ use crate::graph::{Graph, WeightedEdge};
 use crate::index::Bm25;
 use crate::model::{unit_id, EdgeKind, UnitKind};
 use crate::parse::{ParsedFile, Registry};
-use crate::snapshot::{self, Body, FileRec, UnitRec};
 use crate::source::{self, SourceFile};
+use crate::store::{self, Body, Delta, FileRec, Store, UnitRec};
 use crate::text::{for_each_term, Interner};
 use crate::ENGINE_VERSION;
+use hk_core::lru::{CacheStats, Lru};
 use rayon::prelude::*;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
+
+/// Most unit ids listed in [`RefreshReport::changed_units`].
+const MAX_CHANGED_UNITS: usize = 500;
 
 /// How the engine indexes a workspace.
 #[derive(Debug, Clone)]
@@ -30,6 +35,13 @@ pub struct EngineConfig {
     pub follow_links: bool,
     /// Worker threads for parsing. Default: all cores.
     pub threads: Option<usize>,
+    /// Rankings kept in the read cache (one per distinct query). Default 128.
+    pub rank_cache_entries: usize,
+    /// Bytes of source text kept in the read cache for `slice`. Default 64 MiB.
+    pub source_cache_bytes: usize,
+    /// The log is compacted into a new base once it exceeds half the base and at least this
+    /// many bytes. Default 4 MiB.
+    pub compact_log_bytes: u64,
 }
 
 impl Default for EngineConfig {
@@ -40,6 +52,9 @@ impl Default for EngineConfig {
             index_dir: None,
             follow_links: false,
             threads: None,
+            rank_cache_entries: 128,
+            source_cache_bytes: 64 * 1024 * 1024,
+            compact_log_bytes: 4 * 1024 * 1024,
         }
     }
 }
@@ -70,6 +85,20 @@ pub struct RefreshReport {
     /// Why a snapshot was not used, if one existed but was rejected.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub snapshot_rejected: Option<String>,
+    /// Log records replayed on open.
+    pub log_replayed: usize,
+    /// Why log replay stopped early on open (a torn tail, a foreign log), if it did.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub log_problem: Option<String>,
+    /// Ids of units added, changed or removed by this refresh (not reported on open), at most
+    /// 500.
+    pub changed_units: Vec<String>,
+    /// True when more units changed than `changed_units` lists.
+    pub changed_units_truncated: bool,
+    /// True when this refresh compacted the log into a new base snapshot.
+    pub compacted: bool,
+    /// Bytes appended to the log by this refresh.
+    pub appended_bytes: u64,
     /// Milliseconds: walking and stat.
     pub walk_ms: f64,
     /// Milliseconds: reading, hashing and parsing changed files.
@@ -101,10 +130,50 @@ pub struct Stats {
     pub terms: usize,
     /// Registered languages.
     pub languages: Vec<&'static str>,
-    /// Snapshot file, when persistence is on.
+    /// Base snapshot file, when persistence is on.
     pub snapshot: Option<String>,
+    /// On-disk state, when persistence is on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub store: Option<StoreReport>,
+    /// Read caches.
+    pub cache: CacheReport,
     /// The last refresh.
     pub last_refresh: RefreshReport,
+}
+
+/// On-disk state of the index.
+#[derive(Debug, Clone, Serialize)]
+pub struct StoreReport {
+    /// Generation of the base snapshot (bumped by each compaction).
+    pub generation: u64,
+    /// Size of the base snapshot.
+    pub base_bytes: u64,
+    /// Size of the append-only log.
+    pub log_bytes: u64,
+}
+
+/// Read cache counters.
+#[derive(Debug, Clone, Copy, Serialize)]
+pub struct CacheReport {
+    /// Rankings by query (cleared when the index changes).
+    pub rank: CacheStats,
+    /// Source text read by `slice`.
+    pub source: CacheStats,
+}
+
+/// Source text of one file as last read, with the metadata it was read at.
+#[derive(Debug)]
+pub(crate) struct SourceText {
+    pub size: u64,
+    pub mtime_ns: u128,
+    pub hash: [u8; 32],
+    pub text: String,
+}
+
+/// The engine's read caches.
+pub(crate) struct Caches {
+    pub rank: Lru<String, Arc<crate::query::Ranked>>,
+    pub source: Lru<String, Arc<SourceText>>,
 }
 
 /// Position of a unit: (file index, unit index within the file).
@@ -144,6 +213,8 @@ pub struct Engine {
     pub(crate) names: Interner,
     pub(crate) files: Vec<FileRec>,
     pub(crate) built: Built,
+    pub(crate) caches: Mutex<Caches>,
+    store: Option<Store>,
     pool: rayon::ThreadPool,
     last: RefreshReport,
 }
@@ -180,6 +251,7 @@ struct PreparedUnit {
     span: crate::model::Span,
     signature: String,
     doc: String,
+    hash: u64,
     terms: Vec<(u32, u32)>,
     calls: Vec<u32>,
     bases: Vec<u32>,
@@ -195,7 +267,13 @@ fn local_id(table: &mut HashMap<String, u32>, list: &mut Vec<String>, s: String)
     i
 }
 
-fn prepare(path: &str, parsed: ParsedFile) -> Prepared {
+/// First 8 bytes of the SHA-256 of `bytes`, as a number.
+pub(crate) fn hash64(bytes: &[u8]) -> u64 {
+    let d = Sha256::digest(bytes);
+    u64::from_le_bytes(d[..8].try_into().expect("8 bytes"))
+}
+
+fn prepare(path: &str, parsed: ParsedFile, source: &[u8]) -> Prepared {
     let mut vocab = parsed.vocab;
     let mut extra: Vec<String> = Vec::new();
     let mut names = Vec::new();
@@ -249,6 +327,8 @@ fn prepare(path: &str, parsed: ParsedFile) -> Prepared {
                     .into_iter()
                     .map(|b| local_id(&mut nt, &mut names, b))
                     .collect();
+                let (a, z) = (u.span.start_byte as usize, u.span.end_byte as usize);
+                let hash = hash64(source.get(a.min(z)..z.min(source.len())).unwrap_or(&[]));
                 PreparedUnit {
                     kind: u.kind,
                     qualname: u.qualname,
@@ -256,6 +336,7 @@ fn prepare(path: &str, parsed: ParsedFile) -> Prepared {
                     span: u.span,
                     signature: u.signature,
                     doc: u.doc,
+                    hash,
                     terms: u.terms,
                     calls,
                     bases,
@@ -303,6 +384,10 @@ impl Engine {
         let pool = builder
             .build()
             .map_err(|e| Error::InvalidArgument(format!("thread pool: {e}")))?;
+        let caches = Mutex::new(Caches {
+            rank: Lru::new(config.rank_cache_entries, usize::MAX),
+            source: Lru::new(4096, config.source_cache_bytes),
+        });
         let mut engine = Engine {
             root,
             config,
@@ -311,27 +396,34 @@ impl Engine {
             names: Interner::default(),
             files: Vec::new(),
             built: Built::default(),
+            caches,
+            store: None,
             pool,
             last: RefreshReport::default(),
         };
         let mut from_snapshot = false;
         let mut rejected = None;
-        if let Some(path) = engine.snapshot_path() {
-            if path.exists() {
-                match snapshot::load(&path, ENGINE_VERSION, &engine.parser_ids()) {
-                    Ok(body) => {
-                        engine.terms = body.terms;
-                        engine.names = body.names;
-                        engine.files = body.files;
-                        from_snapshot = true;
-                    }
-                    Err(e) => rejected = Some(e.to_string()),
+        let (mut replayed, mut log_problem) = (0, None);
+        if let Some(dir) = engine.index_dir() {
+            match Store::load(&dir, ENGINE_VERSION, &engine.parser_ids()) {
+                Ok(Some((st, body, info))) => {
+                    engine.terms = body.terms;
+                    engine.names = body.names;
+                    engine.files = body.files;
+                    engine.store = Some(st);
+                    from_snapshot = true;
+                    replayed = info.replayed;
+                    log_problem = info.log_problem;
                 }
+                Ok(None) => {}
+                Err(e) => rejected = Some(e.to_string()),
             }
         }
         let mut report = engine.refresh_inner(true, from_snapshot)?;
         report.from_snapshot = from_snapshot;
         report.snapshot_rejected = rejected;
+        report.log_replayed = replayed;
+        report.log_problem = log_problem;
         report.total_ms = ms(t0);
         engine.last = report.clone();
         Ok(engine)
@@ -357,17 +449,28 @@ impl Engine {
         &self.built.index_hash
     }
 
-    /// The snapshot file, when persistence is on.
-    pub fn snapshot_path(&self) -> Option<PathBuf> {
+    /// The directory holding the index, when persistence is on.
+    pub fn index_dir(&self) -> Option<PathBuf> {
         self.config.persist.then(|| {
-            snapshot::path_in(
-                &self
-                    .config
-                    .index_dir
-                    .clone()
-                    .unwrap_or_else(|| self.root.join(".harness").join("index")),
-            )
+            self.config
+                .index_dir
+                .clone()
+                .unwrap_or_else(|| self.root.join(".harness").join("index"))
         })
+    }
+
+    /// The base snapshot file, when persistence is on.
+    pub fn snapshot_path(&self) -> Option<PathBuf> {
+        self.index_dir().map(|d| Store::base_path(&d))
+    }
+
+    /// Read cache counters.
+    pub fn cache_report(&self) -> CacheReport {
+        let c = self.caches.lock().unwrap_or_else(|p| p.into_inner());
+        CacheReport {
+            rank: c.rank.stats(),
+            source: c.source.stats(),
+        }
     }
 
     fn parser_ids(&self) -> Vec<String> {
@@ -399,6 +502,12 @@ impl Engine {
             terms: self.terms.len(),
             languages: self.registry.ids(),
             snapshot: self.snapshot_path().map(|p| p.display().to_string()),
+            store: self.store.as_ref().map(|s| StoreReport {
+                generation: s.generation(),
+                base_bytes: s.base_bytes(),
+                log_bytes: s.log_bytes(),
+            }),
+            cache: self.cache_report(),
             last_refresh: self.last.clone(),
         }
     }
@@ -418,11 +527,11 @@ impl Engine {
 
         let t = Instant::now();
         let mut prof = crate::profile::Timer::start("refresh");
-        let old: HashMap<&str, usize> = self
+        let old: HashMap<String, usize> = self
             .files
             .iter()
             .enumerate()
-            .map(|(i, f)| (f.path.as_str(), i))
+            .map(|(i, f)| (f.path.clone(), i))
             .collect();
         enum Plan {
             Keep(usize),
@@ -474,7 +583,7 @@ impl Engine {
                     match parser.parse(&sf.rel, &bytes) {
                         Ok(parsed) => Outcome::Parsed(
                             Box::new((
-                                prepare(&sf.rel, parsed),
+                                prepare(&sf.rel, parsed, &bytes),
                                 hash,
                                 bytes.len() as u64,
                                 sf.mtime_ns,
@@ -491,6 +600,8 @@ impl Engine {
         prof.lap("read_hash_parse");
         let mut next: Vec<FileRec> = Vec::with_capacity(found.len());
         let mut changed_any = false;
+        let mut delta = Delta::default();
+        let mut changed_units: Vec<String> = Vec::new();
         for (outcome, (sf, _)) in outcomes.into_iter().zip(&plans) {
             match outcome {
                 Outcome::Keep(i) => next.push(self.files[i].clone()),
@@ -499,6 +610,7 @@ impl Engine {
                     f.size = size;
                     f.mtime_ns = mtime;
                     rep.touched += 1;
+                    delta.touch.push((f.path.clone(), size, mtime));
                     next.push(f);
                 }
                 Outcome::Parsed(b, existed) => {
@@ -509,22 +621,37 @@ impl Engine {
                         rep.added += 1;
                     }
                     changed_any = true;
-                    next.push(self.record(&sf.rel, lang, size, mtime, hash, prep));
+                    let rec = self.record(&sf.rel, lang, size, mtime, hash, prep);
+                    if !first {
+                        let old = old.get(sf.rel.as_str()).map(|&i| &self.files[i]);
+                        unit_changes(old, Some(&rec), &mut changed_units);
+                    }
+                    delta.upsert.push(rec.clone());
+                    next.push(rec);
                 }
                 Outcome::Unreadable => rep.unreadable += 1,
             }
         }
         let present: std::collections::HashSet<&str> =
             next.iter().map(|f| f.path.as_str()).collect();
-        rep.removed = self
-            .files
-            .iter()
-            .filter(|f| !present.contains(f.path.as_str()))
-            .count();
+        for f in &self.files {
+            if !present.contains(f.path.as_str()) {
+                rep.removed += 1;
+                delta.remove.push(f.path.clone());
+                if !first {
+                    unit_changes(Some(f), None, &mut changed_units);
+                }
+            }
+        }
         changed_any |= rep.removed > 0;
+        changed_units.sort();
+        changed_units.dedup();
+        rep.changed_units_truncated = changed_units.len() > MAX_CHANGED_UNITS;
+        changed_units.truncate(MAX_CHANGED_UNITS);
+        rep.changed_units = changed_units;
         prof.lap("intern");
         rep.parse_ms = ms(t);
-        let metadata_changed = rep.touched > 0;
+        drop(old);
         self.files = next;
         rep.files = self.files.len();
         rep.syntax_errors = self.files.iter().filter(|f| f.had_errors).count();
@@ -535,25 +662,69 @@ impl Engine {
             rep.build_ms = ms(t);
             rep.rebuilt = true;
         }
-        if self.config.persist
-            && (changed_any || metadata_changed || (first && !loaded && !self.files.is_empty()))
-        {
+        if self.config.persist {
             let t = Instant::now();
-            if let Some(path) = self.snapshot_path() {
-                let body = Body {
-                    engine_version: ENGINE_VERSION.to_string(),
-                    parsers: self.parser_ids(),
-                    terms: self.terms.clone(),
-                    names: self.names.clone(),
-                    files: self.files.clone(),
-                };
-                // A snapshot that cannot be written (read-only checkout, full disk) costs the
-                // next start a re-parse; it must not fail the refresh.
-                let _ = snapshot::save(&path, &body);
+            // A store that cannot be written (read-only checkout, full disk) costs the next
+            // start a re-parse; it must not fail the refresh.
+            match self.persist(delta, first && !loaded) {
+                Ok((appended, compacted)) => {
+                    rep.appended_bytes = appended;
+                    rep.compacted = compacted;
+                }
+                Err(e) => {
+                    self.store = None;
+                    rep.log_problem = Some(format!("could not persist the index: {e}"));
+                }
+            }
+            if rep.compacted {
+                // Compaction renumbers terms and names: rebuild what depends on the ids.
+                self.built = self.build();
+                rep.rebuilt = true;
             }
             rep.persist_ms = ms(t);
         }
         Ok(rep)
+    }
+
+    /// Write what this refresh changed: append `delta` to the log, or write a new base when
+    /// there is no store yet, when `fresh` (first open without a usable snapshot) or when the log
+    /// has grown past its compaction threshold. Returns (bytes appended, compacted).
+    fn persist(&mut self, mut delta: Delta, fresh: bool) -> Result<(u64, bool)> {
+        let dir = self.index_dir().expect("persist is on");
+        let min = self.config.compact_log_bytes;
+        let compact = fresh || self.store.as_ref().is_none_or(|s| s.needs_compaction(min));
+        if compact {
+            if self.files.is_empty() && self.store.is_none() && !dir.exists() {
+                return Ok((0, false));
+            }
+            let mut body = Body {
+                engine_version: ENGINE_VERSION.to_string(),
+                parsers: self.parser_ids(),
+                generation: 0,
+                terms: std::mem::take(&mut self.terms),
+                names: std::mem::take(&mut self.names),
+                files: std::mem::take(&mut self.files),
+            };
+            store::collect_garbage(&mut body);
+            let previous = self.store.as_ref().map(|s| s.generation());
+            let result = Store::write_base(&dir, &mut body, previous);
+            self.terms = body.terms;
+            self.names = body.names;
+            self.files = body.files;
+            self.store = Some(result?);
+            return Ok((0, true));
+        }
+        let st = self.store.as_mut().expect("checked above");
+        delta.terms_from = st.terms_len as u32;
+        delta.terms = self.terms.strings_from(st.terms_len).to_vec();
+        delta.names_from = st.names_len as u32;
+        delta.names = self.names.strings_from(st.names_len).to_vec();
+        if delta.is_empty() {
+            return Ok((0, false));
+        }
+        let before = st.log_bytes();
+        st.append(&delta)?;
+        Ok((st.log_bytes() - before, false))
     }
 
     /// Map a prepared file's local term and name ids to the engine's interners. Sequential (the
@@ -591,6 +762,7 @@ impl Engine {
                     span: u.span,
                     signature: u.signature,
                     doc: u.doc,
+                    hash: u.hash,
                     terms: remap(&u.terms),
                     calls,
                     bases: u.bases.iter().map(|&l| name_ids[l as usize]).collect(),
@@ -613,6 +785,11 @@ impl Engine {
     /// Rebuild every derived structure from the records. Deterministic in the records' content.
     fn build(&mut self) -> Built {
         let mut prof = crate::profile::Timer::start("build");
+        self.caches
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .rank
+            .clear();
         let mut b = Built::default();
         // Unit ids are the bulk of the string work; build them in parallel, in file order.
         let ids_per_file: Vec<Vec<String>> = self.pool.install(|| {
@@ -767,5 +944,31 @@ impl Engine {
 
     pub(crate) fn file_of(&self, g: u32) -> &FileRec {
         &self.files[self.built.units[g as usize].file as usize]
+    }
+}
+
+/// Ids of units that differ between two versions of a file (added, removed, or whose content
+/// hash changed), appended to `out`.
+fn unit_changes(old: Option<&FileRec>, new: Option<&FileRec>, out: &mut Vec<String>) {
+    fn map(f: Option<&FileRec>) -> HashMap<&str, u64> {
+        f.map(|f| {
+            f.units
+                .iter()
+                .map(|u| (u.qualname.as_str(), u.hash))
+                .collect()
+        })
+        .unwrap_or_default()
+    }
+    let (a, b) = (map(old), map(new));
+    let path = new.or(old).map(|f| f.path.as_str()).unwrap_or("");
+    for (q, h) in &b {
+        if a.get(q) != Some(h) {
+            out.push(unit_id(path, q));
+        }
+    }
+    for q in a.keys() {
+        if !b.contains_key(q) {
+            out.push(unit_id(path, q));
+        }
     }
 }

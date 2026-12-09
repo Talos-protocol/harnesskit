@@ -10,7 +10,7 @@
 //!
 //! Test files are moved after non-test files within the top 50 of every list.
 
-use crate::engine::Engine;
+use crate::engine::{Engine, SourceText};
 use crate::error::{Error, Result};
 use crate::model::{split_unit_id, EdgeKind, UnitKind, MODULE_NAME};
 use crate::text::{estimate_tokens, tokenize};
@@ -19,7 +19,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 const RRF_K: f64 = 60.0;
 const DAMPING: f64 = 0.85;
@@ -107,6 +107,8 @@ pub struct UnitHit {
     /// Docstring summary.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub doc: String,
+    /// Hash of the unit's source text (16 hex digits); changes whenever the unit's code does.
+    pub hash: String,
     /// Fused score, for ranked results.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub score: Option<f64>,
@@ -214,7 +216,9 @@ pub struct MapResult {
     pub truncated: bool,
 }
 
-struct Ranked {
+/// A fused ranking, cached per query until the index changes.
+#[derive(Debug)]
+pub(crate) struct Ranked {
     mentions: Vec<String>,
     files: Vec<(u32, f64, Sources)>,
     units: Vec<(u32, f64, Sources)>,
@@ -292,6 +296,7 @@ impl Engine {
             end_line: u.span.end_line,
             signature: u.signature.clone(),
             doc: u.doc.clone(),
+            hash: format!("{:016x}", u.hash),
             score,
             sources,
         }
@@ -299,6 +304,27 @@ impl Engine {
 
     fn unit_is_test(&self, g: u32) -> bool {
         self.built.file_is_test[self.built.units[g as usize].file as usize]
+    }
+
+    /// The ranking for `query`, from the read cache when this index already ranked it.
+    pub(crate) fn ranked(&self, query: &str) -> Arc<Ranked> {
+        let key = query.to_string();
+        if let Some(r) = self
+            .caches
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .rank
+            .get(&key)
+        {
+            return r;
+        }
+        let r = Arc::new(self.rank(query));
+        self.caches
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .rank
+            .insert(key, r.clone(), 1);
+        r
     }
 
     fn rank(&self, query: &str) -> Ranked {
@@ -479,11 +505,11 @@ impl Engine {
 
     /// Find the files and units a natural-language query (an issue, a task, a question) is about.
     pub fn locate(&self, query: &str, opts: &LocateOptions) -> LocateResult {
-        let r = self.rank(query);
+        let r = self.ranked(query);
         LocateResult {
             engine_version: ENGINE_VERSION,
             index_hash: self.built.index_hash.clone(),
-            mentions: r.mentions,
+            mentions: r.mentions.clone(),
             files: r
                 .files
                 .iter()
@@ -661,13 +687,11 @@ impl Engine {
             }
             SliceForm::Skeleton => text = self.skeleton(g),
             SliceForm::Body | SliceForm::File => {
-                let abs = self.root.join(&f.path);
-                let bytes = std::fs::read(&abs).map_err(|e| Error::io("read", &abs, e))?;
-                let current: [u8; 32] = Sha256::digest(&bytes).into();
-                stale = current != f.hash;
-                let all = String::from_utf8_lossy(&bytes);
+                let src = self.source(&f.path)?;
+                stale = src.hash != f.hash;
+                let all = src.text.as_str();
                 if form == SliceForm::File {
-                    text = all.into_owned();
+                    text = all.to_string();
                     start = 1;
                     end = text.lines().count().max(1) as u32;
                 } else {
@@ -745,10 +769,140 @@ impl Engine {
         out
     }
 
+    /// The current text of a workspace file, from the read cache when its size and modification
+    /// time are unchanged since it was last read.
+    fn source(&self, path: &str) -> Result<Arc<SourceText>> {
+        let abs = self.root.join(path);
+        let meta = std::fs::metadata(&abs).map_err(|e| Error::io("stat", &abs, e))?;
+        let mtime_ns = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_nanos());
+        let key = path.to_string();
+        {
+            let mut c = self.caches.lock().unwrap_or_else(|p| p.into_inner());
+            if let Some(hit) = c.source.get(&key) {
+                if hit.size == meta.len() && hit.mtime_ns == mtime_ns && mtime_ns != 0 {
+                    return Ok(hit);
+                }
+            }
+        }
+        let bytes = std::fs::read(&abs).map_err(|e| Error::io("read", &abs, e))?;
+        let src = Arc::new(SourceText {
+            size: bytes.len() as u64,
+            mtime_ns,
+            hash: Sha256::digest(&bytes).into(),
+            text: String::from_utf8_lossy(&bytes).into_owned(),
+        });
+        let weight = src.text.len();
+        self.caches
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .source
+            .insert(key, src.clone(), weight);
+        Ok(src)
+    }
+
+    /// The innermost units covering each 1-based, inclusive line range of `path` (for mapping a
+    /// diff or a stack trace to units). The module unit stands for lines outside every
+    /// definition. Each unit appears once, in order of first match.
+    pub fn units_at(&self, path: &str, ranges: &[(u32, u32)]) -> Result<Vec<UnitHit>> {
+        let b = &self.built;
+        let &fi = b
+            .file_index
+            .get(path)
+            .ok_or_else(|| Error::InvalidArgument(format!("{path} is not in the index")))?;
+        let f = &self.files[fi as usize];
+        let first = b.file_first[fi as usize];
+        let mut seen = HashSet::new();
+        let mut out = Vec::new();
+        for &(lo, hi) in ranges {
+            let (lo, hi) = (lo.min(hi), lo.max(hi));
+            // Every overlapping unit; the innermost ones are those no other overlapping unit
+            // nests inside. Units are in source order and parents precede children.
+            let overlapping: Vec<usize> = f
+                .units
+                .iter()
+                .enumerate()
+                .filter(|(_, u)| {
+                    u.kind != UnitKind::Module && u.span.start_line <= hi && u.span.end_line >= lo
+                })
+                .map(|(i, _)| i)
+                .collect();
+            let parents: HashSet<u32> = overlapping
+                .iter()
+                .filter_map(|&i| f.units[i].parent)
+                .collect();
+            let mut inner: Vec<u32> = overlapping
+                .iter()
+                .filter(|&&i| !parents.contains(&(i as u32)))
+                .map(|&i| first + i as u32)
+                .collect();
+            if inner.is_empty() {
+                inner.push(first);
+            }
+            for g in inner {
+                if seen.insert(g) {
+                    out.push(self.hit(g, None, None));
+                }
+            }
+        }
+        Ok(out)
+    }
+
+    /// Hash of a unit's source text (16 hex digits), or None when the unit is not in the index.
+    pub fn unit_hash(&self, id: &str) -> Option<String> {
+        let &g = self.built.id_index.get(id)?;
+        Some(format!("{:016x}", self.unit(&self.built, g).hash))
+    }
+
+    /// SHA-256 of an indexed file's content (64 hex digits), or None when it is not indexed.
+    pub fn file_hash(&self, path: &str) -> Option<String> {
+        let &fi = self.built.file_index.get(path)?;
+        Some(
+            self.files[fi as usize]
+                .hash
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect(),
+        )
+    }
+
+    /// Where a unit that is no longer in the index most likely went: the single unit with the
+    /// same qualname in another file, or else the single unit in the same file with the same last
+    /// name segment. None when the unit still exists or the answer is ambiguous.
+    pub fn relocate(&self, id: &str) -> Option<String> {
+        let b = &self.built;
+        if b.id_index.contains_key(id) {
+            return None;
+        }
+        let (path, qual) = split_unit_id(id)?;
+        if let Some(v) = b.by_qualname.get(qual) {
+            if v.len() == 1 {
+                return Some(b.unit_ids[v[0] as usize].clone());
+            }
+        }
+        let last = qual.rsplit('.').next()?;
+        let &fi = b.file_index.get(path)?;
+        let f = &self.files[fi as usize];
+        let first = b.file_first[fi as usize];
+        let same: Vec<u32> = f
+            .units
+            .iter()
+            .enumerate()
+            .filter(|(_, u)| {
+                u.kind != UnitKind::Module && u.qualname.rsplit('.').next() == Some(last)
+            })
+            .map(|(i, _)| first + i as u32)
+            .collect();
+        (same.len() == 1).then(|| b.unit_ids[same[0] as usize].clone())
+    }
+
     /// A ranked outline for `query`: files in rank order, each with its ranked units as
     /// `line: signature`, until `budget_tokens` is used.
     pub fn map(&self, query: &str, budget_tokens: usize) -> MapResult {
-        let r = self.rank(query);
+        let r = self.ranked(query);
         let mut by_file: Vec<(u32, Vec<u32>)> = Vec::new();
         let mut pos: HashMap<u32, usize> = HashMap::new();
         for &(g, _, _) in &r.units {

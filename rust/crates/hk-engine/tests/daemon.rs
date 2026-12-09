@@ -1,4 +1,4 @@
-//! Process-level tests: the real `hk-contextd` binary over stdio and on the command line.
+//! Process-level tests: the real `hk-engine` binary over stdio and on the command line.
 
 use serde_json::{json, Value};
 use std::fs;
@@ -6,7 +6,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{Command, Stdio};
 
-const BIN: &str = env!("CARGO_BIN_EXE_hk-contextd");
+const BIN: &str = env!("CARGO_BIN_EXE_hk-engine");
 
 fn workspace() -> tempfile::TempDir {
     let d = tempfile::tempdir().unwrap();
@@ -66,18 +66,18 @@ fn json_rpc_session_over_stdio() {
             r(1, "initialize", json!({})),
             r(
                 2,
-                "locate",
+                "code.locate",
                 json!({"query": "invoice total is wrong when sending"}),
             ),
             r(
                 3,
-                "expand",
+                "code.expand",
                 json!({"id": "app/billing.py::Invoice.total", "direction": "in", "edges": ["calls"]}),
             ),
             r(4, "shutdown", Value::Null),
         ],
     );
-    assert_eq!(out[0]["result"]["protocol"], "hk-context/1");
+    assert_eq!(out[0]["result"]["protocol"], "hk-engine/1");
     assert_eq!(out[1]["result"]["files"][0]["path"], "app/billing.py");
     assert_eq!(
         out[2]["result"]["hits"][0]["unit"]["qualname"],
@@ -112,16 +112,18 @@ fn edits_between_requests_are_seen() {
         serde_json::from_str(&line).unwrap()
     };
     ask(json!({"jsonrpc": "2.0", "id": 1, "method": "initialize"}));
-    let before =
-        ask(json!({"jsonrpc": "2.0", "id": 2, "method": "symbol", "params": {"name": "refund"}}));
+    let before = ask(
+        json!({"jsonrpc": "2.0", "id": 2, "method": "code.symbol", "params": {"name": "refund"}}),
+    );
     assert_eq!(before["result"]["units"].as_array().unwrap().len(), 0);
     fs::write(
         d.path().join("app/refunds.py"),
         "def refund(inv):\n    return -inv.total()\n",
     )
     .unwrap();
-    let after =
-        ask(json!({"jsonrpc": "2.0", "id": 3, "method": "symbol", "params": {"name": "refund"}}));
+    let after = ask(
+        json!({"jsonrpc": "2.0", "id": 3, "method": "code.symbol", "params": {"name": "refund"}}),
+    );
     assert_eq!(after["result"]["units"][0]["id"], "app/refunds.py::refund");
     assert_ne!(
         before["result"]["index_hash"],
@@ -143,7 +145,7 @@ fn mcp_session_over_stdio() {
             json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "code_symbol", "arguments": {"name": "Invoice.total"}}}),
         ],
     );
-    assert_eq!(out[0]["result"]["serverInfo"]["name"], "hk-contextd");
+    assert_eq!(out[0]["result"]["serverInfo"]["name"], "hk-engine");
     assert_eq!(out[1]["result"]["isError"], false);
     assert!(out[1]["result"]["content"][0]["text"]
         .as_str()
@@ -171,7 +173,8 @@ fn command_line() {
     assert!(ok);
     let stats: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(stats["files"], 2);
-    assert!(d.path().join(".harness/index/context-v1.bin").exists());
+    assert!(d.path().join(".harness/index/context.base").exists());
+    assert!(d.path().join(".harness/index/context.log").exists());
     let (ok, out, _) = run(&["index"]);
     assert!(ok);
     let again: Value = serde_json::from_str(&out).unwrap();
@@ -191,4 +194,61 @@ fn command_line() {
     assert!(!ok && err.contains("unknown unit id"));
     let (ok, _, err) = run(&["locate"]);
     assert!(!ok && err.contains("--query"));
+
+    // Memory from the command line: nothing yet, then what a session wrote.
+    let (ok, out, _) = run(&["memory", "stats"]);
+    assert!(ok);
+    let st: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(st["items"], 0);
+    let out = converse_persist(
+        d.path(),
+        &[
+            json!({"jsonrpc": "2.0", "id": 1, "method": "initialize"}),
+            json!({"jsonrpc": "2.0", "id": 2, "method": "memory.remember", "params": {"draft": {"kind": "procedure", "text": "Run the invoice tests with pytest -k invoice.", "provenance": {"run_id": "r1", "source": "human"}}}}),
+        ],
+    );
+    assert_eq!(out[1]["result"]["results"][0]["status"], "added");
+    let (ok, out, _) = run(&["memory", "search", "--query", "how to run invoice tests"]);
+    assert!(ok);
+    let found: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(
+        found["hits"][0]["text"],
+        "Run the invoice tests with pytest -k invoice."
+    );
+    let (ok, out, _) = run(&[
+        "pack",
+        "--query",
+        "invoice total tests",
+        "--budget-tokens",
+        "400",
+    ]);
+    assert!(
+        ok && out.contains("Relevant code") && out.contains("pytest -k invoice"),
+        "{out}"
+    );
+    let (ok, out, _) = run(&["memory", "list"]);
+    assert!(ok && out.contains("pytest"));
+}
+
+/// Like `converse` but with persistence on, so later commands see what the session wrote.
+fn converse_persist(root: &Path, requests: &[Value]) -> Vec<Value> {
+    let mut child = Command::new(BIN)
+        .args(["serve", "--root", root.to_str().unwrap()])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut stdout = BufReader::new(child.stdout.take().unwrap());
+    let mut replies = Vec::new();
+    for r in requests {
+        writeln!(stdin, "{r}").unwrap();
+        stdin.flush().unwrap();
+        let mut line = String::new();
+        stdout.read_line(&mut line).unwrap();
+        replies.push(serde_json::from_str(&line).unwrap());
+    }
+    drop(stdin);
+    assert!(child.wait().unwrap().success());
+    replies
 }

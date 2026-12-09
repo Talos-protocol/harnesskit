@@ -160,6 +160,32 @@ pub fn tokenize(text: &str) -> Vec<String> {
     v
 }
 
+/// A light suffix stemmer for prose (memories, notes, conversations): strips common English
+/// inflections so "refunds", "refunded" and "refunding" meet "refund". Identifiers are not
+/// stemmed by the code index; prose indexes apply this after [`for_each_term`]. Words of four
+/// characters or fewer, and words with digits, are left alone.
+pub fn stem(word: &str) -> &str {
+    const SUFFIXES: &[&str] = &["ingly", "edly", "ing", "ies", "ied", "ed", "es", "s", "ly"];
+    if word.len() <= 4 || word.bytes().any(|b| b.is_ascii_digit()) || !word.is_ascii() {
+        return word;
+    }
+    for suf in SUFFIXES {
+        if word.len() > suf.len() + 2 && word.ends_with(suf) {
+            if *suf == "s" && (word.ends_with("ss") || word.ends_with("us") || word.ends_with("is"))
+            {
+                return word;
+            }
+            return &word[..word.len() - suf.len()];
+        }
+    }
+    word
+}
+
+/// Call `emit` with each stemmed search term of `text` (see [`stem`]).
+pub fn for_each_prose_term(text: &str, mut emit: impl FnMut(&str)) {
+    for_each_term(text, |t| emit(stem(t)));
+}
+
 /// Maps strings to dense ids. Ids are stable for the life of an interner (and of its snapshot);
 /// rankings never depend on id values, only on the strings, so two interners with different
 /// histories give identical answers.
@@ -172,13 +198,39 @@ pub struct Interner {
 
 impl Interner {
     /// Rebuild the lookup table after deserialization.
-    pub(crate) fn rebuild(&mut self) {
+    pub fn rebuild(&mut self) {
         self.ids = self
             .strings
             .iter()
             .enumerate()
             .map(|(i, s)| (s.clone(), i as u32))
             .collect();
+    }
+
+    /// An interner holding `strings` with ids in order. Duplicates keep their first id.
+    pub fn from_strings(strings: Vec<String>) -> Interner {
+        let mut i = Interner {
+            strings,
+            ids: HashMap::new(),
+        };
+        i.rebuild();
+        i
+    }
+
+    /// The strings with ids `start..`, in id order (what was added since `len()` was `start`).
+    pub fn strings_from(&self, start: usize) -> &[String] {
+        &self.strings[start.min(self.strings.len())..]
+    }
+
+    /// Append `strings` (they must be new); returns false, changing nothing, if any is known.
+    pub fn extend_new(&mut self, strings: &[String]) -> bool {
+        if strings.iter().any(|s| self.ids.contains_key(s)) {
+            return false;
+        }
+        for s in strings {
+            self.intern(s);
+        }
+        true
     }
 
     /// The id of `s`, adding it if new.
@@ -284,5 +336,24 @@ mod tests {
         let mut j: Interner = bincode::deserialize(&bincode::serialize(&i).unwrap()).unwrap();
         j.rebuild();
         assert_eq!(j.get("beta"), Some(b));
+    }
+
+    #[test]
+    fn light_stemmer() {
+        for (w, s) in [
+            ("refunds", "refund"),
+            ("refunded", "refund"),
+            ("refunding", "refund"),
+            ("class", "class"),
+            ("status", "status"),
+            ("cats", "cats"),
+            ("v2s", "v2s"),
+            ("analysis", "analysis"),
+        ] {
+            assert_eq!(stem(w), s, "{w}");
+        }
+        let mut v = Vec::new();
+        for_each_prose_term("Refunds were charged", |t| v.push(t.to_string()));
+        assert_eq!(v, vec!["refund", "charg"]);
     }
 }

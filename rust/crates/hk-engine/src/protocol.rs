@@ -24,12 +24,14 @@ pub mod code {
     pub const INVALID_PARAMS: i64 = -32602;
     /// A bug in the daemon (a panic was caught).
     pub const INTERNAL_ERROR: i64 = -32603;
-    /// The engine failed (I/O, snapshot, grammar).
+    /// An engine failed (I/O, store, grammar).
     pub const ENGINE_ERROR: i64 = -32001;
     /// A method was called before `initialize`.
     pub const NOT_INITIALIZED: i64 = -32002;
     /// A unit id is not in the index.
     pub const UNKNOWN_UNIT: i64 = -32004;
+    /// A memory item id is unknown.
+    pub const UNKNOWN_ITEM: i64 = -32005;
 }
 
 /// An error to send back to the client.
@@ -53,19 +55,6 @@ impl RpcError {
     /// Bad parameters.
     pub fn params(message: impl Into<String>) -> Self {
         RpcError::new(code::INVALID_PARAMS, message)
-    }
-}
-
-impl From<hk_context::Error> for RpcError {
-    fn from(e: hk_context::Error) -> Self {
-        let c = match &e {
-            hk_context::Error::UnknownUnit(_) => code::UNKNOWN_UNIT,
-            hk_context::Error::InvalidArgument(_) | hk_context::Error::NotADirectory(_) => {
-                code::INVALID_PARAMS
-            }
-            _ => code::ENGINE_ERROR,
-        };
-        RpcError::new(c, e.to_string())
     }
 }
 

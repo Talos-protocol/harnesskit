@@ -1,8 +1,9 @@
-//! `hk-contextd`: the HarnessKit context engine as a process.
+//! `hk-engine`: the HarnessKit context engine and memory engine as a process.
 //!
-//! - `hk-contextd serve` (default): JSON-RPC 2.0 over stdio for harnesses (protocol `hk-context/1`).
-//! - `hk-contextd mcp`: an MCP server over stdio for host agents.
-//! - `hk-contextd index | locate | map | symbol | slice`: one-shot commands for scripts and CI.
+//! - `hk-engine serve` (default): JSON-RPC 2.0 over stdio for harnesses (protocol `hk-engine/1`).
+//! - `hk-engine mcp`: an MCP server over stdio for host agents.
+//! - `hk-engine index | locate | map | symbol | slice | pack | memory …`: one-shot commands for
+//!   scripts, CI and people.
 //!
 //! stdout carries only protocol messages or command output; diagnostics go to stderr.
 
@@ -15,7 +16,8 @@ mod service;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use hk_context::{Engine, EngineConfig, LocateOptions, SliceForm};
-use service::Settings;
+use serde_json::{json, Value};
+use service::{Service, Settings};
 use std::io::{self, BufReader, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -23,9 +25,9 @@ use std::time::Duration;
 
 #[derive(Parser)]
 #[command(
-    name = "hk-contextd",
+    name = "hk-engine",
     version,
-    about = "HarnessKit context engine: deterministic code context over JSON-RPC, MCP or the command line"
+    about = "HarnessKit engine: deterministic code context and project memory over JSON-RPC, MCP or the command line"
 )]
 struct Cli {
     #[command(flatten)]
@@ -39,7 +41,7 @@ struct Common {
     /// Workspace root.
     #[arg(long, global = true, default_value = ".")]
     root: PathBuf,
-    /// Do not read or write the index snapshot (.harness/index).
+    /// Do not read or write the code index or memory under .harness/.
     #[arg(long, global = true)]
     no_persist: bool,
     /// Parser threads (default: all cores).
@@ -94,6 +96,61 @@ enum Command {
         #[arg(long)]
         max_tokens: Option<usize>,
     },
+    /// Print code and memory for a task within a token budget.
+    Pack {
+        #[command(flatten)]
+        query: QueryArg,
+        #[arg(long, default_value_t = 1500)]
+        budget_tokens: usize,
+        /// Print JSON instead of the text block.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Project memory.
+    #[command(subcommand)]
+    Memory(MemoryCommand),
+}
+
+#[derive(Subcommand)]
+enum MemoryCommand {
+    /// Counts by kind, status and scope; prints JSON.
+    Stats,
+    /// Search memory; prints JSON.
+    Search {
+        #[command(flatten)]
+        query: QueryArg,
+        #[arg(long, default_value_t = 10)]
+        k: usize,
+        /// Include replaced values and expired items.
+        #[arg(long)]
+        history: bool,
+    },
+    /// List items (newest first), optionally by status; prints JSON.
+    List {
+        /// active, proposed, quarantined, retired or forgotten.
+        #[arg(long)]
+        status: Vec<String>,
+        #[arg(long, default_value_t = 50)]
+        limit: usize,
+    },
+    /// Accept or reject a proposed or quarantined item.
+    Review {
+        id: String,
+        #[arg(long, conflicts_with = "reject", required_unless_present = "reject")]
+        accept: bool,
+        #[arg(long)]
+        reject: bool,
+        #[arg(long, default_value = "")]
+        reason: String,
+    },
+    /// Forget items by id (their text is removed from disk).
+    Forget {
+        ids: Vec<String>,
+        #[arg(long, default_value = "forgotten on request")]
+        reason: String,
+    },
+    /// Expire, promote, retire and re-anchor; prints the report as JSON.
+    Consolidate,
 }
 
 #[derive(Args)]
@@ -158,12 +215,19 @@ fn open(c: &Common) -> Result<Engine, String> {
         EngineConfig {
             max_file_bytes: c.max_file_bytes,
             persist: !c.no_persist,
-            index_dir: None,
-            follow_links: false,
             threads: c.threads,
+            ..EngineConfig::default()
         },
     )
     .map_err(|e| e.to_string())
+}
+
+/// Run one service method for a command; errors become messages.
+fn call(c: &Common, method: &str, params: Value) -> Result<Value, String> {
+    let mut s = Service::new(settings(c));
+    s.call(method, params)
+        .expect("known method")
+        .map_err(|e| e.message)
 }
 
 fn print_json(v: &impl serde::Serialize) -> Result<(), String> {
@@ -234,6 +298,56 @@ fn run(cli: Cli) -> Result<(), String> {
             }
             Ok(())
         }
+        Command::Pack {
+            query,
+            budget_tokens,
+            json,
+        } => {
+            let q = query.text().map_err(|e| format!("query: {e}"))?;
+            let v = call(
+                c,
+                "context.pack",
+                json!({"task": q, "budget_tokens": budget_tokens}),
+            )?;
+            if json {
+                print_json(&v)
+            } else {
+                println!("{}", v["text"].as_str().unwrap_or(""));
+                Ok(())
+            }
+        }
+        Command::Memory(m) => match m {
+            MemoryCommand::Stats => print_json(&call(c, "memory.stats", json!({}))?),
+            MemoryCommand::Search { query, k, history } => {
+                let q = query.text().map_err(|e| format!("query: {e}"))?;
+                print_json(&call(
+                    c,
+                    "memory.search",
+                    json!({"query": q, "k": k, "include_history": history}),
+                )?)
+            }
+            MemoryCommand::List { status, limit } => print_json(&call(
+                c,
+                "memory.list",
+                json!({"statuses": status, "limit": limit}),
+            )?),
+            MemoryCommand::Review {
+                id,
+                accept,
+                reject: _,
+                reason,
+            } => print_json(&call(
+                c,
+                "memory.review",
+                json!({"id": id, "accept": accept, "reason": reason}),
+            )?),
+            MemoryCommand::Forget { ids, reason } => print_json(&call(
+                c,
+                "memory.forget",
+                json!({"ids": ids, "reason": reason}),
+            )?),
+            MemoryCommand::Consolidate => print_json(&call(c, "memory.consolidate", json!({}))?),
+        },
     }
 }
 
@@ -241,7 +355,7 @@ fn main() -> ExitCode {
     match run(Cli::parse()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("hk-contextd: {e}");
+            eprintln!("hk-engine: {e}");
             ExitCode::FAILURE
         }
     }

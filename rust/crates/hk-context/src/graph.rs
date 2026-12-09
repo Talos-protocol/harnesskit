@@ -5,8 +5,8 @@
 //! and therefore every floating-point sum, is fixed.
 
 use crate::model::EdgeKind;
+use hk_core::ppr::WeightedCsr;
 use rayon::slice::ParallelSliceMut;
-use std::collections::VecDeque;
 
 #[derive(Debug, Default)]
 pub(crate) struct Graph {
@@ -15,10 +15,7 @@ pub(crate) struct Graph {
     out: Vec<(u32, EdgeKind)>,
     in_off: Vec<u32>,
     inn: Vec<(u32, EdgeKind)>,
-    rk_off: Vec<u32>,
-    rk_to: Vec<u32>,
-    rk_w: Vec<f64>,
-    rk_sum: Vec<f64>,
+    rank: WeightedCsr,
 }
 
 /// One typed edge with its ranking weight.
@@ -68,34 +65,14 @@ impl Graph {
             rk.push((e.0, e.1, e.3));
             rk.push((e.1, e.0, e.3 * 0.5));
         }
-        rk.par_sort_unstable_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)).then(a.2.total_cmp(&b.2)));
-        let mut rk_m: Vec<(u32, u32, f64)> = Vec::with_capacity(rk.len());
-        for e in rk {
-            match rk_m.last_mut() {
-                Some(m) if (m.0, m.1) == (e.0, e.1) => m.2 += e.2,
-                _ => rk_m.push(e),
-            }
-        }
-        let items: Vec<(u32, (u32, f64))> = rk_m.iter().map(|e| (e.0, (e.1, e.2))).collect();
-        let (rk_off, pairs) = csr(n, &items);
-        let rk_to: Vec<u32> = pairs.iter().map(|p| p.0).collect();
-        let rk_w: Vec<f64> = pairs.iter().map(|p| p.1).collect();
-        let mut rk_sum = vec![0f64; n];
-        for (a, s) in rk_sum.iter_mut().enumerate() {
-            *s = rk_w[rk_off[a] as usize..rk_off[a + 1] as usize]
-                .iter()
-                .sum();
-        }
+        let rank = WeightedCsr::build(n, rk);
         Graph {
             n,
             out_off,
             out,
             in_off,
             inn,
-            rk_off,
-            rk_to,
-            rk_w,
-            rk_sum,
+            rank,
         }
     }
 
@@ -142,55 +119,10 @@ impl Graph {
         damping: f64,
         epsilon: f64,
     ) -> Vec<f64> {
-        let n = self.n;
-        let mut score = vec![0f64; n];
-        let mut merged: Vec<(u32, f64)> = seeds
-            .iter()
-            .copied()
-            .filter(|&(s, w)| (s as usize) < n && w > 0.0 && w.is_finite())
-            .collect();
-        merged.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)));
-        let total: f64 = merged.iter().map(|s| s.1).sum();
-        if merged.is_empty() || total <= 0.0 {
-            return score;
+        if self.rank.len() != self.n {
+            return vec![0.0; self.n];
         }
-        let mut residual = vec![0f64; n];
-        for &(s, w) in &merged {
-            residual[s as usize] += w / total;
-        }
-        let threshold = |u: usize| epsilon * self.rk_sum[u].max(1.0);
-        let mut queued = vec![false; n];
-        let mut queue: VecDeque<u32> = VecDeque::new();
-        for &(s, _) in &merged {
-            let su = s as usize;
-            if !queued[su] && residual[su] > threshold(su) {
-                queued[su] = true;
-                queue.push_back(s);
-            }
-        }
-        let restart = 1.0 - damping;
-        while let Some(u) = queue.pop_front() {
-            let ui = u as usize;
-            queued[ui] = false;
-            let r = residual[ui];
-            residual[ui] = 0.0;
-            let (lo, hi) = (self.rk_off[ui] as usize, self.rk_off[ui + 1] as usize);
-            if lo == hi || self.rk_sum[ui] <= 0.0 {
-                score[ui] += r;
-                continue;
-            }
-            score[ui] += restart * r;
-            let scale = damping * r / self.rk_sum[ui];
-            for j in lo..hi {
-                let v = self.rk_to[j] as usize;
-                residual[v] += scale * self.rk_w[j];
-                if !queued[v] && residual[v] > threshold(v) {
-                    queued[v] = true;
-                    queue.push_back(v as u32);
-                }
-            }
-        }
-        score
+        self.rank.personalized_pagerank(seeds, damping, epsilon)
     }
 }
 
@@ -228,12 +160,13 @@ mod tests {
         for _ in 0..3000 {
             let mut nx: Vec<f64> = s.iter().map(|x| (1.0 - d) * x).collect();
             for a in 0..g.n {
-                let (lo, hi) = (g.rk_off[a] as usize, g.rk_off[a + 1] as usize);
-                if lo == hi {
+                let nb: Vec<(u32, f64)> = g.rank.neighbors(a as u32).collect();
+                if nb.is_empty() {
                     nx[a] += d * pi[a];
                 }
-                for j in lo..hi {
-                    nx[g.rk_to[j] as usize] += d * pi[a] * g.rk_w[j] / g.rk_sum[a];
+                let sum: f64 = nb.iter().map(|x| x.1).sum();
+                for (t, w) in nb {
+                    nx[t as usize] += d * pi[a] * w / sum;
                 }
             }
             pi = nx;
