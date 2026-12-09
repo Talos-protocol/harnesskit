@@ -2,7 +2,10 @@ import { join } from "node:path";
 import { hash } from "../../core/jcs.ts";
 import type { ModelAdapter } from "../../core/types.ts";
 import { Crash, UnknownOutcome } from "../../durable/context.ts";
-import { repoMap } from "../../kernel/library/index.ts";
+import { isTestPath, repoMap } from "../../kernel/library/index.ts";
+
+/** Files that running a task's tests generates; never part of a task's change. */
+const GENERATED_FILES = ["**/__pycache__/**", "**/*.pyc", ".pytest_cache/**", "**/.pytest_cache/**", ".mypy_cache/**", ".ruff_cache/**"];
 import { ADAPTIVE_ASSIST } from "../../runtime/loop.ts";
 import { defineHarness, DONE, HarnessSession, PhaseFailed, runEmbedded, type Gate, type Models, type Next, type Profile, type SessionContext } from "../../kernel/index.ts";
 import {
@@ -158,6 +161,8 @@ type Failure = { task: string; attempt: number; problem: string };
 /** In-memory recipe state. Never persisted: replay rebuilds it (doc 15 §5). */
 export type MultiState = {
   dag?: Dag;
+  /** A supervisor revision left no valid plan: go to acceptance with what was merged. */
+  planExhausted?: boolean;
   /** Adaptive: the repository map for the supervisor, built once in setup (journaled). */
   repoMap?: string;
   byId: Map<string, Task>;
@@ -408,12 +413,15 @@ export const multiHarness = defineHarness<MultiInput, MultiCase, MultiState>({
           const live = st.dag!.tasks.filter((t) => !st.dropped.some((x) => x.task === t.id));
           const { plan, catalog } = taskPlan(live, { id: s.runId, goal: s.input.goal });
           const problems = validatePlan(plan, catalog, { finished: st.merged });
-          if (problems.length) throw new PhaseFailed("supervise", `the revised plan is invalid: ${problems.map((p) => p.message).join("; ")}`);
+          // A revision that leaves no valid plan (e.g. the terminal task was dropped) does not end the run: what
+          // was merged goes to acceptance, which reports what is missing (doc 22: never withhold a result).
+          s.verdict("plan.revised", problems.length === 0, problems.length ? { problems: problems.map((p) => p.message) } : {});
+          if (problems.length) st.planExhausted = true;
         }
         s.case.set("dropped", [...st.dropped]);
         s.case.set("plan_state", planState(st));
       },
-      next: (s) => (s.state.failures.length ? superviseEntry(s) : "tasks"),
+      next: (s) => (s.state.failures.length ? superviseEntry(s) : s.state.planExhausted ? "accept" : "tasks"),
     },
 
     // P5 Accept on the integrated branch.
@@ -656,8 +664,16 @@ async function runTask(cfg: RouteConfig, taskProfile: Profile | undefined, sb: S
   // The fork point, not the integration tip: siblings may have merged since.
   const base = (await sb.exec(`git merge-base '${branch}' '${integration}'`)).stdout.trim();
   const wsb = new LocalSandbox(worktree);
-  const files = await changedFiles(wsb, base, { committed: true, ignore: [] });
-  const violations = scopeViolations(files, task.area, task.do_not_modify, { outside: "is outside the task area" });
+  // Generated caches are not the task's work; tests the worker added for its own change are (the coding
+  // harness asks for them), as long as they are new files and not on the do-not-modify list.
+  const files = await changedFiles(wsb, base, { committed: true, ignore: GENERATED_FILES });
+  const added = new Set((await wsb.exec(`git diff --name-only --diff-filter=A '${base}..HEAD'`)).stdout.split("\n").filter(Boolean));
+  const violations = scopeViolations(
+    files.filter((f) => !(added.has(f) && isTestPath(f))),
+    task.area,
+    task.do_not_modify,
+    { outside: "is outside the task area" },
+  ).concat(scopeViolations(files.filter((f) => added.has(f) && isTestPath(f)), ["**"], task.do_not_modify, { outside: "is outside the task area" }));
   const acceptance = child.outcome === "success" ? await wsb.exec(task.acceptance_command) : { exit_code: -1, stdout: "", stderr: "" };
   return { outcome: child.outcome, ...(child.reason ? { reason: child.reason } : {}), files, violations, acceptance_exit: acceptance.exit_code, branch, attempt, tier: route.tier, model: route.models.main };
 }
