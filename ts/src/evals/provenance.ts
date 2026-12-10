@@ -30,9 +30,11 @@ export function gitInfo(): { sha: string | null; dirty: boolean | null } {
   }
 }
 
+/** The engine's version (the hk-harness crate), which records and journals follow. */
 export function specVersion(): string {
-  const p = join(REPO_ROOT, "spec", "VERSION");
-  return existsSync(p) ? readFileSync(p, "utf8").trim() : "unknown";
+  const p = join(REPO_ROOT, "rust", "crates", "hk-harness", "Cargo.toml");
+  const m = existsSync(p) ? /^version = "([^"]+)"/m.exec(readFileSync(p, "utf8")) : null;
+  return m ? `harnesskit/${m[1]}` : "unknown";
 }
 
 export function provenance(init: Partial<Provenance> & { adapter: string; command: string }): Provenance {

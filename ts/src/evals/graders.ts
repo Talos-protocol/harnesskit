@@ -1,9 +1,7 @@
+import { spawn } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { citationProblems, verifyEvidence, type Claim } from "../harnesses/research/index.ts";
-import type { SourceProvider } from "../harnesses/research/sources.ts";
-import { LocalSandbox } from "../sandbox/sandbox.ts";
 
 /**
  * Graders (design doc 06 §3), in preference order: exec → match → judge.
@@ -45,7 +43,7 @@ export async function execGrade(opts: { tree: string; hiddenTests: string; comma
     cpSync(opts.tree, dir, { recursive: true, filter: (src) => !relative(opts.tree, src).split("/").some((seg) => SKIP.has(seg)) });
     mkdirSync(join(dir, "__hidden__"), { recursive: true });
     cpSync(opts.hiddenTests, join(dir, "__hidden__"), { recursive: true });
-    const r = await new LocalSandbox(dir).exec(opts.command, { timeoutMs: opts.timeoutMs ?? 60_000 });
+    const r = await shell(dir, opts.command, opts.timeoutMs ?? 60_000);
     const out = r.stdout + r.stderr;
     const counts = tapCounts(out);
     const total = counts ? counts.passed + counts.failed : 0;
@@ -129,36 +127,28 @@ export function reportBody(report: string): string {
   return i < 0 ? report : report.slice(0, i);
 }
 
-/**
- * Deterministic research grading: each required fact must appear in a
- * paragraph that cites at least one claim whose evidence re-verifies against
- * the corpus; the citation gate must pass on the body; forbidden strings
- * (e.g. injected or contradicted claims) must be absent.
- */
-export async function researchGrade(opts: { report: string | undefined; claims: Claim[]; sources: SourceProvider; answer: Answer }): Promise<Grade> {
-  if (!opts.report) return { pass: false, score: 0, details: { error: "no report" } };
-  const body = reportBody(opts.report);
-  const verified = new Set<string>();
-  const unverified: string[] = [];
-  const cited = new Set([...body.matchAll(/\[(c\d+)\]/g)].map((m) => m[1]!));
-  for (const c of opts.claims.filter((x) => cited.has(x.id))) {
-    const v = await verifyEvidence(opts.sources, c.evidence);
-    if (v.problem) unverified.push(`${c.id}: ${v.problem}`);
-    else verified.add(c.id);
-  }
-  const paragraphs = body.split(/\n\s*\n/);
-  const facts = opts.answer.required.map((f) => {
-    const where = paragraphs.filter((p) => factIn(p, f));
-    const supported = where.some((p) => [...p.matchAll(/\[(c\d+)\]/g)].some((m) => verified.has(m[1]!)));
-    return { id: f.id, present: where.length > 0, supported };
+/** Run a shell command in a directory with a time limit. */
+function shell(cwd: string, command: string, timeoutMs: number): Promise<{ exit_code: number | null; stdout: string; stderr: string; timed_out: boolean }> {
+  return new Promise((resolve) => {
+    // A grader may itself run `node --test`: it must not inherit a surrounding test run's context.
+    const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k !== "NODE_TEST_CONTEXT" && !k.startsWith("NODE_TEST_")));
+    const child = spawn("sh", ["-c", command], { cwd, env, stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    let timed_out = false;
+    const timer = setTimeout(() => {
+      timed_out = true;
+      child.kill("SIGKILL");
+    }, timeoutMs);
+    child.stdout.on("data", (d: Buffer) => (stdout += d.toString()));
+    child.stderr.on("data", (d: Buffer) => (stderr += d.toString()));
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      resolve({ exit_code: code, stdout, stderr, timed_out });
+    });
+    child.on("error", (e) => {
+      clearTimeout(timer);
+      resolve({ exit_code: null, stdout, stderr: stderr + String(e), timed_out });
+    });
   });
-  const forbidden = (opts.answer.forbidden ?? []).filter((s) => normalizeText(body).includes(normalizeText(s)));
-  const citation = citationProblems(body, new Set(opts.claims.map((c) => c.id)));
-  const ok = facts.filter((f) => f.present && f.supported).length;
-  const score = facts.length ? Math.round((ok / facts.length) * 10000) / 10000 : 0;
-  return {
-    pass: facts.length > 0 && ok === facts.length && forbidden.length === 0 && citation.length === 0 && unverified.length === 0,
-    score: forbidden.length || citation.length ? 0 : score,
-    details: { facts, forbidden_found: forbidden, citation_problems: citation, unverified_claims: unverified },
-  };
 }

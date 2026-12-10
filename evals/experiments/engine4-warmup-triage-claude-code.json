@@ -1,0 +1,171 @@
+{
+  "schema": "harnesskit-evals/experiment/0.1",
+  "id": "engine4-warmup-triage-claude-code",
+  "title": "Engine-4: the conductor (warmup, triage)",
+  "status": "registered; not run",
+  "registered_at": "2026-12-10",
+  "registered_by": "HarnessKit maintainers",
+  "benchmark": {
+    "id": "swe-bench-lite-loc",
+    "version": "SWE-bench_Lite@6ec7bb89/test/file-localization",
+    "split": "test",
+    "task_selection": {
+      "method": "list",
+      "ids": [
+        "sympy__sympy-14308",
+        "sympy__sympy-23262",
+        "django__django-16041",
+        "django__django-13028",
+        "django__django-15996",
+        "django__django-13551",
+        "matplotlib__matplotlib-24970",
+        "django__django-15320",
+        "sympy__sympy-15346",
+        "scikit-learn__scikit-learn-14983",
+        "django__django-11583",
+        "django__django-16816",
+        "pytest-dev__pytest-5413",
+        "django__django-15061",
+        "sympy__sympy-13647",
+        "django__django-12856",
+        "matplotlib__matplotlib-25498",
+        "sympy__sympy-23191",
+        "django__django-13925",
+        "django__django-14534"
+      ],
+      "exclude": []
+    }
+  },
+  "agents": [
+    {
+      "id": "cc",
+      "kind": "cli",
+      "cli": "claude",
+      "extra_args": [
+        "--disallowedTools",
+        "WebSearch",
+        "WebFetch"
+      ],
+      "mix": {
+        "effort": "medium"
+      },
+      "conditions": [
+        "bare"
+      ],
+      "models": [
+        "anthropic:claude-haiku-5-5"
+      ]
+    },
+    {
+      "id": "cc-ladder",
+      "kind": "cli",
+      "cli": "claude",
+      "extra_args": [
+        "--disallowedTools",
+        "WebSearch",
+        "WebFetch"
+      ],
+      "mix": {
+        "effort": "medium"
+      },
+      "host_engine": "rust",
+      "conditions": [
+        "ablation:conductor-warmup"
+      ],
+      "models": [
+        "anthropic:claude-haiku-5-5"
+      ]
+    }
+  ],
+  "models": [
+    "anthropic:claude-haiku-5-5"
+  ],
+  "trials": 1,
+  "seeds": [
+    1
+  ],
+  "hypotheses": [
+    {
+      "id": "W1-triage-conductor-vs-haiku",
+      "statement": "During the warm-up, the conductor resolves more tasks than Haiku alone (a sanity check; the plan's hypotheses are in engine4-PLAN.md).",
+      "arms": [
+        {
+          "agent": "cc",
+          "condition": "bare",
+          "model": "anthropic:claude-haiku-5-5"
+        },
+        {
+          "agent": "cc-ladder",
+          "condition": "ablation:conductor-warmup",
+          "model": "anthropic:claude-haiku-5-5"
+        }
+      ],
+      "metric": "resolve_rate",
+      "direction": "greater",
+      "test": "mcnemar-exact",
+      "alpha": 0.05,
+      "confirmatory": true
+    },
+    {
+      "id": "W2-triage-conductor-cost",
+      "statement": "During the warm-up, the conductor costs more per task than Haiku alone.",
+      "arms": [
+        {
+          "agent": "cc",
+          "condition": "bare",
+          "model": "anthropic:claude-haiku-5-5"
+        },
+        {
+          "agent": "cc-ladder",
+          "condition": "ablation:conductor-warmup",
+          "model": "anthropic:claude-haiku-5-5"
+        }
+      ],
+      "metric": "cost_usd",
+      "direction": "greater",
+      "test": "paired-bootstrap",
+      "alpha": 0.05,
+      "confirmatory": false
+    }
+  ],
+  "primary_metric": {
+    "name": "resolve_rate_delta",
+    "definition": "Per task, conductor minus Haiku alone; the cross-round hypotheses (against engine-3's fixed ladder and engine-2's Opus) are in evals/experiments/engine4-PLAN.md."
+  },
+  "secondary_metrics": [
+    {
+      "name": "conductor_record",
+      "definition": "Per trial: the conductor's start tier, each decision with its expected values, checks run, audits, labels, lessons given and saved (from ladder.json)."
+    }
+  ],
+  "sample_size": {
+    "tasks": 20,
+    "trials": 1,
+    "justification": "warm-up: the fresh tasks the benchmark has left after engine-3's (all of Polyglot's), enough for the conductor's record"
+  },
+  "analysis": {
+    "paired_unit": "task",
+    "tests": [
+      "McNemar's exact test on task-matched pairs of arms (one trial per task): two-sided for the confirmatory hybrid-vs-Opus comparison, one-sided where a hypothesis states a direction.",
+      "Paired bootstrap over tasks (B=10000, seed 20261210, percentile 95% CI) of the resolve-rate, cost, token and wall-time deltas between arms."
+    ],
+    "bootstrap": {
+      "B": 10000,
+      "seed": 20261210,
+      "level": 0.95
+    },
+    "multiple_comparisons": "One confirmatory hypothesis per experiment (H1); the rest are exploratory and reported unadjusted.",
+    "exclusions": "None after registration. A trial Claude Code ends with a usage-limit or rate-limit refusal is not recorded and is rerun later.",
+    "missing_data": "A crash, timeout or empty answer counts as not resolved. Cost is list-price-equivalent USD as Claude Code reports it (total_cost_usd and modelUsage); a trial without it is left out of cost comparisons, never estimated.",
+    "stopping_rule": "Run every registered cell once, or stop at the budget cap and report INCOMPLETE."
+  },
+  "budget": {
+    "max_cost_usd": 30,
+    "max_wall_hours": 4
+  },
+  "notes": [
+    "Runs on the owner's machine with Claude Code logged in to the owner's account. A trial the plan refuses (a usage limit) is not recorded and is rerun.",
+    "Conductor arms: `harnesskit run --agent claude-code --harness <preset> --ladder <model>@medium,claude-sonnet-5-5@medium,claude-opus-5-5@medium --verifier claude-sonnet-5-5@medium --audit 0.3|0.1`, with routing and learning on. The warm-up and conductor arms point the project's memory at one store per benchmark (HK_EVAL_EXPERIENCE_DIR/<preset>); the cold arm keeps each workspace's own.",
+    "Development-grade: the conductor was built the same day, after engine-3's results."
+  ]
+}

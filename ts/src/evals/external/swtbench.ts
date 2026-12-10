@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { EVALS_DIR } from "../paths.ts";
 import { isTestPath, parseUnifiedDiff, sourceModified, testsTampered } from "../lift/guarantees.ts";
-import { HARNESS_MANAGED_PATHS } from "../../kernel/index.ts";
+import { HARNESS_MANAGED_PATHS } from "../util.ts";
 import { NotBuiltError, type Benchmark, type BenchTask, type Grade, type GuaranteeViolation, type HarnessHint, type Prediction } from "../lift/types.ts";
 
 /**

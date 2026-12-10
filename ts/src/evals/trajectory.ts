@@ -1,8 +1,8 @@
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
-import type { Event } from "../core/types.ts";
-import { FileJournalStore } from "../durable/journal.ts";
 import { costOf, type TokenUsage } from "./pricing.ts";
+import type { GateEvent } from "./lift/types.ts";
+import { readJournal } from "./util.ts";
 
 /**
  * Trajectory metrics (design doc 06 §3 `trajectory` grader): computed from the
@@ -45,13 +45,7 @@ export function metricsOf(journals: string[], opts: { real_usage: boolean }): Tr
   // Per-call cost reported by a gateway that bills per call (e.g. the Kaggle model proxy).
   const reported: Record<string, { usd: number; missing: boolean }> = {};
   for (const j of journals) {
-    let events: Event[];
-    try {
-      events = new FileJournalStore(j).load();
-    } catch {
-      continue;
-    }
-    for (const e of events) {
+    for (const e of readJournal(j)) {
       if (e.type === "model.response") {
         m.steps++;
         const u = e.data["usage"] as Partial<TokenUsage> | undefined;
@@ -91,4 +85,16 @@ export function metricsOf(journals: string[], opts: { real_usage: boolean }): Tr
     m.cost_usd = known ? Math.round(total * 1e6) / 1e6 : null;
   }
   return m;
+}
+
+/** Check verdicts from a journal, in order. */
+export function gateEventsOf(journal: string): GateEvent[] {
+  const out: GateEvent[] = [];
+  for (const ev of readJournal(journal)) {
+    if (ev.type !== "verify.result") continue;
+    const d = ev.data;
+    const detail = d["problems"] ?? d["exit_codes"] ?? d["tampered"];
+    out.push({ phase: String(d["phase"] ?? ""), gate: String(d["gate"] ?? d["phase"] ?? "verify"), blocked: d["pass"] === false, ...(detail !== undefined ? { detail: JSON.stringify(detail).slice(0, 300) } : {}) });
+  }
+  return out;
 }

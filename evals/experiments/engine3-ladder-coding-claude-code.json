@@ -1,0 +1,253 @@
+{
+  "schema": "harnesskit-evals/experiment/0.1",
+  "id": "engine3-ladder-coding-claude-code",
+  "title": "Engine-3: the model ladder in Claude Code (coding), on engine-2's tasks",
+  "status": "registered; not run",
+  "registered_at": "2026-12-10",
+  "registered_by": "HarnessKit maintainers",
+  "benchmark": {
+    "id": "aider-polyglot-python",
+    "version": "polyglot-benchmark@7e0611e/python",
+    "split": "test",
+    "task_selection": {
+      "method": "list",
+      "ids": [
+        "phone-number",
+        "zipper",
+        "two-bucket",
+        "grade-school",
+        "list-ops",
+        "dot-dsl",
+        "go-counting",
+        "bottle-song",
+        "beer-song",
+        "food-chain",
+        "hangman",
+        "rest-api",
+        "pov",
+        "bowling",
+        "transpose",
+        "zebra-puzzle",
+        "robot-name",
+        "tree-building",
+        "scale-generator",
+        "forth"
+      ],
+      "exclude": []
+    }
+  },
+  "agents": [
+    {
+      "id": "cc",
+      "kind": "cli",
+      "cli": "claude",
+      "extra_args": [
+        "--disallowedTools",
+        "WebSearch",
+        "WebFetch"
+      ],
+      "mix": {
+        "effort": "medium"
+      },
+      "harness": {
+        "name": "coding",
+        "input": {}
+      },
+      "conditions": [
+        "bare"
+      ],
+      "models": [
+        "anthropic:claude-haiku-5-5",
+        "anthropic:claude-sonnet-5-5"
+      ]
+    },
+    {
+      "id": "cc-ladder",
+      "kind": "cli",
+      "cli": "claude",
+      "extra_args": [
+        "--disallowedTools",
+        "WebSearch",
+        "WebFetch"
+      ],
+      "mix": {
+        "effort": "medium"
+      },
+      "harness": {
+        "name": "coding",
+        "input": {}
+      },
+      "host_engine": "rust",
+      "conditions": [
+        "ablation:ladder",
+        "ablation:ladder-no-review"
+      ],
+      "models": [
+        "anthropic:claude-haiku-5-5"
+      ]
+    }
+  ],
+  "models": [
+    "anthropic:claude-haiku-5-5",
+    "anthropic:claude-sonnet-5-5"
+  ],
+  "trials": 1,
+  "seeds": [
+    1
+  ],
+  "hypotheses": [
+    {
+      "id": "H1-coding-ladder-vs-haiku",
+      "statement": "The ladder resolves more tasks than Haiku alone.",
+      "arms": [
+        {
+          "agent": "cc",
+          "condition": "bare",
+          "model": "anthropic:claude-haiku-5-5"
+        },
+        {
+          "agent": "cc-ladder",
+          "condition": "ablation:ladder",
+          "model": "anthropic:claude-haiku-5-5"
+        }
+      ],
+      "metric": "resolve_rate",
+      "direction": "greater",
+      "test": "mcnemar-exact",
+      "alpha": 0.05,
+      "confirmatory": true
+    },
+    {
+      "id": "H2-coding-ladder-vs-sonnet",
+      "statement": "The ladder resolves a different share of tasks than Sonnet alone.",
+      "arms": [
+        {
+          "agent": "cc",
+          "condition": "bare",
+          "model": "anthropic:claude-sonnet-5-5"
+        },
+        {
+          "agent": "cc-ladder",
+          "condition": "ablation:ladder",
+          "model": "anthropic:claude-haiku-5-5"
+        }
+      ],
+      "metric": "resolve_rate",
+      "direction": "two-sided",
+      "test": "mcnemar-exact",
+      "alpha": 0.05,
+      "confirmatory": false
+    },
+    {
+      "id": "H3-coding-review",
+      "statement": "The reviewer raises the ladder's resolve rate.",
+      "arms": [
+        {
+          "agent": "cc-ladder",
+          "condition": "ablation:ladder-no-review",
+          "model": "anthropic:claude-haiku-5-5"
+        },
+        {
+          "agent": "cc-ladder",
+          "condition": "ablation:ladder",
+          "model": "anthropic:claude-haiku-5-5"
+        }
+      ],
+      "metric": "resolve_rate",
+      "direction": "greater",
+      "test": "mcnemar-exact",
+      "alpha": 0.05,
+      "confirmatory": false
+    },
+    {
+      "id": "H4-coding-ladder-vs-sonnet-cost",
+      "statement": "The ladder costs less per task than Sonnet alone.",
+      "arms": [
+        {
+          "agent": "cc",
+          "condition": "bare",
+          "model": "anthropic:claude-sonnet-5-5"
+        },
+        {
+          "agent": "cc-ladder",
+          "condition": "ablation:ladder",
+          "model": "anthropic:claude-haiku-5-5"
+        }
+      ],
+      "metric": "cost_usd",
+      "direction": "less",
+      "test": "paired-bootstrap",
+      "alpha": 0.05,
+      "confirmatory": false
+    },
+    {
+      "id": "H5-coding-review-cost",
+      "statement": "The reviewer changes the ladder's cost per task.",
+      "arms": [
+        {
+          "agent": "cc-ladder",
+          "condition": "ablation:ladder-no-review",
+          "model": "anthropic:claude-haiku-5-5"
+        },
+        {
+          "agent": "cc-ladder",
+          "condition": "ablation:ladder",
+          "model": "anthropic:claude-haiku-5-5"
+        }
+      ],
+      "metric": "cost_usd",
+      "direction": "two-sided",
+      "test": "paired-bootstrap",
+      "alpha": 0.05,
+      "confirmatory": false
+    }
+  ],
+  "primary_metric": {
+    "name": "resolve_rate_delta",
+    "definition": "cc-ladder ladder minus cc bare on Haiku, per task. resolved = the exercise's hidden unittest suite passes."
+  },
+  "secondary_metrics": [
+    {
+      "name": "cost_usd_by_arm",
+      "definition": "Per arm, mean list-price-equivalent USD per trial, summed over every Claude Code session and review the ladder ran."
+    },
+    {
+      "name": "ladder_path",
+      "definition": "Per ladder trial: the tiers it ran, where it was accepted, each tier's decision and reason, and whether the review agreed with the grader (from ladder.json)."
+    },
+    {
+      "name": "vs_engine2",
+      "definition": "Paired by task with engine-2's Opus alone and Haiku-in-a-HarnessKit-project arms (exploratory, cross-experiment)."
+    }
+  ],
+  "sample_size": {
+    "tasks": 20,
+    "trials": 1,
+    "justification": "engine-2's 20 tasks, so its arms pair by task; 4 cells here."
+  },
+  "analysis": {
+    "paired_unit": "task",
+    "tests": [
+      "McNemar's exact test on task-matched pairs of arms (one trial per task): two-sided for the confirmatory hybrid-vs-Opus comparison, one-sided where a hypothesis states a direction.",
+      "Paired bootstrap over tasks (B=10000, seed 20261210, percentile 95% CI) of the resolve-rate, cost, token and wall-time deltas between arms."
+    ],
+    "bootstrap": {
+      "B": 10000,
+      "seed": 20261210,
+      "level": 0.95
+    },
+    "multiple_comparisons": "One confirmatory hypothesis per experiment (H1); the rest are exploratory and reported unadjusted.",
+    "exclusions": "None after registration. A trial Claude Code ends with a usage-limit or rate-limit refusal is not recorded and is rerun later.",
+    "missing_data": "A crash, timeout or empty answer counts as not resolved. Cost is list-price-equivalent USD as Claude Code reports it (total_cost_usd and modelUsage); a trial without it is left out of cost comparisons, never estimated.",
+    "stopping_rule": "Run every registered cell once, or stop at the budget cap and report INCOMPLETE."
+  },
+  "budget": {
+    "max_cost_usd": 40,
+    "max_wall_hours": 4
+  },
+  "notes": [
+    "Runs on the owner's machine with Claude Code logged in to the owner's account. A trial the plan refuses (a usage limit) is not recorded and is rerun.",
+    "Ladder arms: the runner sets the workspace up with `harnesskit init --agent claude-code`, then runs `harnesskit run --agent claude-code --harness <preset> --ladder <model>@medium,claude-sonnet-5-5@medium,claude-opus-5-5@medium --verifier claude-sonnet-5-5@medium --no-route` (or `--verifier none`). Each tier is a Claude Code session with the engine as its MCP server; a later tier is told what the earlier ones did and why they were not accepted, and keeps their changes. Routing from project history is off: every task starts in a fresh workspace.",
+    "Development-grade: the ladder was built the same day, after engine-2's results."
+  ]
+}

@@ -12,7 +12,6 @@
  */
 export { analyze, compare, type Analysis, type Comparison, type ConditionSummary, type HypothesisResult } from "./analysis.ts";
 export { CliAgent, CLIS } from "./agents/cli.ts";
-export { EmbeddedAgent, resolveAdapter } from "./agents/embedded.ts";
 export { isTestPath, parseUnifiedDiff, sourceModified, testsTampered, ungroundedNumbers, unverifiableQuotes } from "./guarantees.ts";
 export { assertUnchanged, ensureLock, loadExperiment, preregHash, PreregistrationError, validateExperiment } from "./preregistration.ts";
 export { analyzeExperiment, experimentStatus, gradePending, runExperiment, selectTasks, type LiftResults } from "./runner.ts";

@@ -1,0 +1,454 @@
+{
+  "schema": "harnesskit-evals/experiment/0.1",
+  "id": "engine-host-1-triage-claude-code",
+  "title": "The Rust harness engine inside Claude Code (triage): light models alone and with the engine, against Opus alone",
+  "status": "registered; not run",
+  "registered_at": "2026-12-10",
+  "registered_by": "HarnessKit maintainers",
+  "benchmark": {
+    "id": "swe-bench-lite-loc",
+    "version": "SWE-bench_Lite@6ec7bb89/test/file-localization",
+    "split": "test",
+    "task_selection": {
+      "method": "sha256-salted",
+      "salt": "engine-host-1-triage-claude-code",
+      "n": 20,
+      "exclude": [
+        "astropy__astropy-14365",
+        "astropy__astropy-14995",
+        "astropy__astropy-6938",
+        "astropy__astropy-7746",
+        "django__django-10914",
+        "django__django-11001",
+        "django__django-11019",
+        "django__django-11039",
+        "django__django-11049",
+        "django__django-11179",
+        "django__django-11283",
+        "django__django-11564",
+        "django__django-11583",
+        "django__django-11620",
+        "django__django-11797",
+        "django__django-11815",
+        "django__django-11848",
+        "django__django-11905",
+        "django__django-11910",
+        "django__django-11999",
+        "django__django-12125",
+        "django__django-12184",
+        "django__django-12308",
+        "django__django-12453",
+        "django__django-12470",
+        "django__django-12497",
+        "django__django-12589",
+        "django__django-12700",
+        "django__django-12708",
+        "django__django-12856",
+        "django__django-12908",
+        "django__django-13028",
+        "django__django-13033",
+        "django__django-13265",
+        "django__django-13401",
+        "django__django-13448",
+        "django__django-13551",
+        "django__django-13590",
+        "django__django-13658",
+        "django__django-13710",
+        "django__django-13768",
+        "django__django-13925",
+        "django__django-13964",
+        "django__django-14017",
+        "django__django-14155",
+        "django__django-14238",
+        "django__django-14382",
+        "django__django-14608",
+        "django__django-14667",
+        "django__django-14672",
+        "django__django-14752",
+        "django__django-14787",
+        "django__django-14997",
+        "django__django-14999",
+        "django__django-15061",
+        "django__django-15320",
+        "django__django-15400",
+        "django__django-15498",
+        "django__django-15738",
+        "django__django-15781",
+        "django__django-15789",
+        "django__django-15790",
+        "django__django-15814",
+        "django__django-15996",
+        "django__django-16041",
+        "django__django-16046",
+        "django__django-16139",
+        "django__django-16229",
+        "django__django-16255",
+        "django__django-16379",
+        "django__django-16595",
+        "django__django-16816",
+        "django__django-16820",
+        "django__django-16873",
+        "django__django-17051",
+        "django__django-17087",
+        "matplotlib__matplotlib-18869",
+        "matplotlib__matplotlib-22835",
+        "matplotlib__matplotlib-23314",
+        "matplotlib__matplotlib-23476",
+        "matplotlib__matplotlib-23562",
+        "matplotlib__matplotlib-23913",
+        "matplotlib__matplotlib-23964",
+        "matplotlib__matplotlib-23987",
+        "matplotlib__matplotlib-24149",
+        "matplotlib__matplotlib-24265",
+        "matplotlib__matplotlib-25079",
+        "matplotlib__matplotlib-25442",
+        "mwaskom__seaborn-3407",
+        "pallets__flask-4992",
+        "pallets__flask-5063",
+        "psf__requests-2148",
+        "psf__requests-2317",
+        "psf__requests-2674",
+        "pydata__xarray-4248",
+        "pydata__xarray-5131",
+        "pylint-dev__pylint-5859",
+        "pylint-dev__pylint-7080",
+        "pylint-dev__pylint-7114",
+        "pylint-dev__pylint-7228",
+        "pylint-dev__pylint-7993",
+        "pytest-dev__pytest-11143",
+        "pytest-dev__pytest-11148",
+        "pytest-dev__pytest-5103",
+        "pytest-dev__pytest-5221",
+        "pytest-dev__pytest-5227",
+        "pytest-dev__pytest-6116",
+        "pytest-dev__pytest-7168",
+        "pytest-dev__pytest-7220",
+        "pytest-dev__pytest-7373",
+        "pytest-dev__pytest-8365",
+        "pytest-dev__pytest-8906",
+        "scikit-learn__scikit-learn-10508",
+        "scikit-learn__scikit-learn-10949",
+        "scikit-learn__scikit-learn-11040",
+        "scikit-learn__scikit-learn-12471",
+        "scikit-learn__scikit-learn-13142",
+        "scikit-learn__scikit-learn-13439",
+        "scikit-learn__scikit-learn-13496",
+        "scikit-learn__scikit-learn-13584",
+        "scikit-learn__scikit-learn-13779",
+        "scikit-learn__scikit-learn-14894",
+        "scikit-learn__scikit-learn-15512",
+        "scikit-learn__scikit-learn-25638",
+        "scikit-learn__scikit-learn-25747",
+        "sphinx-doc__sphinx-10325",
+        "sphinx-doc__sphinx-11445",
+        "sphinx-doc__sphinx-7686",
+        "sphinx-doc__sphinx-7738",
+        "sphinx-doc__sphinx-8273",
+        "sphinx-doc__sphinx-8435",
+        "sphinx-doc__sphinx-8474",
+        "sphinx-doc__sphinx-8506",
+        "sphinx-doc__sphinx-8595",
+        "sphinx-doc__sphinx-8627",
+        "sympy__sympy-11870",
+        "sympy__sympy-11897",
+        "sympy__sympy-12171",
+        "sympy__sympy-12236",
+        "sympy__sympy-12419",
+        "sympy__sympy-12454",
+        "sympy__sympy-13043",
+        "sympy__sympy-13647",
+        "sympy__sympy-13773",
+        "sympy__sympy-13895",
+        "sympy__sympy-13915",
+        "sympy__sympy-14308",
+        "sympy__sympy-14396",
+        "sympy__sympy-14774",
+        "sympy__sympy-14817",
+        "sympy__sympy-15011",
+        "sympy__sympy-15345",
+        "sympy__sympy-15346",
+        "sympy__sympy-15609",
+        "sympy__sympy-15678",
+        "sympy__sympy-17022",
+        "sympy__sympy-17139",
+        "sympy__sympy-17630",
+        "sympy__sympy-18057",
+        "sympy__sympy-18087",
+        "sympy__sympy-18189",
+        "sympy__sympy-18199",
+        "sympy__sympy-18532",
+        "sympy__sympy-19487",
+        "sympy__sympy-20049",
+        "sympy__sympy-20212",
+        "sympy__sympy-20322",
+        "sympy__sympy-20590",
+        "sympy__sympy-21055",
+        "sympy__sympy-21379",
+        "sympy__sympy-21612",
+        "sympy__sympy-21627",
+        "sympy__sympy-22005",
+        "sympy__sympy-22714",
+        "sympy__sympy-24066",
+        "sympy__sympy-24213",
+        "sympy__sympy-24909"
+      ]
+    }
+  },
+  "agents": [
+    {
+      "id": "cc",
+      "kind": "cli",
+      "cli": "claude",
+      "extra_args": [
+        "--disallowedTools",
+        "WebSearch",
+        "WebFetch"
+      ],
+      "mix": {
+        "effort": "medium"
+      },
+      "conditions": [
+        "bare"
+      ],
+      "models": [
+        "anthropic:claude-haiku-5-5",
+        "anthropic:claude-sonnet-5-5"
+      ]
+    },
+    {
+      "id": "cc-rust",
+      "kind": "cli",
+      "cli": "claude",
+      "extra_args": [
+        "--disallowedTools",
+        "WebSearch",
+        "WebFetch"
+      ],
+      "mix": {
+        "effort": "medium"
+      },
+      "host_engine": "rust",
+      "conditions": [
+        "harnessed"
+      ],
+      "models": [
+        "anthropic:claude-haiku-5-5",
+        "anthropic:claude-sonnet-5-5"
+      ]
+    },
+    {
+      "id": "cc-opus",
+      "kind": "cli",
+      "cli": "claude",
+      "extra_args": [
+        "--disallowedTools",
+        "WebSearch",
+        "WebFetch"
+      ],
+      "mix": {
+        "effort": "medium"
+      },
+      "conditions": [
+        "bare"
+      ],
+      "models": [
+        "anthropic:claude-opus-5-5"
+      ]
+    }
+  ],
+  "models": [
+    "anthropic:claude-haiku-5-5",
+    "anthropic:claude-sonnet-5-5",
+    "anthropic:claude-opus-5-5"
+  ],
+  "trials": 1,
+  "seeds": [
+    1
+  ],
+  "hypotheses": [
+    {
+      "id": "H1-triage-haiku-rust-vs-plain",
+      "statement": "Haiku with the Rust engine resolves more tasks than Haiku alone.",
+      "arms": [
+        {
+          "agent": "cc",
+          "condition": "bare",
+          "model": "anthropic:claude-haiku-5-5"
+        },
+        {
+          "agent": "cc-rust",
+          "condition": "harnessed",
+          "model": "anthropic:claude-haiku-5-5"
+        }
+      ],
+      "metric": "resolve_rate",
+      "direction": "greater",
+      "test": "mcnemar-exact",
+      "alpha": 0.05,
+      "confirmatory": true
+    },
+    {
+      "id": "H2-triage-the-gap",
+      "statement": "Haiku alone resolves fewer tasks than Opus alone (the gap these tasks were chosen to show).",
+      "arms": [
+        {
+          "agent": "cc-opus",
+          "condition": "bare",
+          "model": "anthropic:claude-opus-5-5"
+        },
+        {
+          "agent": "cc",
+          "condition": "bare",
+          "model": "anthropic:claude-haiku-5-5"
+        }
+      ],
+      "metric": "resolve_rate",
+      "direction": "less",
+      "test": "mcnemar-exact",
+      "alpha": 0.05,
+      "confirmatory": false
+    },
+    {
+      "id": "H3-triage-haiku-rust-vs-opus",
+      "statement": "Haiku with the Rust engine resolves a different share of tasks than Opus alone.",
+      "arms": [
+        {
+          "agent": "cc-opus",
+          "condition": "bare",
+          "model": "anthropic:claude-opus-5-5"
+        },
+        {
+          "agent": "cc-rust",
+          "condition": "harnessed",
+          "model": "anthropic:claude-haiku-5-5"
+        }
+      ],
+      "metric": "resolve_rate",
+      "direction": "two-sided",
+      "test": "mcnemar-exact",
+      "alpha": 0.05,
+      "confirmatory": false
+    },
+    {
+      "id": "H4-triage-sonnet-rust-vs-plain",
+      "statement": "Sonnet with the Rust engine resolves more tasks than Sonnet alone.",
+      "arms": [
+        {
+          "agent": "cc",
+          "condition": "bare",
+          "model": "anthropic:claude-sonnet-5-5"
+        },
+        {
+          "agent": "cc-rust",
+          "condition": "harnessed",
+          "model": "anthropic:claude-sonnet-5-5"
+        }
+      ],
+      "metric": "resolve_rate",
+      "direction": "greater",
+      "test": "mcnemar-exact",
+      "alpha": 0.05,
+      "confirmatory": false
+    },
+    {
+      "id": "H5-triage-sonnet-rust-vs-opus",
+      "statement": "Sonnet with the Rust engine resolves a different share of tasks than Opus alone.",
+      "arms": [
+        {
+          "agent": "cc-opus",
+          "condition": "bare",
+          "model": "anthropic:claude-opus-5-5"
+        },
+        {
+          "agent": "cc-rust",
+          "condition": "harnessed",
+          "model": "anthropic:claude-sonnet-5-5"
+        }
+      ],
+      "metric": "resolve_rate",
+      "direction": "two-sided",
+      "test": "mcnemar-exact",
+      "alpha": 0.05,
+      "confirmatory": false
+    },
+    {
+      "id": "H6-triage-haiku-rust-vs-opus-cost",
+      "statement": "Haiku with the Rust engine costs less per task than Opus alone.",
+      "arms": [
+        {
+          "agent": "cc-opus",
+          "condition": "bare",
+          "model": "anthropic:claude-opus-5-5"
+        },
+        {
+          "agent": "cc-rust",
+          "condition": "harnessed",
+          "model": "anthropic:claude-haiku-5-5"
+        }
+      ],
+      "metric": "cost_usd",
+      "direction": "less",
+      "test": "paired-bootstrap",
+      "alpha": 0.05,
+      "confirmatory": false
+    }
+  ],
+  "primary_metric": {
+    "name": "resolve_rate_delta",
+    "definition": "Haiku with the Rust engine (cc-rust) minus Haiku alone (cc bare), per task over 20 issues, one trial each. Resolved = the top-ranked file is one the gold patch changes (Acc@1); Acc@3 and Acc@5 are reported. The Rust arm's list is the model's own files first, then the code index's, five in all, so Acc@5 has a floor the other arms lack; Acc@1 is always the model's first file."
+  },
+  "secondary_metrics": [
+    {
+      "name": "cost_usd_by_arm",
+      "definition": "Per arm, mean list-price-equivalent USD per trial (Claude Code's total_cost_usd); tokens per trial for Codex, which reports no cost."
+    },
+    {
+      "name": "tokens_delta",
+      "definition": "Paired per-task mean total tokens between arms, cached input reported separately."
+    },
+    {
+      "name": "wall_s_delta",
+      "definition": "Paired per-task mean wall seconds between arms (grading excluded)."
+    },
+    {
+      "name": "engine_use",
+      "definition": "Rust arms, from the engine's journal: whether hk_start was called, harness tool calls vs. the agent's own tools, submissions and their verdicts, and runs whose result was landed by the engine after the agent ended without an accepted submission."
+    },
+    {
+      "name": "check_health",
+      "definition": "Rust arms: false-rejection rate per check and kind (evals/gates/replay.py), and resolve rate by support label."
+    }
+  ],
+  "sample_size": {
+    "tasks": 20,
+    "trials": 1,
+    "justification": "Pilot: 20 fresh issues x 5 cells = 100 trials, one trial each, like the research and coding host rounds."
+  },
+  "analysis": {
+    "paired_unit": "task",
+    "tests": [
+      "McNemar's exact test on task-matched pairs of arms (one trial per task): two-sided for the confirmatory hybrid-vs-Opus comparison, one-sided where a hypothesis states a direction.",
+      "Paired bootstrap over tasks (B=10000, seed 20261210, percentile 95% CI) of the resolve-rate, cost, token and wall-time deltas between arms."
+    ],
+    "bootstrap": {
+      "B": 10000,
+      "seed": 20261210,
+      "level": 0.95
+    },
+    "multiple_comparisons": "One confirmatory hypothesis per experiment (the engine vs. the light model alone); the rest are exploratory and reported unadjusted.",
+    "exclusions": "None after registration. A trial Claude Code ends with a usage-limit or rate-limit refusal is not recorded and is rerun later.",
+    "missing_data": "A crash, timeout or empty answer counts as not resolved. Cost is list-price-equivalent USD as Claude Code reports it (total_cost_usd and modelUsage); a trial without it is left out of cost comparisons, never estimated.",
+    "stopping_rule": "Run every registered cell once, or stop at the budget cap and report INCOMPLETE."
+  },
+  "budget": {
+    "max_cost_usd": 30,
+    "max_wall_hours": 8
+  },
+  "notes": [
+    "Runs on the owner's machine with the CLI logged in to the owner's own account (no API keys). A trial the plan refuses (a usage limit) is not recorded and is rerun; the round stops and resumes with the same command.",
+    "The Rust arm starts `hk-harness mcp --harness <preset>` as the CLI's only MCP server, with the task file and the trial's run id; the prompt adds one line: call hk_start first, finish with the harness's finish tool. The agent keeps its own tools.",
+    "Rust arm: the locate preset (read-only workspace, no shell; the code index's ranking in the first message; reported paths resolved to real files and written to localization.json). No TypeScript arm and no Codex: the owner's choice (2026-12-10), to spend the plan's usage on the light-vs-heavy question.",
+    "SWE-bench Lite is public and old; a strong hosted model was at ceiling on it in an earlier pilot (Gemini 4, 13/13). The light models may not be.",
+    "Tasks: salted sha256 order after excluding the 177 issue ids any earlier experiment listed or excluded."
+  ]
+}

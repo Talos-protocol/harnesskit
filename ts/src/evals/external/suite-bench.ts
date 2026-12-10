@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { HARNESS_MANAGED_PATHS } from "../../kernel/library/index.ts";
+import { HARNESS_MANAGED_PATHS } from "../util.ts";
 import { execGrade } from "../graders.ts";
 import type { Benchmark, BenchTask, Grade, HarnessHint, Prediction } from "../lift/types.ts";
 import { loadSuite, type LoadedTask } from "../suites.ts";

@@ -1,12 +1,10 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { HARNESS_MANAGED_PATHS } from "../../kernel/library/index.ts";
-import { LOCAL_CORPUS, LOCAL_ISSUES } from "../../serve/resources.ts";
+import { HARNESS_MANAGED_PATHS, LOCAL_CORPUS, LOCAL_ISSUES } from "../util.ts";
 import { EVALS_DIR } from "../paths.ts";
 import type { Benchmark, BenchTask, Grade, HarnessHint, Prediction } from "../lift/types.ts";
-import { latestCase } from "./process-bench.ts";
 
 /**
  * Public benchmarks, one per harness, that run on a CPU box with no Docker
@@ -507,4 +505,23 @@ export class ClassEval implements Benchmark {
       return { task: t.id, payload: { source: "oracle", files: { [this.file(r)]: `${r.import_statement.join("\n")}\n\n${r.solution_code}\n` } } };
     });
   }
+}
+
+/** The newest case file a harness run wrote in the workspace that has every key. */
+export function latestCase(ws: string, keys: string[]): Record<string, unknown> | undefined {
+  const runs = join(ws, ".harness", "runs");
+  if (!existsSync(runs)) return undefined;
+  const cases = readdirSync(runs)
+    .map((r) => join(runs, r, "case.json"))
+    .filter((p) => existsSync(p))
+    .sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs);
+  for (const p of cases) {
+    try {
+      const c = JSON.parse(readFileSync(p, "utf8")) as Record<string, unknown>;
+      if (keys.every((k) => c[k] !== undefined && c[k] !== null)) return c;
+    } catch {
+      /* a torn or foreign file is not a prediction */
+    }
+  }
+  return undefined;
 }

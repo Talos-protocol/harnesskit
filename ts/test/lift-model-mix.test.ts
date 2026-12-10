@@ -220,24 +220,6 @@ test("harnessHint: an agent's own harness wins over the benchmark's default", as
   assert.deepEqual(harnessHint({ id: "a", kind: "cli", cli: "claude", conditions: ["bare"] }, {}, task), {});
 });
 
-test("harnessed with mix.route: HarnessKit's worker/reviewer subagents are installed on the routed models; without it, none", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "hk-route-"));
-  const bin = fakeClaude(dir);
-  const run = async (id: string, mix: ModelMix) => {
-    const ws = join(dir, id);
-    mkdirSync(ws);
-    const a = new CliAgent({ id, cli: "claude", bin, mix });
-    await a.run({ task: { id: "t", prompt: "q", meta: {} }, workspace: ws, condition: "harnessed", model: SONNET, seed: 1, runDir: join(dir, `${id}-run`), timeoutMs: 30_000, harness: { name: "research", input: { question: "q" } } });
-    return ws;
-  };
-  const routed = await run("routed", { effort: "medium", route: { worker: "anthropic:claude-haiku-5-5" } });
-  assert.match(readFileSync(join(routed, ".claude/agents/harnesskit-worker.md"), "utf8"), /model: claude-haiku-5-5/);
-  assert.equal(existsSync(join(routed, ".claude/agents/harnesskit-reviewer.md")), false, "only the routed roles");
-  const solo = await run("solo", { effort: "medium" });
-  assert.equal(existsSync(join(solo, ".claude/agents/harnesskit-worker.md")), false, "a single-model arm stays single-model");
-  rmSync(dir, { recursive: true, force: true });
-});
-
 test("validateExperiment: mix.route needs Claude models, known roles and a harnessed condition", () => {
   const e = loadExperiment(PILOT);
   const agent = (mix: ModelMix, conditions: Experiment["agents"][number]["conditions"] = ["bare", "harnessed"]) => ({ ...e, models: [SONNET], agents: [{ id: "r", kind: "cli" as const, cli: "claude" as const, conditions, mix }], hypotheses: [{ id: "H", statement: "s", agent: "r", compare: ["bare", "harnessed"] as ["bare", "harnessed"], metric: "resolve_rate", direction: "greater" as const, test: "mcnemar-exact" as const, alpha: 0.05, confirmatory: true }] });

@@ -1,0 +1,301 @@
+{
+  "schema": "harnesskit-evals/experiment/0.1",
+  "id": "engine-gap-1-research-hard-claude-code",
+  "title": "Gap round, research: 3- and 4-hop MuSiQue questions, light models alone and with the Rust engine, against Opus alone (Claude Code)",
+  "status": "registered; not run",
+  "registered_at": "2026-12-10",
+  "registered_by": "HarnessKit maintainers",
+  "benchmark": {
+    "id": "musique-ans-400",
+    "version": "musique_ans_v1.0_dev@bdsaglam/22873a40/sample400",
+    "split": "dev",
+    "task_selection": {
+      "method": "list",
+      "ids": [
+        "3hop2__30152_101802_20999",
+        "3hop2__90098_76623_10557",
+        "3hop1__241001_568433_51423",
+        "3hop1__49236_89752_49923",
+        "4hop2__9988_158985_70784_61381",
+        "4hop1__777217_32392_823060_610794",
+        "3hop2__57233_105140_56883",
+        "3hop2__158279_71753_70784",
+        "3hop1__857_846_7849",
+        "3hop1__248929_160713_77246",
+        "4hop2__161602_474028_88460_18966",
+        "3hop1__512574_42197_18397",
+        "3hop1__305282_282081_73772",
+        "4hop1__88342_49853_128008_67954",
+        "4hop1__720201_153080_159767_81096",
+        "3hop2__49541_121067_51068",
+        "3hop1__141138_2053_52946",
+        "3hop1__159728_91191_156667",
+        "3hop2__20335_82856_9331",
+        "4hop3__31333_29339_508306_70744",
+        "4hop1__88342_75218_128008_86588",
+        "3hop1__19768_19788_10117",
+        "3hop1__639955_834494_34053",
+        "4hop1__708184_153080_159767_81096"
+      ],
+      "exclude": []
+    }
+  },
+  "agents": [
+    {
+      "id": "cc",
+      "kind": "cli",
+      "cli": "claude",
+      "extra_args": [
+        "--disallowedTools",
+        "WebSearch",
+        "WebFetch"
+      ],
+      "mix": {
+        "effort": "medium"
+      },
+      "conditions": [
+        "bare"
+      ],
+      "models": [
+        "anthropic:claude-haiku-5-5",
+        "anthropic:claude-sonnet-5-5"
+      ]
+    },
+    {
+      "id": "cc-rust",
+      "kind": "cli",
+      "cli": "claude",
+      "extra_args": [
+        "--disallowedTools",
+        "WebSearch",
+        "WebFetch"
+      ],
+      "mix": {
+        "effort": "medium"
+      },
+      "host_engine": "rust",
+      "conditions": [
+        "harnessed"
+      ],
+      "models": [
+        "anthropic:claude-haiku-5-5",
+        "anthropic:claude-sonnet-5-5"
+      ]
+    },
+    {
+      "id": "cc-opus",
+      "kind": "cli",
+      "cli": "claude",
+      "extra_args": [
+        "--disallowedTools",
+        "WebSearch",
+        "WebFetch"
+      ],
+      "mix": {
+        "effort": "medium"
+      },
+      "conditions": [
+        "bare"
+      ],
+      "models": [
+        "anthropic:claude-opus-5-5"
+      ]
+    }
+  ],
+  "models": [
+    "anthropic:claude-haiku-5-5",
+    "anthropic:claude-sonnet-5-5",
+    "anthropic:claude-opus-5-5"
+  ],
+  "trials": 3,
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "hypotheses": [
+    {
+      "id": "H1-research-hard-haiku-rust-vs-plain",
+      "statement": "Haiku with the Rust engine resolves more tasks than Haiku alone.",
+      "arms": [
+        {
+          "agent": "cc",
+          "condition": "bare",
+          "model": "anthropic:claude-haiku-5-5"
+        },
+        {
+          "agent": "cc-rust",
+          "condition": "harnessed",
+          "model": "anthropic:claude-haiku-5-5"
+        }
+      ],
+      "metric": "resolve_rate",
+      "direction": "greater",
+      "test": "mcnemar-exact",
+      "alpha": 0.05,
+      "confirmatory": true
+    },
+    {
+      "id": "H2-research-hard-the-gap",
+      "statement": "Haiku alone resolves fewer tasks than Opus alone (the gap these tasks were chosen to show).",
+      "arms": [
+        {
+          "agent": "cc-opus",
+          "condition": "bare",
+          "model": "anthropic:claude-opus-5-5"
+        },
+        {
+          "agent": "cc",
+          "condition": "bare",
+          "model": "anthropic:claude-haiku-5-5"
+        }
+      ],
+      "metric": "resolve_rate",
+      "direction": "less",
+      "test": "mcnemar-exact",
+      "alpha": 0.05,
+      "confirmatory": false
+    },
+    {
+      "id": "H3-research-hard-haiku-rust-vs-opus",
+      "statement": "Haiku with the Rust engine resolves a different share of tasks than Opus alone.",
+      "arms": [
+        {
+          "agent": "cc-opus",
+          "condition": "bare",
+          "model": "anthropic:claude-opus-5-5"
+        },
+        {
+          "agent": "cc-rust",
+          "condition": "harnessed",
+          "model": "anthropic:claude-haiku-5-5"
+        }
+      ],
+      "metric": "resolve_rate",
+      "direction": "two-sided",
+      "test": "mcnemar-exact",
+      "alpha": 0.05,
+      "confirmatory": false
+    },
+    {
+      "id": "H4-research-hard-sonnet-rust-vs-plain",
+      "statement": "Sonnet with the Rust engine resolves more tasks than Sonnet alone.",
+      "arms": [
+        {
+          "agent": "cc",
+          "condition": "bare",
+          "model": "anthropic:claude-sonnet-5-5"
+        },
+        {
+          "agent": "cc-rust",
+          "condition": "harnessed",
+          "model": "anthropic:claude-sonnet-5-5"
+        }
+      ],
+      "metric": "resolve_rate",
+      "direction": "greater",
+      "test": "mcnemar-exact",
+      "alpha": 0.05,
+      "confirmatory": false
+    },
+    {
+      "id": "H5-research-hard-sonnet-rust-vs-opus",
+      "statement": "Sonnet with the Rust engine resolves a different share of tasks than Opus alone.",
+      "arms": [
+        {
+          "agent": "cc-opus",
+          "condition": "bare",
+          "model": "anthropic:claude-opus-5-5"
+        },
+        {
+          "agent": "cc-rust",
+          "condition": "harnessed",
+          "model": "anthropic:claude-sonnet-5-5"
+        }
+      ],
+      "metric": "resolve_rate",
+      "direction": "two-sided",
+      "test": "mcnemar-exact",
+      "alpha": 0.05,
+      "confirmatory": false
+    },
+    {
+      "id": "H6-research-hard-haiku-rust-vs-opus-cost",
+      "statement": "Haiku with the Rust engine costs less per task than Opus alone.",
+      "arms": [
+        {
+          "agent": "cc-opus",
+          "condition": "bare",
+          "model": "anthropic:claude-opus-5-5"
+        },
+        {
+          "agent": "cc-rust",
+          "condition": "harnessed",
+          "model": "anthropic:claude-haiku-5-5"
+        }
+      ],
+      "metric": "cost_usd",
+      "direction": "less",
+      "test": "paired-bootstrap",
+      "alpha": 0.05,
+      "confirmatory": false
+    }
+  ],
+  "primary_metric": {
+    "name": "resolve_rate_delta",
+    "definition": "Haiku with the Rust engine (cc-rust) minus Haiku alone (cc bare), per question: the mean over 3 trials, averaged over 24 questions. Resolved = exact match (EM = 1) against the gold answer or an alias."
+  },
+  "secondary_metrics": [
+    {
+      "name": "cost_usd_by_arm",
+      "definition": "Per arm, mean list-price-equivalent USD per trial (Claude Code's total_cost_usd); tokens per trial for Codex, which reports no cost."
+    },
+    {
+      "name": "tokens_delta",
+      "definition": "Paired per-task mean total tokens between arms, cached input reported separately."
+    },
+    {
+      "name": "wall_s_delta",
+      "definition": "Paired per-task mean wall seconds between arms (grading excluded)."
+    },
+    {
+      "name": "engine_use",
+      "definition": "Rust arms, from the engine's journal: whether hk_start was called, harness tool calls vs. the agent's own tools, submissions and their verdicts, and runs whose result was landed by the engine after the agent ended without an accepted submission."
+    },
+    {
+      "name": "check_health",
+      "definition": "Rust arms: false-rejection rate per check and kind (evals/gates/replay.py), and resolve rate by support label."
+    }
+  ],
+  "sample_size": {
+    "tasks": 24,
+    "trials": 3,
+    "justification": "24 fresh questions (16 3-hop, 8 4-hop) x 5 cells x 3 trials = 360 trials. Earlier rounds found the most room for a harness on 3- and 4-hop questions (doc 24 \u00a77); several trials per question because one trial cannot separate a harness from noise (doc 19)."
+  },
+  "analysis": {
+    "paired_unit": "task",
+    "tests": [
+      "McNemar's exact test on task-matched pairs of arms (one trial per task): two-sided for the confirmatory hybrid-vs-Opus comparison, one-sided where a hypothesis states a direction.",
+      "Paired bootstrap over tasks (B=10000, seed 20261210, percentile 95% CI) of the resolve-rate, cost, token and wall-time deltas between arms."
+    ],
+    "bootstrap": {
+      "B": 10000,
+      "seed": 20261210,
+      "level": 0.95
+    },
+    "multiple_comparisons": "One confirmatory hypothesis per experiment (the engine vs. the light model alone); the rest are exploratory and reported unadjusted.",
+    "exclusions": "None after registration. A trial Claude Code ends with a usage-limit or rate-limit refusal is not recorded and is rerun later.",
+    "missing_data": "A crash, timeout or empty answer counts as not resolved. Cost is list-price-equivalent USD as Claude Code reports it (total_cost_usd and modelUsage); a trial without it is left out of cost comparisons, never estimated.",
+    "stopping_rule": "Run every registered cell once, or stop at the budget cap and report INCOMPLETE."
+  },
+  "budget": {
+    "max_cost_usd": 60,
+    "max_wall_hours": 10
+  },
+  "notes": [
+    "Runs on the owner's machine with the CLI logged in to the owner's own account (no API keys). A trial the plan refuses (a usage limit) is not recorded and is rerun; the round stops and resumes with the same command.",
+    "The Rust arm starts `hk-harness mcp --harness <preset>` as the CLI's only MCP server, with the task file and the trial's run id; the prompt adds one line: call hk_start first, finish with the harness's finish tool. The agent keeps its own tools.",
+    "Tasks: from the 169 3- and 4-hop questions of the 400-question sample not in the running host rounds, in salted sha256 order, 16 3-hop and 8 4-hop. Chosen by hop count, a property fixed before any run, not by earlier outcomes.",
+    "Development-grade: earlier rounds of the TypeScript research harness ran some of these questions, and the Rust answer preset was designed after those rounds (doc 24). Every arm here is new on them, and the paired comparison is between arms run now; a release claim needs questions no harness has seen."
+  ]
+}
