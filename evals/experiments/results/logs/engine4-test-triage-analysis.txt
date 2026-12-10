@@ -1,0 +1,37 @@
+engine4-test-triage-claude-code — Engine-4: the conductor (test, triage)
+status COMPLETE · pre-registration evals/experiments/engine4-test-triage-claude-code.json sha256 b8681f8bb167 (locked 2026-12-10T15:37:47.675Z)
+benchmark swe-bench-lite-loc SWE-bench_Lite@6ec7bb89/test/file-localization [test] · 72/72 trials recorded, 72 graded
+git c8ca0e47528b (dirty) · spec harnesskit/0.1.0 · 2026-12-10T15:37:47.942Z · node v24.10.0
+agents: cc=2.1.332 (Claude Code), cc-ladder=2.1.332 (Claude Code) · hardware Apple M4 ×10, 16 GB · docker n/a
+
+cc@anthropic:claude-haiku-5-5
+  bare                 resolve 87.5% [69.0%, 95.7%] (21/24) · violations 0/24 · gate blocks 0 (then passed 0, failed 0) · cost $0.0065 · 16s
+                       cost by model: claude-haiku-5-5 $0.0065
+                       tokens by model: claude-haiku-5-5 190057
+                       subagents: 0/24 trials used any, 0 per trial (none)
+cc-ladder@anthropic:claude-haiku-5-5
+  ablation:conductor   resolve 87.5% [69.0%, 95.7%] (21/24) · violations 0/24 · gate blocks 0 (then passed 0, failed 0) · cost $0.0578 · 68s
+                       cost by model: claude-haiku-5-5 $0.0188, claude-sonnet-5-5 $0.0234, claude-opus-5-5 $0.0155
+                       tokens by model: claude-haiku-5-5 0, claude-sonnet-5-5 0, claude-opus-5-5 0
+  ablation:conductor-cold resolve 95.8% [79.8%, 99.3%] (23/24) · violations 0/24 · gate blocks 0 (then passed 0, failed 0) · cost $0.2154 · 51s
+                       cost by model: claude-haiku-5-5 $0.0100, claude-opus-5-5 $0.0949, claude-sonnet-5-5 $0.1105
+                       tokens by model: claude-haiku-5-5 0, claude-opus-5-5 0, claude-sonnet-5-5 0
+
+Paired comparisons (B − A, unit = task):
+  cc-ladder@anthropic:claude-haiku-5-5 ablation:conductor → harnessed: Δresolve n/a 95% CI [n/a, n/a] over 0 tasks · McNemar exact p=1 (only A 0, only B 0) · Δcost n/a · Δwall n/as · Δtokens n/a
+  cc-ladder@anthropic:claude-haiku-5-5 ablation:conductor-cold → harnessed: Δresolve n/a 95% CI [n/a, n/a] over 0 tasks · McNemar exact p=1 (only A 0, only B 0) · Δcost n/a · Δwall n/as · Δtokens n/a
+
+Arm comparisons (B − A, unit = task):
+  T1-triage-conductor-vs-haiku: cc/bare@anthropic:claude-haiku-5-5 → cc-ladder/ablation:conductor@anthropic:claude-haiku-5-5: Δresolve +0.0 pts 95% CI [-12.5 pts, +12.5 pts] over 24 tasks · McNemar exact p=1 (only A 1, only B 1) · cost $0.0065 → $0.0578 (ratio 8.8811) · main-model tokens 190057 → 0 · Δwall 52s
+      cost per trial by model: A claude-haiku-5-5 $0.0065 · B claude-haiku-5-5 $0.0188, claude-sonnet-5-5 $0.0234, claude-opus-5-5 $0.0155
+  T2-triage-learning-resolve: cc-ladder/ablation:conductor-cold@anthropic:claude-haiku-5-5 → cc-ladder/ablation:conductor@anthropic:claude-haiku-5-5: Δresolve -8.3 pts 95% CI [-20.8 pts, +0.0 pts] over 24 tasks · McNemar exact p=0.5 (only A 2, only B 0) · cost $0.2154 → $0.0578 (ratio 0.2683) · main-model tokens 0 → 0 · Δwall 17s
+      cost per trial by model: A claude-haiku-5-5 $0.0100, claude-opus-5-5 $0.0949, claude-sonnet-5-5 $0.1105 · B claude-haiku-5-5 $0.0188, claude-sonnet-5-5 $0.0234, claude-opus-5-5 $0.0155
+  T3-triage-learning-cost: cc-ladder/ablation:conductor-cold@anthropic:claude-haiku-5-5 → cc-ladder/ablation:conductor@anthropic:claude-haiku-5-5: Δresolve -8.3 pts 95% CI [-20.8 pts, +0.0 pts] over 24 tasks · McNemar exact p=0.5 (only A 2, only B 0) · cost $0.2154 → $0.0578 (ratio 0.2683) · main-model tokens 0 → 0 · Δwall 17s
+      cost per trial by model: A claude-haiku-5-5 $0.0100, claude-opus-5-5 $0.0949, claude-sonnet-5-5 $0.1105 · B claude-haiku-5-5 $0.0188, claude-sonnet-5-5 $0.0234, claude-opus-5-5 $0.0155
+
+Hypotheses (as registered):
+  T1-triage-conductor-vs-haiku [confirmatory]: NOT SUPPORTED — After the warm-up, the conductor resolves more tasks than Haiku alone. (mcnemar-exact, p=0.75, Holm p=0.75, estimate +0.0 pts)
+  T2-triage-learning-resolve [exploratory]: NOT SUPPORTED — The conductor with the warm-up's record resolves a different share of tasks than without it. (mcnemar-exact, p=0.5, estimate -8.3 pts)
+  T3-triage-learning-cost [exploratory]: SUPPORTED — The conductor with the warm-up's record costs less per task than without it. (paired-bootstrap, estimate -0.1576 USD)
+
+trials: evals/experiments/results/engine4-test-triage-claude-code/trials.jsonl · grades: evals/experiments/results/engine4-test-triage-claude-code/grades.jsonl · reproduce: node ts/src/evals/cli.ts lift merge evals/experiments/engine4-test-triage-claude-code.json

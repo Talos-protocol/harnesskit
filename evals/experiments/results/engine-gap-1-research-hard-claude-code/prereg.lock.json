@@ -1,0 +1,7 @@
+{
+  "experiment": "engine-gap-1-research-hard-claude-code",
+  "prereg_sha256": "82f3d61a90ad3c0a799ad168f8843edba9899e4074b74e1ffda8e11aaa3b1541",
+  "locked_at": "2026-12-10T10:42:51.399Z",
+  "git_sha": "c8ca0e47528bf40b04e91e9a8394711fee2d05ee",
+  "file": "evals/experiments/engine-gap-1-research-hard-claude-code.json"
+}

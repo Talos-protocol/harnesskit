@@ -1,0 +1,7 @@
+{
+  "experiment": "engine-gap-1-coding-polyglot-claude-code",
+  "prereg_sha256": "d9763879b5fdc5d2e0c24332f400af0bc6bb3eaad98d208bde664928fc1d36d3",
+  "locked_at": "2026-12-10T10:43:00.634Z",
+  "git_sha": "c8ca0e47528bf40b04e91e9a8394711fee2d05ee",
+  "file": "evals/experiments/engine-gap-1-coding-polyglot-claude-code.json"
+}

@@ -1,0 +1,37 @@
+engine4-test-coding-claude-code — Engine-4: the conductor (test, coding)
+status COMPLETE · pre-registration evals/experiments/engine4-test-coding-claude-code.json sha256 2e323e654b92 (locked 2026-12-10T15:17:58.385Z)
+benchmark aider-polyglot-python polyglot-benchmark@7e0611e/python [test] · 60/60 trials recorded, 60 graded
+git c8ca0e47528b (dirty) · spec harnesskit/0.1.0 · 2026-12-10T15:17:58.649Z · node v24.10.0
+agents: cc=2.1.332 (Claude Code), cc-ladder=2.1.332 (Claude Code) · hardware Apple M4 ×10, 16 GB · docker n/a
+
+cc@anthropic:claude-haiku-5-5
+  bare                 resolve 50.0% [29.9%, 70.1%] (10/20) · violations 0/20 · gate blocks 0 (then passed 0, failed 0) · cost $0.0089 · 29s
+                       cost by model: claude-haiku-5-5 $0.0089
+                       tokens by model: claude-haiku-5-5 250318
+                       subagents: 0/20 trials used any, 0 per trial (none)
+cc-ladder@anthropic:claude-haiku-5-5
+  ablation:conductor   resolve 100.0% [83.9%, 100.0%] (20/20) · violations 0/20 · gate blocks 10 (then passed 9, failed 0) · cost $0.2906 · 51s
+                       cost by model: claude-haiku-5-5 $0.0035, claude-opus-5-5 $0.2560, claude-sonnet-5-5 $0.0311
+                       tokens by model: claude-haiku-5-5 0, claude-opus-5-5 0, claude-sonnet-5-5 0
+  ablation:conductor-cold resolve 80.0% [58.4%, 91.9%] (16/20) · violations 0/20 · gate blocks 15 (then passed 9, failed 3) · cost $0.1195 · 51s
+                       cost by model: claude-haiku-5-5 $0.0104, claude-sonnet-5-5 $0.0962, claude-opus-5-5 $0.0129
+                       tokens by model: claude-haiku-5-5 0, claude-sonnet-5-5 0, claude-opus-5-5 0
+
+Paired comparisons (B − A, unit = task):
+  cc-ladder@anthropic:claude-haiku-5-5 ablation:conductor → harnessed: Δresolve n/a 95% CI [n/a, n/a] over 0 tasks · McNemar exact p=1 (only A 0, only B 0) · Δcost n/a · Δwall n/as · Δtokens n/a
+  cc-ladder@anthropic:claude-haiku-5-5 ablation:conductor-cold → harnessed: Δresolve n/a 95% CI [n/a, n/a] over 0 tasks · McNemar exact p=1 (only A 0, only B 0) · Δcost n/a · Δwall n/as · Δtokens n/a
+
+Arm comparisons (B − A, unit = task):
+  T1-coding-conductor-vs-haiku: cc/bare@anthropic:claude-haiku-5-5 → cc-ladder/ablation:conductor@anthropic:claude-haiku-5-5: Δresolve +50.0 pts 95% CI [+30.0 pts, +70.0 pts] over 20 tasks · McNemar exact p=0.001953 (only A 0, only B 10) · cost $0.0089 → $0.2906 (ratio 32.7817) · main-model tokens 250318 → 0 · Δwall 22s
+      cost per trial by model: A claude-haiku-5-5 $0.0089 · B claude-haiku-5-5 $0.0035, claude-opus-5-5 $0.2560, claude-sonnet-5-5 $0.0311
+  T2-coding-learning-resolve: cc-ladder/ablation:conductor-cold@anthropic:claude-haiku-5-5 → cc-ladder/ablation:conductor@anthropic:claude-haiku-5-5: Δresolve +20.0 pts 95% CI [+5.0 pts, +40.0 pts] over 20 tasks · McNemar exact p=0.125 (only A 0, only B 4) · cost $0.1195 → $0.2906 (ratio 2.4317) · main-model tokens 0 → 0 · Δwall 1s
+      cost per trial by model: A claude-haiku-5-5 $0.0104, claude-sonnet-5-5 $0.0962, claude-opus-5-5 $0.0129 · B claude-haiku-5-5 $0.0035, claude-opus-5-5 $0.2560, claude-sonnet-5-5 $0.0311
+  T3-coding-learning-cost: cc-ladder/ablation:conductor-cold@anthropic:claude-haiku-5-5 → cc-ladder/ablation:conductor@anthropic:claude-haiku-5-5: Δresolve +20.0 pts 95% CI [+5.0 pts, +40.0 pts] over 20 tasks · McNemar exact p=0.125 (only A 0, only B 4) · cost $0.1195 → $0.2906 (ratio 2.4317) · main-model tokens 0 → 0 · Δwall 1s
+      cost per trial by model: A claude-haiku-5-5 $0.0104, claude-sonnet-5-5 $0.0962, claude-opus-5-5 $0.0129 · B claude-haiku-5-5 $0.0035, claude-opus-5-5 $0.2560, claude-sonnet-5-5 $0.0311
+
+Hypotheses (as registered):
+  T1-coding-conductor-vs-haiku [confirmatory]: SUPPORTED — After the warm-up, the conductor resolves more tasks than Haiku alone. (mcnemar-exact, p=0.000977, Holm p=0.000977, estimate +50.0 pts)
+  T2-coding-learning-resolve [exploratory]: NOT SUPPORTED — The conductor with the warm-up's record resolves a different share of tasks than without it. (mcnemar-exact, p=0.125, estimate +20.0 pts)
+  T3-coding-learning-cost [exploratory]: NOT SUPPORTED — The conductor with the warm-up's record costs less per task than without it. (paired-bootstrap, estimate +0.1711 USD)
+
+trials: evals/experiments/results/engine4-test-coding-claude-code/trials.jsonl · grades: evals/experiments/results/engine4-test-coding-claude-code/grades.jsonl · reproduce: node ts/src/evals/cli.ts lift merge evals/experiments/engine4-test-coding-claude-code.json

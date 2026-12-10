@@ -1,0 +1,576 @@
+{
+  "benches": {
+    "research": {
+      "arms": {
+        "conductor": {
+          "tasks": 30,
+          "resolved_mean": 20.0,
+          "mean_cost_usd": 0.1226
+        },
+        "haiku": {
+          "tasks": 30,
+          "resolved_mean": 14.0,
+          "mean_cost_usd": 0.0062
+        },
+        "opus": {
+          "tasks": 30,
+          "resolved_mean": 17,
+          "mean_cost_usd": 0.1634
+        },
+        "fixed_ladder": {
+          "tasks": 30,
+          "resolved_mean": 20,
+          "mean_cost_usd": 0.1015
+        },
+        "conductor_r4": {
+          "tasks": 30,
+          "resolved_mean": 20,
+          "mean_cost_usd": 0.0418
+        }
+      },
+      "per_seed": {
+        "1": {
+          "n": 30,
+          "resolved": 22,
+          "mean_cost_usd": 0.0904
+        },
+        "2": {
+          "n": 30,
+          "resolved": 19,
+          "mean_cost_usd": 0.1222
+        },
+        "3": {
+          "n": 30,
+          "resolved": 19,
+          "mean_cost_usd": 0.1551
+        }
+      },
+      "vs_opus": {
+        "tasks": 30,
+        "other_resolved": 17,
+        "conductor_resolved": 20.0,
+        "resolve_delta_pts": 10.0,
+        "resolve_ci_pts": [
+          -2.2,
+          23.3
+        ],
+        "other_cost": 0.1634,
+        "conductor_cost": 0.1226,
+        "cost_delta_usd": -0.0408,
+        "cost_ci_usd": [
+          -0.0696,
+          -0.0086
+        ]
+      },
+      "vs_fixed_ladder": {
+        "tasks": 30,
+        "other_resolved": 20,
+        "conductor_resolved": 20.0,
+        "resolve_delta_pts": -0.0,
+        "resolve_ci_pts": [
+          -12.2,
+          11.1
+        ],
+        "other_cost": 0.1015,
+        "conductor_cost": 0.1226,
+        "cost_delta_usd": 0.0211,
+        "cost_ci_usd": [
+          -0.0269,
+          0.0639
+        ]
+      },
+      "vs_conductor_r4": {
+        "tasks": 30,
+        "other_resolved": 20,
+        "conductor_resolved": 20.0,
+        "resolve_delta_pts": -0.0,
+        "resolve_ci_pts": [
+          -6.7,
+          6.7
+        ],
+        "other_cost": 0.0418,
+        "conductor_cost": 0.1226,
+        "cost_delta_usd": 0.0808,
+        "cost_ci_usd": [
+          0.0479,
+          0.1135
+        ]
+      },
+      "vs_haiku": {
+        "tasks": 30,
+        "other_resolved": 14.0,
+        "conductor_resolved": 20.0,
+        "resolve_delta_pts": 20.0,
+        "resolve_ci_pts": [
+          8.9,
+          32.2
+        ],
+        "other_cost": 0.0062,
+        "conductor_cost": 0.1226,
+        "cost_delta_usd": 0.1163,
+        "cost_ci_usd": [
+          0.0891,
+          0.1471
+        ]
+      },
+      "behaviour": {
+        "started_at": {
+          "claude-haiku-5-5": 57,
+          "claude-sonnet-5-5": 32,
+          "claude-opus-5-5": 1
+        },
+        "accepted_at": {
+          "claude-sonnet-5-5": 36,
+          "claude-haiku-5-5": 42,
+          "claude-opus-5-5": 12
+        },
+        "first_unproven_result": {
+          "up": 3,
+          "accept": 28,
+          "agree": 44,
+          "retry": 2,
+          "review": 12,
+          "keep": 1
+        },
+        "retries": {
+          "taken": 8,
+          "then_accepted": 6
+        },
+        "consults": 7,
+        "consult_cost_usd": 0.6719,
+        "audits": 12,
+        "brief_chars_median": 12281.0,
+        "bash_attempts_blocked": 20,
+        "cost_share": {
+          "advice": 0.061,
+          "check:agree": 0.189,
+          "check:review": 0.061,
+          "work:claude-haiku-5-5": 0.048,
+          "work:claude-opus-5-5": 0.21,
+          "work:claude-sonnet-5-5": 0.431
+        }
+      }
+    },
+    "coding": {
+      "arms": {
+        "conductor": {
+          "tasks": 20,
+          "resolved_mean": 17.67,
+          "mean_cost_usd": 0.157
+        },
+        "haiku": {
+          "tasks": 20,
+          "resolved_mean": 9.33,
+          "mean_cost_usd": 0.0089
+        },
+        "opus": {
+          "tasks": 20,
+          "resolved_mean": 20,
+          "mean_cost_usd": 0.1561
+        },
+        "fixed_ladder": {
+          "tasks": 20,
+          "resolved_mean": 17,
+          "mean_cost_usd": 0.157
+        },
+        "conductor_r4": {
+          "tasks": 20,
+          "resolved_mean": 20,
+          "mean_cost_usd": 0.2906
+        }
+      },
+      "per_seed": {
+        "1": {
+          "n": 20,
+          "resolved": 17,
+          "mean_cost_usd": 0.1673
+        },
+        "2": {
+          "n": 20,
+          "resolved": 17,
+          "mean_cost_usd": 0.1592
+        },
+        "3": {
+          "n": 20,
+          "resolved": 19,
+          "mean_cost_usd": 0.1445
+        }
+      },
+      "vs_opus": {
+        "tasks": 20,
+        "other_resolved": 20,
+        "conductor_resolved": 17.67,
+        "resolve_delta_pts": -11.7,
+        "resolve_ci_pts": [
+          -25.0,
+          -1.7
+        ],
+        "other_cost": 0.1561,
+        "conductor_cost": 0.157,
+        "cost_delta_usd": 0.0009,
+        "cost_ci_usd": [
+          -0.0347,
+          0.0404
+        ]
+      },
+      "vs_fixed_ladder": {
+        "tasks": 20,
+        "other_resolved": 17,
+        "conductor_resolved": 17.67,
+        "resolve_delta_pts": 3.3,
+        "resolve_ci_pts": [
+          -3.3,
+          11.7
+        ],
+        "other_cost": 0.157,
+        "conductor_cost": 0.157,
+        "cost_delta_usd": 0.0001,
+        "cost_ci_usd": [
+          -0.0488,
+          0.0454
+        ]
+      },
+      "vs_conductor_r4": {
+        "tasks": 20,
+        "other_resolved": 20,
+        "conductor_resolved": 17.67,
+        "resolve_delta_pts": -11.7,
+        "resolve_ci_pts": [
+          -25.0,
+          -1.7
+        ],
+        "other_cost": 0.2906,
+        "conductor_cost": 0.157,
+        "cost_delta_usd": -0.1335,
+        "cost_ci_usd": [
+          -0.1941,
+          -0.0741
+        ]
+      },
+      "vs_haiku": {
+        "tasks": 20,
+        "other_resolved": 9.33,
+        "conductor_resolved": 17.67,
+        "resolve_delta_pts": 41.7,
+        "resolve_ci_pts": [
+          23.3,
+          60.0
+        ],
+        "other_cost": 0.0089,
+        "conductor_cost": 0.157,
+        "cost_delta_usd": 0.1482,
+        "cost_ci_usd": [
+          0.1124,
+          0.1887
+        ]
+      },
+      "behaviour": {
+        "started_at": {
+          "claude-haiku-5-5": 60
+        },
+        "accepted_at": {
+          "claude-haiku-5-5": 29,
+          "claude-sonnet-5-5": 26,
+          "claude-opus-5-5": 5
+        },
+        "first_unproven_result": {
+          "review": 37,
+          "up": 19,
+          "retry": 4
+        },
+        "retries": {
+          "taken": 9,
+          "then_accepted": 5
+        },
+        "consults": 5,
+        "consult_cost_usd": 0.4163,
+        "audits": 2,
+        "brief_chars_median": 2486.5,
+        "bash_attempts_blocked": 0,
+        "cost_share": {
+          "advice": 0.044,
+          "check:review": 0.333,
+          "work:claude-haiku-5-5": 0.073,
+          "work:claude-opus-5-5": 0.143,
+          "work:claude-sonnet-5-5": 0.407
+        }
+      }
+    },
+    "triage": {
+      "arms": {
+        "conductor": {
+          "tasks": 24,
+          "resolved_mean": 21.67,
+          "mean_cost_usd": 0.0339
+        },
+        "haiku": {
+          "tasks": 24,
+          "resolved_mean": 20.67,
+          "mean_cost_usd": 0.0064
+        },
+        "opus": {
+          "tasks": 24,
+          "resolved_mean": 23,
+          "mean_cost_usd": 0.1255
+        },
+        "fixed_ladder": {
+          "tasks": 24,
+          "resolved_mean": 24,
+          "mean_cost_usd": 0.1878
+        },
+        "conductor_r4": {
+          "tasks": 24,
+          "resolved_mean": 21,
+          "mean_cost_usd": 0.0578
+        }
+      },
+      "per_seed": {
+        "1": {
+          "n": 24,
+          "resolved": 21,
+          "mean_cost_usd": 0.019
+        },
+        "2": {
+          "n": 24,
+          "resolved": 22,
+          "mean_cost_usd": 0.0306
+        },
+        "3": {
+          "n": 24,
+          "resolved": 22,
+          "mean_cost_usd": 0.0521
+        }
+      },
+      "vs_opus": {
+        "tasks": 24,
+        "other_resolved": 23,
+        "conductor_resolved": 21.67,
+        "resolve_delta_pts": -5.6,
+        "resolve_ci_pts": [
+          -13.9,
+          0.0
+        ],
+        "other_cost": 0.1255,
+        "conductor_cost": 0.0339,
+        "cost_delta_usd": -0.0916,
+        "cost_ci_usd": [
+          -0.1065,
+          -0.0731
+        ]
+      },
+      "vs_fixed_ladder": {
+        "tasks": 24,
+        "other_resolved": 24,
+        "conductor_resolved": 21.67,
+        "resolve_delta_pts": -9.7,
+        "resolve_ci_pts": [
+          -20.8,
+          0.0
+        ],
+        "other_cost": 0.1878,
+        "conductor_cost": 0.0339,
+        "cost_delta_usd": -0.1539,
+        "cost_ci_usd": [
+          -0.2179,
+          -0.0951
+        ]
+      },
+      "vs_conductor_r4": {
+        "tasks": 24,
+        "other_resolved": 21,
+        "conductor_resolved": 21.67,
+        "resolve_delta_pts": 2.8,
+        "resolve_ci_pts": [
+          -6.9,
+          13.9
+        ],
+        "other_cost": 0.0578,
+        "conductor_cost": 0.0339,
+        "cost_delta_usd": -0.0239,
+        "cost_ci_usd": [
+          -0.0804,
+          0.016
+        ]
+      },
+      "vs_haiku": {
+        "tasks": 24,
+        "other_resolved": 20.67,
+        "conductor_resolved": 21.67,
+        "resolve_delta_pts": 4.2,
+        "resolve_ci_pts": [
+          -2.8,
+          13.9
+        ],
+        "other_cost": 0.0064,
+        "conductor_cost": 0.0339,
+        "cost_delta_usd": 0.0275,
+        "cost_ci_usd": [
+          0.0123,
+          0.0468
+        ]
+      },
+      "behaviour": {
+        "started_at": {
+          "claude-haiku-5-5": 72
+        },
+        "accepted_at": {
+          "claude-haiku-5-5": 65,
+          "claude-opus-5-5": 3,
+          "claude-sonnet-5-5": 4
+        },
+        "first_unproven_result": {
+          "agree": 28,
+          "accept": 44
+        },
+        "retries": {},
+        "consults": 0,
+        "consult_cost_usd": 0.0,
+        "audits": 4,
+        "brief_chars_median": 7029,
+        "bash_attempts_blocked": 0,
+        "cost_share": {
+          "check:agree": 0.264,
+          "check:review": 0.015,
+          "work:claude-haiku-5-5": 0.259,
+          "work:claude-opus-5-5": 0.245,
+          "work:claude-sonnet-5-5": 0.219
+        }
+      }
+    }
+  },
+  "pooled": {
+    "conductor": {
+      "tasks": 74,
+      "resolved_mean": 59.33,
+      "mean_cost_usd": 0.1031
+    },
+    "haiku": {
+      "tasks": 74,
+      "resolved_mean": 44.0,
+      "mean_cost_usd": 0.007
+    },
+    "opus": {
+      "tasks": 74,
+      "resolved_mean": 60,
+      "mean_cost_usd": 0.1491
+    },
+    "fixed_ladder": {
+      "tasks": 74,
+      "resolved_mean": 61,
+      "mean_cost_usd": 0.1445
+    },
+    "conductor_r4": {
+      "tasks": 74,
+      "resolved_mean": 61,
+      "mean_cost_usd": 0.1142
+    }
+  },
+  "pooled_per_seed": {
+    "1": {
+      "n": 74,
+      "resolved": 60,
+      "mean_cost_usd": 0.088
+    },
+    "2": {
+      "n": 74,
+      "resolved": 58,
+      "mean_cost_usd": 0.1025
+    },
+    "3": {
+      "n": 74,
+      "resolved": 60,
+      "mean_cost_usd": 0.1189
+    }
+  },
+  "pooled_vs": {
+    "opus": {
+      "tasks": 74,
+      "other_resolved": 60,
+      "conductor_resolved": 59.33,
+      "resolve_delta_pts": -0.9,
+      "resolve_ci_pts": [
+        -7.7,
+        5.9
+      ],
+      "other_cost": 0.1491,
+      "conductor_cost": 0.1031,
+      "cost_delta_usd": -0.046,
+      "cost_ci_usd": [
+        -0.0642,
+        -0.0264
+      ]
+    },
+    "fixed_ladder": {
+      "tasks": 74,
+      "other_resolved": 61,
+      "conductor_resolved": 59.33,
+      "resolve_delta_pts": -2.3,
+      "resolve_ci_pts": [
+        -8.6,
+        4.1
+      ],
+      "other_cost": 0.1445,
+      "conductor_cost": 0.1031,
+      "cost_delta_usd": -0.0414,
+      "cost_ci_usd": [
+        -0.0775,
+        -0.0075
+      ]
+    },
+    "conductor_r4": {
+      "tasks": 74,
+      "other_resolved": 61,
+      "conductor_resolved": 59.33,
+      "resolve_delta_pts": -2.3,
+      "resolve_ci_pts": [
+        -7.7,
+        3.2
+      ],
+      "other_cost": 0.1142,
+      "conductor_cost": 0.1031,
+      "cost_delta_usd": -0.0111,
+      "cost_ci_usd": [
+        -0.0455,
+        0.0209
+      ]
+    },
+    "haiku": {
+      "tasks": 74,
+      "other_resolved": 44.0,
+      "conductor_resolved": 59.33,
+      "resolve_delta_pts": 20.7,
+      "resolve_ci_pts": [
+        12.6,
+        28.8
+      ],
+      "other_cost": 0.007,
+      "conductor_cost": 0.1031,
+      "cost_delta_usd": 0.0961,
+      "cost_ci_usd": [
+        0.0766,
+        0.1172
+      ]
+    }
+  },
+  "gate": {
+    "G1_accuracy_noninferior_to_opus": {
+      "passed": true,
+      "delta_pts": -0.9,
+      "ci": [
+        -7.7,
+        5.9
+      ]
+    },
+    "G2_cost_at_most_60pct_of_opus": {
+      "passed": false,
+      "mean_cost_usd": 0.1031,
+      "limit_usd": 0.0895
+    },
+    "E1_phase1_coding": {
+      "resolved_mean": 17.67,
+      "mean_cost_usd": 0.157,
+      "passed": false
+    },
+    "passed": false
+  }
+}

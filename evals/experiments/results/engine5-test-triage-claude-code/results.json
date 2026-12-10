@@ -1,0 +1,540 @@
+{
+  "schema": "harnesskit-evals/lift-results/0.1",
+  "kind": "lift",
+  "experiment": "engine5-test-triage-claude-code",
+  "title": "Engine-5: the conductor after phase 2 (test, triage)",
+  "file": "evals/experiments/engine5-test-triage-claude-code.json",
+  "prereg_sha256": "172e4dce469d21914f1d263d827b8ff7ddcb8719ffc1d6b63fdefd6193b62292",
+  "lock": {
+    "experiment": "engine5-test-triage-claude-code",
+    "prereg_sha256": "172e4dce469d21914f1d263d827b8ff7ddcb8719ffc1d6b63fdefd6193b62292",
+    "locked_at": "2026-12-10T17:43:23.915Z",
+    "git_sha": "c8ca0e47528bf40b04e91e9a8394711fee2d05ee",
+    "file": "evals/experiments/engine5-test-triage-claude-code.json"
+  },
+  "status": "complete",
+  "provenance": {
+    "git_sha": "c8ca0e47528bf40b04e91e9a8394711fee2d05ee",
+    "git_dirty": true,
+    "spec_version": "harnesskit/0.1.0",
+    "harness": {
+      "engine": "harnesskit 0.1.0"
+    },
+    "agents": {
+      "cc": "2.1.332 (Claude Code)",
+      "cc-ladder": "2.1.332 (Claude Code)"
+    },
+    "models": [
+      "anthropic:claude-haiku-5-5"
+    ],
+    "benchmark": {
+      "id": "swe-bench-lite-loc",
+      "version": "SWE-bench_Lite@6ec7bb89/test/file-localization",
+      "split": "test"
+    },
+    "hardware": {
+      "platform": "darwin",
+      "arch": "arm64",
+      "cpu": "Apple M4",
+      "cpus": 10,
+      "mem_gb": 16
+    },
+    "node_version": "v24.10.0",
+    "docker_version": null,
+    "date": "2026-12-10T17:43:24.175Z",
+    "command": "node ts/src/evals/cli.ts lift merge evals/experiments/engine5-test-triage-claude-code.json"
+  },
+  "tasks": [
+    "django__django-11283",
+    "django__django-11999",
+    "django__django-12308",
+    "django__django-15202",
+    "django__django-15790",
+    "django__django-16139",
+    "django__django-16408",
+    "django__django-16873",
+    "matplotlib__matplotlib-23314",
+    "mwaskom__seaborn-2848",
+    "mwaskom__seaborn-3407",
+    "psf__requests-2148",
+    "psf__requests-2317",
+    "pytest-dev__pytest-5692",
+    "scikit-learn__scikit-learn-15535",
+    "scikit-learn__scikit-learn-25570",
+    "scikit-learn__scikit-learn-25747",
+    "sympy__sympy-11870",
+    "sympy__sympy-11897",
+    "sympy__sympy-12419",
+    "sympy__sympy-14396",
+    "sympy__sympy-17655",
+    "sympy__sympy-18087",
+    "sympy__sympy-19487"
+  ],
+  "trials_file": "evals/experiments/results/engine5-test-triage-claude-code/trials.jsonl",
+  "grades_file": "evals/experiments/results/engine5-test-triage-claude-code/grades.jsonl",
+  "analysis": {
+    "complete": true,
+    "expected_trials": 144,
+    "recorded_trials": 144,
+    "graded_trials": 144,
+    "conditions": {
+      "cc@anthropic:claude-haiku-5-5": {
+        "bare": {
+          "condition": "bare",
+          "trials": 72,
+          "graded": 72,
+          "passed": 62,
+          "resolve_rate": 0.8611,
+          "resolve_rate_ci95": [
+            0.7629,
+            0.9228
+          ],
+          "errors": 0,
+          "mean_cost_usd": 0.006447,
+          "mean_tokens": 183421.25,
+          "mean_wall_s": 17.021833,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          },
+          "cost_by_model": {
+            "claude-haiku-5-5": 0.006447
+          },
+          "tokens_by_model": {
+            "claude-haiku-5-5": 183421
+          },
+          "delegation": {
+            "trials_reported": 72,
+            "trials_with_subagents": 0,
+            "mean_spawned": 0,
+            "by_type": {}
+          }
+        }
+      },
+      "cc-ladder@anthropic:claude-haiku-5-5": {
+        "ablation:conductor": {
+          "condition": "ablation:conductor",
+          "trials": 72,
+          "graded": 72,
+          "passed": 65,
+          "resolve_rate": 0.9028,
+          "resolve_rate_ci95": [
+            0.8126,
+            0.9521
+          ],
+          "errors": 0,
+          "mean_cost_usd": 0.03391,
+          "mean_tokens": 359087.319444,
+          "mean_wall_s": 35.180125,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          },
+          "cost_by_model": {
+            "claude-haiku-5-5": 0.01582,
+            "claude-opus-5-5": 0.008274,
+            "claude-sonnet-5-5": 0.009816
+          },
+          "tokens_by_model": {
+            "claude-haiku-5-5": 0,
+            "claude-opus-5-5": 0,
+            "claude-sonnet-5-5": 0
+          },
+          "delegation": null
+        }
+      }
+    },
+    "comparisons": [
+      {
+        "agent": "cc-ladder",
+        "model": "anthropic:claude-haiku-5-5",
+        "a": "ablation:conductor",
+        "b": "harnessed",
+        "tasks_paired": 0,
+        "excluded_tasks": [
+          "django__django-11283",
+          "django__django-11999",
+          "django__django-12308",
+          "django__django-15202",
+          "django__django-15790",
+          "django__django-16139",
+          "django__django-16408",
+          "django__django-16873",
+          "matplotlib__matplotlib-23314",
+          "mwaskom__seaborn-2848",
+          "mwaskom__seaborn-3407",
+          "psf__requests-2148",
+          "psf__requests-2317",
+          "pytest-dev__pytest-5692",
+          "scikit-learn__scikit-learn-15535",
+          "scikit-learn__scikit-learn-25570",
+          "scikit-learn__scikit-learn-25747",
+          "sympy__sympy-11870",
+          "sympy__sympy-11897",
+          "sympy__sympy-12419",
+          "sympy__sympy-14396",
+          "sympy__sympy-17655",
+          "sympy__sympy-18087",
+          "sympy__sympy-19487"
+        ],
+        "table": {
+          "both": 0,
+          "only_a": 0,
+          "only_b": 0,
+          "neither": 0
+        },
+        "mcnemar": {
+          "b": 0,
+          "c": 0,
+          "discordant": 0,
+          "p_value": 1,
+          "mid_p_value": 1
+        },
+        "resolve_rate_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": null,
+          "mean_b": null,
+          "unknown_tasks": 0
+        },
+        "tokens_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": null,
+          "mean_b": null,
+          "unknown_tasks": 0
+        },
+        "main_tokens_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": null,
+          "mean_b": null,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": null,
+          "mean_b": null,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": null,
+          "latency_ratio": null,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": null
+        }
+      }
+    ],
+    "arm_comparisons": [
+      {
+        "hypothesis": "T1-triage-conductor-vs-haiku",
+        "a": {
+          "agent": "cc",
+          "condition": "bare",
+          "model": "anthropic:claude-haiku-5-5"
+        },
+        "b": {
+          "agent": "cc-ladder",
+          "condition": "ablation:conductor",
+          "model": "anthropic:claude-haiku-5-5"
+        },
+        "tasks_paired": 24,
+        "excluded_tasks": [],
+        "table": {
+          "both": 60,
+          "only_a": 2,
+          "only_b": 5,
+          "neither": 5
+        },
+        "mcnemar": {
+          "b": 2,
+          "c": 5,
+          "discordant": 7,
+          "p_value": 0.453125,
+          "mid_p_value": 0.289063
+        },
+        "resolve_rate_delta": {
+          "n": 24,
+          "mean": 0.041667,
+          "ci": [
+            -0.027778,
+            0.138889
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 24,
+          "mean": 0.027464,
+          "ci": [
+            0.011733,
+            0.046023
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 0.006447,
+          "mean_b": 0.03391,
+          "unknown_tasks": 0
+        },
+        "tokens_delta": {
+          "n": 24,
+          "mean": 175666.069444,
+          "ci": [
+            139214.450347,
+            216580.077431
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 183421.25,
+          "mean_b": 359087.319444,
+          "unknown_tasks": 0
+        },
+        "main_tokens_delta": {
+          "n": 24,
+          "mean": -183421.25,
+          "ci": [
+            -224467.570139,
+            -154149.592014
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 183421.25,
+          "mean_b": 0,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 24,
+          "mean": 18.158292,
+          "ci": [
+            11.426649,
+            25.99399
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 17.021833,
+          "mean_b": 35.180125,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": 5.2598,
+          "latency_ratio": 2.0668,
+          "cost_per_extra_resolve_usd": 0.6591
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        },
+        "by_model": {
+          "a": {
+            "claude-haiku-5-5": 0.006447
+          },
+          "b": {
+            "claude-haiku-5-5": 0.01582,
+            "claude-opus-5-5": 0.008274,
+            "claude-sonnet-5-5": 0.009816
+          }
+        }
+      },
+      {
+        "hypothesis": "T2-triage-conductor-cost",
+        "a": {
+          "agent": "cc",
+          "condition": "bare",
+          "model": "anthropic:claude-haiku-5-5"
+        },
+        "b": {
+          "agent": "cc-ladder",
+          "condition": "ablation:conductor",
+          "model": "anthropic:claude-haiku-5-5"
+        },
+        "tasks_paired": 24,
+        "excluded_tasks": [],
+        "table": {
+          "both": 60,
+          "only_a": 2,
+          "only_b": 5,
+          "neither": 5
+        },
+        "mcnemar": {
+          "b": 2,
+          "c": 5,
+          "discordant": 7,
+          "p_value": 0.453125,
+          "mid_p_value": 0.289063
+        },
+        "resolve_rate_delta": {
+          "n": 24,
+          "mean": 0.041667,
+          "ci": [
+            -0.027778,
+            0.138889
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 24,
+          "mean": 0.027464,
+          "ci": [
+            0.011733,
+            0.046023
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 0.006447,
+          "mean_b": 0.03391,
+          "unknown_tasks": 0
+        },
+        "tokens_delta": {
+          "n": 24,
+          "mean": 175666.069444,
+          "ci": [
+            139214.450347,
+            216580.077431
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 183421.25,
+          "mean_b": 359087.319444,
+          "unknown_tasks": 0
+        },
+        "main_tokens_delta": {
+          "n": 24,
+          "mean": -183421.25,
+          "ci": [
+            -224467.570139,
+            -154149.592014
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 183421.25,
+          "mean_b": 0,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 24,
+          "mean": 18.158292,
+          "ci": [
+            11.426649,
+            25.99399
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 17.021833,
+          "mean_b": 35.180125,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": 5.2598,
+          "latency_ratio": 2.0668,
+          "cost_per_extra_resolve_usd": 0.6591
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        },
+        "by_model": {
+          "a": {
+            "claude-haiku-5-5": 0.006447
+          },
+          "b": {
+            "claude-haiku-5-5": 0.01582,
+            "claude-opus-5-5": 0.008274,
+            "claude-sonnet-5-5": 0.009816
+          }
+        }
+      }
+    ],
+    "hypotheses": [
+      {
+        "id": "T1-triage-conductor-vs-haiku",
+        "statement": "The conductor resolves more tasks than Haiku alone (same round).",
+        "confirmatory": true,
+        "metric": "resolve_rate",
+        "test": "mcnemar-exact",
+        "p_adjusted": 0.226563,
+        "alpha": 0.05,
+        "verdict": "not supported",
+        "p_value": 0.226563,
+        "ci": [
+          -0.027778,
+          0.138889
+        ],
+        "estimate": 0.041667
+      },
+      {
+        "id": "T2-triage-conductor-cost",
+        "statement": "The conductor costs more per task than Haiku alone (same round).",
+        "confirmatory": false,
+        "metric": "cost_usd",
+        "test": "paired-bootstrap",
+        "p_adjusted": null,
+        "alpha": 0.05,
+        "verdict": "supported",
+        "p_value": null,
+        "ci": [
+          0.011733,
+          0.046023
+        ],
+        "estimate": 0.027464
+      }
+    ],
+    "notes": []
+  }
+}

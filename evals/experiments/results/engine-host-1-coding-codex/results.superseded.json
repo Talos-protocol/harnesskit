@@ -1,0 +1,620 @@
+{
+  "schema": "harnesskit-evals/lift-results/0.1",
+  "kind": "lift",
+  "experiment": "engine-host-1-coding-codex",
+  "title": "The Rust harness engine inside Codex (coding): agent alone vs. TypeScript HarnessKit vs. Rust engine",
+  "file": "evals/experiments/engine-host-1-coding-codex.json",
+  "prereg_sha256": "2aff00aa25329754af71ffcf79b06cbdbfdae5783caf09935b368f399defd1b2",
+  "lock": {
+    "experiment": "engine-host-1-coding-codex",
+    "prereg_sha256": "2aff00aa25329754af71ffcf79b06cbdbfdae5783caf09935b368f399defd1b2",
+    "locked_at": "2026-12-10T10:04:19.400Z",
+    "git_sha": "c8ca0e47528bf40b04e91e9a8394711fee2d05ee",
+    "file": "evals/experiments/engine-host-1-coding-codex.json"
+  },
+  "status": "complete",
+  "provenance": {
+    "git_sha": "c8ca0e47528bf40b04e91e9a8394711fee2d05ee",
+    "git_dirty": true,
+    "spec_version": "harnesskit/0.1",
+    "harness": {
+      "coding_recipe": "0.4.0"
+    },
+    "agents": {
+      "cx": "codex-cli 0.172.0",
+      "cx-rust": "codex-cli 0.172.0"
+    },
+    "models": [
+      "openai:gpt-5.6-sol"
+    ],
+    "benchmark": {
+      "id": "classeval",
+      "version": "ClassEval@fef204b3/stdlib-only",
+      "split": "test"
+    },
+    "hardware": {
+      "platform": "darwin",
+      "arch": "arm64",
+      "cpu": "Apple M4",
+      "cpus": 10,
+      "mem_gb": 16
+    },
+    "node_version": "v24.10.0",
+    "docker_version": null,
+    "date": "2026-12-10T10:23:53.547Z",
+    "command": "node ts/src/evals/cli.ts lift run evals/experiments/engine-host-1-coding-codex.json"
+  },
+  "tasks": [
+    "ClassEval_15",
+    "ClassEval_18",
+    "ClassEval_2",
+    "ClassEval_29",
+    "ClassEval_32",
+    "ClassEval_41",
+    "ClassEval_70",
+    "ClassEval_71",
+    "ClassEval_72",
+    "ClassEval_77",
+    "ClassEval_90",
+    "ClassEval_97"
+  ],
+  "trials_file": "evals/experiments/results/engine-host-1-coding-codex/trials.jsonl",
+  "grades_file": "evals/experiments/results/engine-host-1-coding-codex/grades.jsonl",
+  "analysis": {
+    "complete": true,
+    "expected_trials": 36,
+    "recorded_trials": 36,
+    "graded_trials": 36,
+    "conditions": {
+      "cx@openai:gpt-5.6-sol": {
+        "bare": {
+          "condition": "bare",
+          "trials": 12,
+          "graded": 12,
+          "passed": 1,
+          "resolve_rate": 0.0833,
+          "resolve_rate_ci95": [
+            0.0149,
+            0.3539
+          ],
+          "errors": 9,
+          "mean_cost_usd": null,
+          "mean_tokens": null,
+          "mean_wall_s": 22.771583,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          },
+          "cost_by_model": {},
+          "tokens_by_model": {},
+          "delegation": null
+        },
+        "harnessed": {
+          "condition": "harnessed",
+          "trials": 12,
+          "graded": 12,
+          "passed": 2,
+          "resolve_rate": 0.1667,
+          "resolve_rate_ci95": [
+            0.047,
+            0.448
+          ],
+          "errors": 10,
+          "mean_cost_usd": null,
+          "mean_tokens": null,
+          "mean_wall_s": 56.925333,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          },
+          "cost_by_model": {},
+          "tokens_by_model": {},
+          "delegation": null
+        }
+      },
+      "cx-rust@openai:gpt-5.6-sol": {
+        "harnessed": {
+          "condition": "harnessed",
+          "trials": 12,
+          "graded": 12,
+          "passed": 1,
+          "resolve_rate": 0.0833,
+          "resolve_rate_ci95": [
+            0.0149,
+            0.3539
+          ],
+          "errors": 10,
+          "mean_cost_usd": null,
+          "mean_tokens": null,
+          "mean_wall_s": 22.127,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 1,
+            "blocks": 1,
+            "blocked_then_passed": 1,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          },
+          "cost_by_model": {},
+          "tokens_by_model": {},
+          "delegation": null
+        }
+      }
+    },
+    "comparisons": [
+      {
+        "agent": "cx",
+        "model": "openai:gpt-5.6-sol",
+        "a": "bare",
+        "b": "harnessed",
+        "tasks_paired": 12,
+        "excluded_tasks": [],
+        "table": {
+          "both": 1,
+          "only_a": 0,
+          "only_b": 1,
+          "neither": 10
+        },
+        "mcnemar": {
+          "b": 0,
+          "c": 1,
+          "discordant": 1,
+          "p_value": 1,
+          "mid_p_value": 0.5
+        },
+        "resolve_rate_delta": {
+          "n": 12,
+          "mean": 0.083333,
+          "ci": [
+            0,
+            0.25
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": null,
+          "mean_b": null,
+          "unknown_tasks": 12
+        },
+        "tokens_delta": {
+          "n": 2,
+          "mean": 2146083,
+          "ci": [
+            2054183,
+            2237983
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 203975.5,
+          "mean_b": 2350058.5,
+          "unknown_tasks": 10
+        },
+        "main_tokens_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": null,
+          "mean_b": null,
+          "unknown_tasks": 12
+        },
+        "wall_s_delta": {
+          "n": 12,
+          "mean": 34.15375,
+          "ci": [
+            0.311485,
+            73.30571
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 22.771583,
+          "mean_b": 56.925333,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": null,
+          "latency_ratio": 2.4998,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        }
+      }
+    ],
+    "arm_comparisons": [
+      {
+        "hypothesis": "H1-coding-codex-rust-vs-plain",
+        "a": {
+          "agent": "cx",
+          "condition": "bare",
+          "model": "openai:gpt-5.6-sol"
+        },
+        "b": {
+          "agent": "cx-rust",
+          "condition": "harnessed",
+          "model": "openai:gpt-5.6-sol"
+        },
+        "tasks_paired": 12,
+        "excluded_tasks": [],
+        "table": {
+          "both": 0,
+          "only_a": 1,
+          "only_b": 1,
+          "neither": 10
+        },
+        "mcnemar": {
+          "b": 1,
+          "c": 1,
+          "discordant": 2,
+          "p_value": 1,
+          "mid_p_value": 1
+        },
+        "resolve_rate_delta": {
+          "n": 12,
+          "mean": 0,
+          "ci": [
+            -0.25,
+            0.25
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": null,
+          "mean_b": null,
+          "unknown_tasks": 12
+        },
+        "tokens_delta": {
+          "n": 2,
+          "mean": 102863.5,
+          "ci": [
+            76257,
+            129470
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 203975.5,
+          "mean_b": 306839,
+          "unknown_tasks": 10
+        },
+        "main_tokens_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": null,
+          "mean_b": null,
+          "unknown_tasks": 12
+        },
+        "wall_s_delta": {
+          "n": 12,
+          "mean": -0.644583,
+          "ci": [
+            -11.169142,
+            5.176258
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 22.771583,
+          "mean_b": 22.127,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": null,
+          "latency_ratio": 0.9717,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        },
+        "by_model": {
+          "a": {},
+          "b": {}
+        }
+      },
+      {
+        "hypothesis": "H2-coding-codex-rust-vs-typescript",
+        "a": {
+          "agent": "cx",
+          "condition": "harnessed",
+          "model": "openai:gpt-5.6-sol"
+        },
+        "b": {
+          "agent": "cx-rust",
+          "condition": "harnessed",
+          "model": "openai:gpt-5.6-sol"
+        },
+        "tasks_paired": 12,
+        "excluded_tasks": [],
+        "table": {
+          "both": 1,
+          "only_a": 1,
+          "only_b": 0,
+          "neither": 10
+        },
+        "mcnemar": {
+          "b": 1,
+          "c": 0,
+          "discordant": 1,
+          "p_value": 1,
+          "mid_p_value": 0.5
+        },
+        "resolve_rate_delta": {
+          "n": 12,
+          "mean": -0.083333,
+          "ci": [
+            -0.25,
+            0
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": null,
+          "mean_b": null,
+          "unknown_tasks": 12
+        },
+        "tokens_delta": {
+          "n": 2,
+          "mean": -2043219.5,
+          "ci": [
+            -2108513,
+            -1977926
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 2350058.5,
+          "mean_b": 306839,
+          "unknown_tasks": 10
+        },
+        "main_tokens_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": null,
+          "mean_b": null,
+          "unknown_tasks": 12
+        },
+        "wall_s_delta": {
+          "n": 12,
+          "mean": -34.798333,
+          "ci": [
+            -76.442331,
+            4.836925
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 56.925333,
+          "mean_b": 22.127,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": null,
+          "latency_ratio": 0.3887,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        },
+        "by_model": {
+          "a": {},
+          "b": {}
+        }
+      },
+      {
+        "hypothesis": "H3-coding-codex-rust-tokens",
+        "a": {
+          "agent": "cx",
+          "condition": "harnessed",
+          "model": "openai:gpt-5.6-sol"
+        },
+        "b": {
+          "agent": "cx-rust",
+          "condition": "harnessed",
+          "model": "openai:gpt-5.6-sol"
+        },
+        "tasks_paired": 12,
+        "excluded_tasks": [],
+        "table": {
+          "both": 1,
+          "only_a": 1,
+          "only_b": 0,
+          "neither": 10
+        },
+        "mcnemar": {
+          "b": 1,
+          "c": 0,
+          "discordant": 1,
+          "p_value": 1,
+          "mid_p_value": 0.5
+        },
+        "resolve_rate_delta": {
+          "n": 12,
+          "mean": -0.083333,
+          "ci": [
+            -0.25,
+            0
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": null,
+          "mean_b": null,
+          "unknown_tasks": 12
+        },
+        "tokens_delta": {
+          "n": 2,
+          "mean": -2043219.5,
+          "ci": [
+            -2108513,
+            -1977926
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 2350058.5,
+          "mean_b": 306839,
+          "unknown_tasks": 10
+        },
+        "main_tokens_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": null,
+          "mean_b": null,
+          "unknown_tasks": 12
+        },
+        "wall_s_delta": {
+          "n": 12,
+          "mean": -34.798333,
+          "ci": [
+            -76.442331,
+            4.836925
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 56.925333,
+          "mean_b": 22.127,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": null,
+          "latency_ratio": 0.3887,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        },
+        "by_model": {
+          "a": {},
+          "b": {}
+        }
+      }
+    ],
+    "hypotheses": [
+      {
+        "id": "H1-coding-codex-rust-vs-plain",
+        "statement": "Codex with the Rust harness engine resolves more tasks than Codex alone.",
+        "confirmatory": true,
+        "metric": "resolve_rate",
+        "test": "mcnemar-exact",
+        "p_adjusted": 0.75,
+        "alpha": 0.05,
+        "verdict": "not supported",
+        "p_value": 0.75,
+        "ci": [
+          -0.25,
+          0.25
+        ],
+        "estimate": 0
+      },
+      {
+        "id": "H2-coding-codex-rust-vs-typescript",
+        "statement": "In Codex, the Rust engine resolves a different share of tasks than the TypeScript HarnessKit.",
+        "confirmatory": false,
+        "metric": "resolve_rate",
+        "test": "mcnemar-exact",
+        "p_adjusted": null,
+        "alpha": 0.05,
+        "verdict": "not supported",
+        "p_value": 1,
+        "ci": [
+          -0.25,
+          0
+        ],
+        "estimate": -0.083333
+      },
+      {
+        "id": "H3-coding-codex-rust-tokens",
+        "statement": "In Codex, the Rust engine uses fewer tokens per task than the TypeScript HarnessKit.",
+        "confirmatory": false,
+        "metric": "tokens",
+        "test": "paired-bootstrap",
+        "p_adjusted": null,
+        "alpha": 0.05,
+        "verdict": "supported",
+        "p_value": null,
+        "ci": [
+          -2108513,
+          -1977926
+        ],
+        "estimate": -2043219.5
+      }
+    ],
+    "notes": []
+  }
+}

@@ -1,0 +1,57 @@
+engine2-lift-research-claude-code — Engine-2 lift, research: 3- and 4-hop MuSiQue in Claude Code
+status COMPLETE · pre-registration evals/experiments/engine2-lift-research-claude-code.json sha256 13c5a9227d29 (locked 2026-12-10T12:52:04.263Z)
+benchmark musique-ans-400 musique_ans_v1.0_dev@bdsaglam/22873a40/sample400 [dev] · 150/150 trials recorded, 150 graded
+git c8ca0e47528b (dirty) · spec harnesskit/0.1.0 · 2026-12-10T12:52:04.734Z · node v24.10.0
+agents: cc=2.1.332 (Claude Code), cc-hk=2.1.332 (Claude Code) · hardware Apple M4 ×10, 16 GB · docker n/a
+
+cc@anthropic:claude-haiku-5-5
+  bare                 resolve 40.0% [24.6%, 57.7%] (12/30) · violations 0/30 · gate blocks 0 (then passed 0, failed 0) · cost $0.0063 · 15s
+                       cost by model: claude-haiku-5-5 $0.0063
+                       tokens by model: claude-haiku-5-5 181734
+                       subagents: 0/30 trials used any, 0 per trial (none)
+cc@anthropic:claude-opus-5-5
+  bare                 resolve 56.7% [39.2%, 72.6%] (17/30) · violations 0/30 · gate blocks 0 (then passed 0, failed 0) · cost $0.1634 · 15s
+                       cost by model: claude-haiku-5-5 $0.0001, claude-opus-5-5 $0.1632
+                       tokens by model: claude-haiku-5-5 1334, claude-opus-5-5 201070
+                       subagents: 0/30 trials used any, 0 per trial (none)
+cc-hk@anthropic:claude-haiku-5-5
+  harnessed            resolve 53.3% [36.1%, 69.8%] (16/30) · violations 0/30 · gate blocks 20 (then passed 7, failed 7) · cost $0.0074 · 17s
+                       cost by model: claude-haiku-5-5 $0.0074
+                       tokens by model: claude-haiku-5-5 228210
+                       subagents: 0/30 trials used any, 0 per trial (none)
+  ablation:no-shared-memory resolve 56.7% [39.2%, 72.6%] (17/30) · violations 0/30 · gate blocks 12 (then passed 3, failed 5) · cost $0.0068 · 16s
+                       cost by model: claude-haiku-5-5 $0.0068
+                       tokens by model: claude-haiku-5-5 200016
+                       subagents: 0/30 trials used any, 0 per trial (none)
+  ablation:starter-skills resolve 50.0% [33.1%, 66.8%] (15/30) · violations 0/30 · gate blocks 17 (then passed 5, failed 7) · cost $0.0076 · 18s
+                       cost by model: claude-haiku-5-5 $0.0076
+                       tokens by model: claude-haiku-5-5 222685
+                       subagents: 0/30 trials used any, 0 per trial (none)
+
+Paired comparisons (B − A, unit = task):
+  cc-hk@anthropic:claude-haiku-5-5 ablation:no-shared-memory → harnessed: Δresolve -3.3 pts 95% CI [-13.3 pts, +6.7 pts] over 30 tasks · McNemar exact p=1 (only A 2, only B 1) · Δcost $0.0006 · Δwall 2s · Δtokens 28194
+  cc-hk@anthropic:claude-haiku-5-5 ablation:starter-skills → harnessed: Δresolve +3.3 pts 95% CI [-6.7 pts, +13.3 pts] over 30 tasks · McNemar exact p=1 (only A 1, only B 2) · Δcost $-0.0002 · Δwall -1s · Δtokens 5525
+
+Arm comparisons (B − A, unit = task):
+  H1-research-lift: cc/bare@anthropic:claude-haiku-5-5 → cc-hk/harnessed@anthropic:claude-haiku-5-5: Δresolve +13.3 pts 95% CI [-3.3 pts, +30.0 pts] over 30 tasks · McNemar exact p=0.289063 (only A 2, only B 6) · cost $0.0063 → $0.0074 (ratio 1.1664) · main-model tokens 181734 → 228210 · Δwall 2s
+      cost per trial by model: A claude-haiku-5-5 $0.0063 · B claude-haiku-5-5 $0.0074
+  H2-research-gap: cc/bare@anthropic:claude-opus-5-5 → cc-hk/harnessed@anthropic:claude-haiku-5-5: Δresolve -3.3 pts 95% CI [-16.7 pts, +10.0 pts] over 30 tasks · McNemar exact p=1 (only A 3, only B 2) · cost $0.1634 → $0.0074 (ratio 0.0453) · main-model tokens 201070 → 228210 · Δwall 2s
+      cost per trial by model: A claude-haiku-5-5 $0.0001, claude-opus-5-5 $0.1632 · B claude-haiku-5-5 $0.0074
+  H3-research-shared-tools: cc-hk/harnessed@anthropic:claude-haiku-5-5 → cc-hk/ablation:no-shared-memory@anthropic:claude-haiku-5-5: Δresolve +3.3 pts 95% CI [-6.7 pts, +13.3 pts] over 30 tasks · McNemar exact p=1 (only A 1, only B 2) · cost $0.0074 → $0.0068 (ratio 0.9186) · main-model tokens 228210 → 200016 · Δwall -2s
+      cost per trial by model: A claude-haiku-5-5 $0.0074 · B claude-haiku-5-5 $0.0068
+  H4-research-skills: cc-hk/harnessed@anthropic:claude-haiku-5-5 → cc-hk/ablation:starter-skills@anthropic:claude-haiku-5-5: Δresolve -3.3 pts 95% CI [-13.3 pts, +6.7 pts] over 30 tasks · McNemar exact p=1 (only A 2, only B 1) · cost $0.0074 → $0.0076 (ratio 1.0257) · main-model tokens 228210 → 222685 · Δwall 1s
+      cost per trial by model: A claude-haiku-5-5 $0.0074 · B claude-haiku-5-5 $0.0076
+  H5-research-overhead: cc/bare@anthropic:claude-haiku-5-5 → cc-hk/harnessed@anthropic:claude-haiku-5-5: Δresolve +13.3 pts 95% CI [-3.3 pts, +30.0 pts] over 30 tasks · McNemar exact p=0.289063 (only A 2, only B 6) · cost $0.0063 → $0.0074 (ratio 1.1664) · main-model tokens 181734 → 228210 · Δwall 2s
+      cost per trial by model: A claude-haiku-5-5 $0.0063 · B claude-haiku-5-5 $0.0074
+  H6-research-vs-opus-cost: cc/bare@anthropic:claude-opus-5-5 → cc-hk/harnessed@anthropic:claude-haiku-5-5: Δresolve -3.3 pts 95% CI [-16.7 pts, +10.0 pts] over 30 tasks · McNemar exact p=1 (only A 3, only B 2) · cost $0.1634 → $0.0074 (ratio 0.0453) · main-model tokens 201070 → 228210 · Δwall 2s
+      cost per trial by model: A claude-haiku-5-5 $0.0001, claude-opus-5-5 $0.1632 · B claude-haiku-5-5 $0.0074
+
+Hypotheses (as registered):
+  H1-research-lift [confirmatory]: NOT SUPPORTED — Haiku in a HarnessKit project resolves more tasks than Haiku alone. (mcnemar-exact, p=0.144531, Holm p=0.144531, estimate +13.3 pts)
+  H2-research-gap [exploratory]: NOT SUPPORTED — Haiku in a HarnessKit project resolves a different share of tasks than Opus alone. (mcnemar-exact, p=1, estimate -3.3 pts)
+  H3-research-shared-tools [exploratory]: NOT SUPPORTED — Turning off shared memory (and its seven tools) changes the resolve rate of a single agent. (mcnemar-exact, p=1, estimate +3.3 pts)
+  H4-research-skills [exploratory]: NOT SUPPORTED — The starter skills raise the resolve rate. (mcnemar-exact, p=0.875, estimate -3.3 pts)
+  H5-research-overhead [exploratory]: SUPPORTED — Haiku in a HarnessKit project costs a different amount per task than Haiku alone. (paired-bootstrap, estimate +0.0011 USD)
+  H6-research-vs-opus-cost [exploratory]: SUPPORTED — Haiku in a HarnessKit project costs less per task than Opus alone. (paired-bootstrap, estimate -0.1560 USD)
+
+trials: evals/experiments/results/engine2-lift-research-claude-code/trials.jsonl · grades: evals/experiments/results/engine2-lift-research-claude-code/grades.jsonl · reproduce: node ts/src/evals/cli.ts lift merge evals/experiments/engine2-lift-research-claude-code.json

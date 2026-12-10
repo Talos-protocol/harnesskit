@@ -1,0 +1,7 @@
+{
+  "experiment": "engine2-lift-triage-claude-code",
+  "prereg_sha256": "a4792058ae2ab6935caa67919b39097809587aee9c3d88f33545751aa9d8c4f1",
+  "locked_at": "2026-12-10T12:52:05.260Z",
+  "git_sha": "c8ca0e47528bf40b04e91e9a8394711fee2d05ee",
+  "file": "evals/experiments/engine2-lift-triage-claude-code.json"
+}

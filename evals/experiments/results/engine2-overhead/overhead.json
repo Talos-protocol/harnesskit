@@ -1,0 +1,16 @@
+{
+  "native_hook_ms": {
+    "p50": 28.4,
+    "p95": 34.5
+  },
+  "native_hook_bash_ms": {
+    "p50": 28.3,
+    "p95": 34.3
+  },
+  "mcp_initialize_ms": 46.7,
+  "hk_start_brief_ms_small_repo": 236.3,
+  "hk_start_brief_ms_large_repo": 17095.8,
+  "brief_chars_large_repo": 9542,
+  "memory_note_ms_each_1000_writes": 0.44,
+  "prompt_recall_hook_ms_1000_items": 76.5
+}

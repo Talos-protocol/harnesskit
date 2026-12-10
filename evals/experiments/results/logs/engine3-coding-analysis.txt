@@ -1,0 +1,48 @@
+engine3-ladder-coding-claude-code — Engine-3: the model ladder in Claude Code (coding), on engine-2's tasks
+status COMPLETE · pre-registration evals/experiments/engine3-ladder-coding-claude-code.json sha256 e7bea9acb729 (locked 2026-12-10T13:51:28.995Z)
+benchmark aider-polyglot-python polyglot-benchmark@7e0611e/python [test] · 80/80 trials recorded, 80 graded
+git c8ca0e47528b (dirty) · spec harnesskit/0.1.0 · 2026-12-10T13:51:29.262Z · node v24.10.0
+agents: cc=2.1.332 (Claude Code), cc-ladder=2.1.332 (Claude Code) · hardware Apple M4 ×10, 16 GB · docker n/a
+
+cc@anthropic:claude-haiku-5-5
+  bare                 resolve 55.0% [34.2%, 74.2%] (11/20) · violations 0/20 · gate blocks 0 (then passed 0, failed 0) · cost $0.0093 · 33s
+                       cost by model: claude-haiku-5-5 $0.0093
+                       tokens by model: claude-haiku-5-5 254508
+                       subagents: 0/20 trials used any, 0 per trial (none)
+cc@anthropic:claude-sonnet-5-5
+  bare                 resolve 80.0% [58.4%, 91.9%] (16/20) · violations 0/20 · gate blocks 0 (then passed 0, failed 0) · cost $0.0780 · 14s
+                       cost by model: claude-haiku-5-5 $0.0002, claude-sonnet-5-5 $0.0778
+                       tokens by model: claude-haiku-5-5 2262, claude-sonnet-5-5 112567
+                       subagents: 0/20 trials used any, 0 per trial (none)
+cc-ladder@anthropic:claude-haiku-5-5
+  ablation:ladder      resolve 85.0% [64.0%, 94.8%] (17/20) · violations 0/20 · gate blocks 18 (then passed 12, failed 2) · cost $0.1570 · 75s
+                       cost by model: claude-haiku-5-5 $0.0106, claude-sonnet-5-5 $0.1124, claude-opus-5-5 $0.0340
+                       tokens by model: claude-haiku-5-5 0, claude-sonnet-5-5 0, claude-opus-5-5 0
+  ablation:ladder-no-review resolve 50.0% [29.9%, 70.1%] (10/20) · violations 0/20 · gate blocks 20 (then passed 7, failed 9) · cost $0.0102 · 33s
+                       cost by model: claude-haiku-5-5 $0.0102
+                       tokens by model: claude-haiku-5-5 0
+
+Paired comparisons (B − A, unit = task):
+  cc-ladder@anthropic:claude-haiku-5-5 ablation:ladder → harnessed: Δresolve n/a 95% CI [n/a, n/a] over 0 tasks · McNemar exact p=1 (only A 0, only B 0) · Δcost n/a · Δwall n/as · Δtokens n/a
+  cc-ladder@anthropic:claude-haiku-5-5 ablation:ladder-no-review → harnessed: Δresolve n/a 95% CI [n/a, n/a] over 0 tasks · McNemar exact p=1 (only A 0, only B 0) · Δcost n/a · Δwall n/as · Δtokens n/a
+
+Arm comparisons (B − A, unit = task):
+  H1-coding-ladder-vs-haiku: cc/bare@anthropic:claude-haiku-5-5 → cc-ladder/ablation:ladder@anthropic:claude-haiku-5-5: Δresolve +30.0 pts 95% CI [+10.0 pts, +50.0 pts] over 20 tasks · McNemar exact p=0.03125 (only A 0, only B 6) · cost $0.0093 → $0.1570 (ratio 16.7897) · main-model tokens 254508 → 0 · Δwall 42s
+      cost per trial by model: A claude-haiku-5-5 $0.0093 · B claude-haiku-5-5 $0.0106, claude-sonnet-5-5 $0.1124, claude-opus-5-5 $0.0340
+  H2-coding-ladder-vs-sonnet: cc/bare@anthropic:claude-sonnet-5-5 → cc-ladder/ablation:ladder@anthropic:claude-haiku-5-5: Δresolve +5.0 pts 95% CI [-10.0 pts, +20.0 pts] over 20 tasks · McNemar exact p=1 (only A 1, only B 2) · cost $0.0780 → $0.1570 (ratio 2.0115) · main-model tokens 112567 → 0 · Δwall 61s
+      cost per trial by model: A claude-haiku-5-5 $0.0002, claude-sonnet-5-5 $0.0778 · B claude-haiku-5-5 $0.0106, claude-sonnet-5-5 $0.1124, claude-opus-5-5 $0.0340
+  H3-coding-review: cc-ladder/ablation:ladder-no-review@anthropic:claude-haiku-5-5 → cc-ladder/ablation:ladder@anthropic:claude-haiku-5-5: Δresolve +35.0 pts 95% CI [+15.0 pts, +55.0 pts] over 20 tasks · McNemar exact p=0.015625 (only A 0, only B 7) · cost $0.0102 → $0.1570 (ratio 15.4556) · main-model tokens 0 → 0 · Δwall 43s
+      cost per trial by model: A claude-haiku-5-5 $0.0102 · B claude-haiku-5-5 $0.0106, claude-sonnet-5-5 $0.1124, claude-opus-5-5 $0.0340
+  H4-coding-ladder-vs-sonnet-cost: cc/bare@anthropic:claude-sonnet-5-5 → cc-ladder/ablation:ladder@anthropic:claude-haiku-5-5: Δresolve +5.0 pts 95% CI [-10.0 pts, +20.0 pts] over 20 tasks · McNemar exact p=1 (only A 1, only B 2) · cost $0.0780 → $0.1570 (ratio 2.0115) · main-model tokens 112567 → 0 · Δwall 61s
+      cost per trial by model: A claude-haiku-5-5 $0.0002, claude-sonnet-5-5 $0.0778 · B claude-haiku-5-5 $0.0106, claude-sonnet-5-5 $0.1124, claude-opus-5-5 $0.0340
+  H5-coding-review-cost: cc-ladder/ablation:ladder-no-review@anthropic:claude-haiku-5-5 → cc-ladder/ablation:ladder@anthropic:claude-haiku-5-5: Δresolve +35.0 pts 95% CI [+15.0 pts, +55.0 pts] over 20 tasks · McNemar exact p=0.015625 (only A 0, only B 7) · cost $0.0102 → $0.1570 (ratio 15.4556) · main-model tokens 0 → 0 · Δwall 43s
+      cost per trial by model: A claude-haiku-5-5 $0.0102 · B claude-haiku-5-5 $0.0106, claude-sonnet-5-5 $0.1124, claude-opus-5-5 $0.0340
+
+Hypotheses (as registered):
+  H1-coding-ladder-vs-haiku [confirmatory]: SUPPORTED — The ladder resolves more tasks than Haiku alone. (mcnemar-exact, p=0.015625, Holm p=0.015625, estimate +30.0 pts)
+  H2-coding-ladder-vs-sonnet [exploratory]: NOT SUPPORTED — The ladder resolves a different share of tasks than Sonnet alone. (mcnemar-exact, p=1, estimate +5.0 pts)
+  H3-coding-review [exploratory]: SUPPORTED — The reviewer raises the ladder's resolve rate. (mcnemar-exact, p=0.007813, estimate +35.0 pts)
+  H4-coding-ladder-vs-sonnet-cost [exploratory]: NOT SUPPORTED — The ladder costs less per task than Sonnet alone. (paired-bootstrap, estimate +0.0789 USD)
+  H5-coding-review-cost [exploratory]: SUPPORTED — The reviewer changes the ladder's cost per task. (paired-bootstrap, estimate +0.1468 USD)
+
+trials: evals/experiments/results/engine3-ladder-coding-claude-code/trials.jsonl · grades: evals/experiments/results/engine3-ladder-coding-claude-code/grades.jsonl · reproduce: node ts/src/evals/cli.ts lift merge evals/experiments/engine3-ladder-coding-claude-code.json

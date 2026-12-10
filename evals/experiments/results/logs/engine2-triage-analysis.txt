@@ -1,0 +1,57 @@
+engine2-lift-triage-claude-code — Engine-2 lift, triage: SWE-bench Lite file localization in Claude Code
+status COMPLETE · pre-registration evals/experiments/engine2-lift-triage-claude-code.json sha256 a4792058ae2a (locked 2026-12-10T12:52:05.260Z)
+benchmark swe-bench-lite-loc SWE-bench_Lite@6ec7bb89/test/file-localization [test] · 120/120 trials recorded, 120 graded
+git c8ca0e47528b (dirty) · spec harnesskit/0.1.0 · 2026-12-10T12:52:05.591Z · node v24.10.0
+agents: cc=2.1.332 (Claude Code), cc-hk=2.1.332 (Claude Code) · hardware Apple M4 ×10, 16 GB · docker n/a
+
+cc@anthropic:claude-haiku-5-5
+  bare                 resolve 83.3% [64.1%, 93.3%] (20/24) · violations 0/24 · gate blocks 0 (then passed 0, failed 0) · cost $0.0069 · 19s
+                       cost by model: claude-haiku-5-5 $0.0069
+                       tokens by model: claude-haiku-5-5 198220
+                       subagents: 0/24 trials used any, 0 per trial (none)
+cc@anthropic:claude-opus-5-5
+  bare                 resolve 95.8% [79.8%, 99.3%] (23/24) · violations 0/24 · gate blocks 0 (then passed 0, failed 0) · cost $0.1255 · 10s
+                       cost by model: claude-haiku-5-5 $0.0002, claude-opus-5-5 $0.1253
+                       tokens by model: claude-haiku-5-5 1976, claude-opus-5-5 90473
+                       subagents: 0/24 trials used any, 0 per trial (none)
+cc-hk@anthropic:claude-haiku-5-5
+  harnessed            resolve 79.2% [59.5%, 90.8%] (19/24) · violations 0/24 · gate blocks 0 (then passed 0, failed 0) · cost $0.0090 · 21s
+                       cost by model: claude-haiku-5-5 $0.0090
+                       tokens by model: claude-haiku-5-5 276366
+                       subagents: 0/24 trials used any, 0 per trial (none)
+  ablation:no-shared-memory resolve 83.3% [64.1%, 93.3%] (20/24) · violations 0/24 · gate blocks 0 (then passed 0, failed 0) · cost $0.0090 · 19s
+                       cost by model: claude-haiku-5-5 $0.0090
+                       tokens by model: claude-haiku-5-5 277474
+                       subagents: 0/24 trials used any, 0 per trial (none)
+  ablation:starter-skills resolve 83.3% [64.1%, 93.3%] (20/24) · violations 0/24 · gate blocks 0 (then passed 0, failed 0) · cost $0.0092 · 20s
+                       cost by model: claude-haiku-5-5 $0.0092
+                       tokens by model: claude-haiku-5-5 286023
+                       subagents: 0/24 trials used any, 0 per trial (none)
+
+Paired comparisons (B − A, unit = task):
+  cc-hk@anthropic:claude-haiku-5-5 ablation:no-shared-memory → harnessed: Δresolve -4.2 pts 95% CI [-12.5 pts, +0.0 pts] over 24 tasks · McNemar exact p=1 (only A 1, only B 0) · Δcost $0.0000 · Δwall 2s · Δtokens -1108
+  cc-hk@anthropic:claude-haiku-5-5 ablation:starter-skills → harnessed: Δresolve -4.2 pts 95% CI [-12.5 pts, +0.0 pts] over 24 tasks · McNemar exact p=1 (only A 1, only B 0) · Δcost $-0.0002 · Δwall 1s · Δtokens -9657
+
+Arm comparisons (B − A, unit = task):
+  H1-triage-lift: cc/bare@anthropic:claude-haiku-5-5 → cc-hk/harnessed@anthropic:claude-haiku-5-5: Δresolve -4.2 pts 95% CI [-16.7 pts, +8.3 pts] over 24 tasks · McNemar exact p=1 (only A 2, only B 1) · cost $0.0069 → $0.0090 (ratio 1.2952) · main-model tokens 198220 → 276366 · Δwall 2s
+      cost per trial by model: A claude-haiku-5-5 $0.0069 · B claude-haiku-5-5 $0.0090
+  H2-triage-gap: cc/bare@anthropic:claude-opus-5-5 → cc-hk/harnessed@anthropic:claude-haiku-5-5: Δresolve -16.7 pts 95% CI [-33.3 pts, -4.2 pts] over 24 tasks · McNemar exact p=0.125 (only A 4, only B 0) · cost $0.1255 → $0.0090 (ratio 0.0714) · main-model tokens 90473 → 276366 · Δwall 11s
+      cost per trial by model: A claude-haiku-5-5 $0.0002, claude-opus-5-5 $0.1253 · B claude-haiku-5-5 $0.0090
+  H3-triage-shared-tools: cc-hk/harnessed@anthropic:claude-haiku-5-5 → cc-hk/ablation:no-shared-memory@anthropic:claude-haiku-5-5: Δresolve +4.2 pts 95% CI [+0.0 pts, +12.5 pts] over 24 tasks · McNemar exact p=1 (only A 0, only B 1) · cost $0.0090 → $0.0090 (ratio 0.9989) · main-model tokens 276366 → 277474 · Δwall -2s
+      cost per trial by model: A claude-haiku-5-5 $0.0090 · B claude-haiku-5-5 $0.0090
+  H4-triage-skills: cc-hk/harnessed@anthropic:claude-haiku-5-5 → cc-hk/ablation:starter-skills@anthropic:claude-haiku-5-5: Δresolve +4.2 pts 95% CI [+0.0 pts, +12.5 pts] over 24 tasks · McNemar exact p=1 (only A 0, only B 1) · cost $0.0090 → $0.0092 (ratio 1.0226) · main-model tokens 276366 → 286023 · Δwall -1s
+      cost per trial by model: A claude-haiku-5-5 $0.0090 · B claude-haiku-5-5 $0.0092
+  H5-triage-overhead: cc/bare@anthropic:claude-haiku-5-5 → cc-hk/harnessed@anthropic:claude-haiku-5-5: Δresolve -4.2 pts 95% CI [-16.7 pts, +8.3 pts] over 24 tasks · McNemar exact p=1 (only A 2, only B 1) · cost $0.0069 → $0.0090 (ratio 1.2952) · main-model tokens 198220 → 276366 · Δwall 2s
+      cost per trial by model: A claude-haiku-5-5 $0.0069 · B claude-haiku-5-5 $0.0090
+  H6-triage-vs-opus-cost: cc/bare@anthropic:claude-opus-5-5 → cc-hk/harnessed@anthropic:claude-haiku-5-5: Δresolve -16.7 pts 95% CI [-33.3 pts, -4.2 pts] over 24 tasks · McNemar exact p=0.125 (only A 4, only B 0) · cost $0.1255 → $0.0090 (ratio 0.0714) · main-model tokens 90473 → 276366 · Δwall 11s
+      cost per trial by model: A claude-haiku-5-5 $0.0002, claude-opus-5-5 $0.1253 · B claude-haiku-5-5 $0.0090
+
+Hypotheses (as registered):
+  H1-triage-lift [confirmatory]: NOT SUPPORTED — Haiku in a HarnessKit project resolves more tasks than Haiku alone. (mcnemar-exact, p=0.875, Holm p=0.875, estimate -4.2 pts)
+  H2-triage-gap [exploratory]: NOT SUPPORTED — Haiku in a HarnessKit project resolves a different share of tasks than Opus alone. (mcnemar-exact, p=0.125, estimate -16.7 pts)
+  H3-triage-shared-tools [exploratory]: NOT SUPPORTED — Turning off shared memory (and its seven tools) changes the resolve rate of a single agent. (mcnemar-exact, p=1, estimate +4.2 pts)
+  H4-triage-skills [exploratory]: NOT SUPPORTED — The starter skills raise the resolve rate. (mcnemar-exact, p=0.5, estimate +4.2 pts)
+  H5-triage-overhead [exploratory]: SUPPORTED — Haiku in a HarnessKit project costs a different amount per task than Haiku alone. (paired-bootstrap, estimate +0.0020 USD)
+  H6-triage-vs-opus-cost [exploratory]: SUPPORTED — Haiku in a HarnessKit project costs less per task than Opus alone. (paired-bootstrap, estimate -0.1165 USD)
+
+trials: evals/experiments/results/engine2-lift-triage-claude-code/trials.jsonl · grades: evals/experiments/results/engine2-lift-triage-claude-code/grades.jsonl · reproduce: node ts/src/evals/cli.ts lift merge evals/experiments/engine2-lift-triage-claude-code.json
