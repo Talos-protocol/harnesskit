@@ -32,14 +32,60 @@ export type AgentSpec = {
   conditions: ConditionId[];
   /** Extra CLI arguments appended after the defaults (e.g. reasoning effort). Locked with the rest. */
   extra_args?: string[];
+  /**
+   * Run this agent only with these of the experiment's models (default: all of them). Lets one
+   * experiment hold a single-model arm on every model and a mixed arm on its orchestrator only.
+   */
+  models?: string[];
+  /** kind "cli", cli "claude": the models around the session's main model. Applies to every condition alike. */
+  mix?: ModelMix;
+  /** kind "cli": the harness the harnessed condition opens, instead of the benchmark's default (e.g. coding for ClassEval, whose default is multi). */
+  harness?: HarnessHint;
 };
+
+/**
+ * A mixture of Claude models for one Claude Code agent. The session's main
+ * (orchestrator) model is the trial's model; the mix adds the others:
+ *
+ *   workers  subagents the main model may delegate to, each on its own model
+ *            (claude --agents), e.g. Haiku for reading and searching
+ *   advisor  a stronger model the main model consults (Claude Code's
+ *            advisorModel setting), e.g. Sonnet working with an Opus advisor
+ *   effort   the session's effort level (claude --effort)
+ *   policy   one paragraph appended to the system prompt saying when to
+ *            delegate or consult (claude --append-system-prompt)
+ *
+ * Models are written as in `models` ("anthropic:claude-haiku-5-5") or as Claude
+ * Code aliases ("haiku"). Each model's tokens and cost come back separately in
+ * the trial's usage.by_model.
+ */
+export type ModelMix = {
+  effort?: Effort;
+  workers?: Record<string, WorkerSpec>;
+  advisor?: string;
+  policy?: string;
+};
+
+export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
+export const EFFORTS: readonly Effort[] = ["low", "medium", "high", "xhigh", "max"];
+
+/** One subagent in a mix: Claude Code's custom-agent fields. */
+export type WorkerSpec = { model: string; description: string; prompt: string; tools?: string[] };
+
+/** One arm of an experiment: an agent, under one condition, on one model. */
+export type ArmRef = { agent: string; condition: ConditionId; model: string };
 
 export type Hypothesis = {
   id: string;
   statement: string;
-  /** Which agent and which two conditions it compares (B − A). */
-  agent: string;
-  compare: [ConditionId, ConditionId];
+  /** Which agent and which two conditions it compares (B − A), on every model the agent runs. Required unless `arms` is given. */
+  agent?: string;
+  compare?: [ConditionId, ConditionId];
+  /**
+   * Instead of `agent` and `compare`: two arms that may differ in agent, condition and model
+   * (B − A), e.g. Opus alone vs Opus with Haiku workers. Then `agent` and `compare` are left out.
+   */
+  arms?: [ArmRef, ArmRef];
   metric: string;
   direction: "greater" | "less" | "two-sided";
   test: "mcnemar-exact" | "paired-bootstrap";
@@ -105,7 +151,18 @@ export type GuaranteeViolation = { kind: GuaranteeKind; detail: string };
 /** Gate events read from a harnessed trajectory. */
 export type GateEvent = { phase: string; gate: string; blocked: boolean; detail?: string };
 
-export type Usage = { input_tokens: number | null; output_tokens: number | null; cached_input_tokens: number | null; cost_usd: number | null };
+export type Usage = {
+  input_tokens: number | null;
+  output_tokens: number | null;
+  cached_input_tokens: number | null;
+  cost_usd: number | null;
+  /** Per model, where the CLI reports it (Claude Code's modelUsage). Costs are list-price equivalents. */
+  by_model?: Record<string, ModelUsage>;
+  /** Subagents the session spawned, by type (Claude Code's subagent_stats): shows whether a mix's workers were used at all. */
+  subagents?: { spawned: number; failed: number; by_type: Record<string, number> };
+};
+
+export type ModelUsage = { input_tokens: number; output_tokens: number; cache_read_tokens: number; cache_write_tokens: number; cost_usd: number | null };
 
 /** The result of running one agent under one condition on one task. */
 export type AgentRun = {
@@ -177,3 +234,6 @@ export class NotBuiltError extends Error {
     this.name = "NotBuiltError";
   }
 }
+
+/** The models an agent runs with: its own list when it has one, else the experiment's. */
+export const agentModels = (e: Pick<Experiment, "models">, a: Pick<AgentSpec, "models">): string[] => a.models ?? e.models;

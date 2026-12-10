@@ -4,7 +4,7 @@ import { canonicalize } from "../../core/jcs.ts";
 import { EVALS_DIR, repoRel } from "../paths.ts";
 import { gitInfo } from "../provenance.ts";
 import { sha256 } from "../components/types.ts";
-import { ABLATIONS, LOCKED_FIELDS, type Experiment } from "./types.ts";
+import { ABLATIONS, agentModels, EFFORTS, LOCKED_FIELDS, type AgentSpec, type Experiment } from "./types.ts";
 
 /**
  * Pre-registration. The experiment file declares hypotheses, the primary
@@ -44,15 +44,36 @@ export function validateExperiment(e: Experiment): string[] {
     if (a.kind === "embedded" && !a.recipe) p.push(`agent ${a.id}: kind embedded needs recipe`);
     if (!a.conditions?.includes("bare")) p.push(`agent ${a.id}: every agent needs a bare condition (lift is measured against it)`);
     for (const c of a.conditions ?? []) if (c !== "bare" && c !== "harnessed" && !(c.startsWith("ablation:") && ABLATIONS.includes(c.slice(9) as never))) p.push(`agent ${a.id}: unknown condition ${c}`);
+    if (a.models) {
+      if (!a.models.length) p.push(`agent ${a.id}: models, when given, must name at least one model`);
+      for (const m of a.models) if (!(e.models ?? []).includes(m)) p.push(`agent ${a.id}: model ${m} is not in the experiment's models`);
+    }
+    p.push(...mixProblems(a));
   }
+  if (new Set((e.agents ?? []).map((a) => a.id)).size !== (e.agents ?? []).length) p.push("agent ids must be unique");
   if (!e.models?.length) p.push("at least one model is required");
   if (!Number.isInteger(e.trials) || e.trials < 1) p.push("trials must be a positive integer");
   if (!Array.isArray(e.seeds) || e.seeds.length !== e.trials) p.push("seeds must list one seed per trial");
   if (!e.hypotheses?.length) p.push("at least one hypothesis is required");
   for (const h of e.hypotheses ?? []) {
-    const a = e.agents?.find((x) => x.id === h.agent);
-    if (!a) p.push(`hypothesis ${h.id}: unknown agent ${h.agent}`);
-    else for (const c of h.compare ?? []) if (!a.conditions.includes(c)) p.push(`hypothesis ${h.id}: agent ${h.agent} has no condition ${c}`);
+    if (h.arms) {
+      if (h.arms.length !== 2) p.push(`hypothesis ${h.id}: arms must name exactly two arms`);
+      for (const x of h.arms) {
+        const a = e.agents?.find((y) => y.id === x.agent);
+        if (!a) p.push(`hypothesis ${h.id}: unknown agent ${x.agent}`);
+        else {
+          if (!a.conditions.includes(x.condition)) p.push(`hypothesis ${h.id}: agent ${x.agent} has no condition ${x.condition}`);
+          if (!agentModels(e, a).includes(x.model)) p.push(`hypothesis ${h.id}: agent ${x.agent} does not run model ${x.model}`);
+        }
+      }
+      if (h.arms.length === 2 && JSON.stringify(h.arms[0]) === JSON.stringify(h.arms[1])) p.push(`hypothesis ${h.id}: the two arms are the same`);
+      if (h.agent !== undefined || h.compare !== undefined) p.push(`hypothesis ${h.id}: give either arms or agent + compare, not both`);
+    } else {
+      const a = e.agents?.find((x) => x.id === h.agent);
+      if (!a) p.push(`hypothesis ${h.id}: unknown agent ${h.agent}`);
+      else if (!h.compare || h.compare.length !== 2) p.push(`hypothesis ${h.id}: compare must name two conditions`);
+      else for (const c of h.compare) if (!a.conditions.includes(c)) p.push(`hypothesis ${h.id}: agent ${h.agent} has no condition ${c}`);
+    }
     if (!(h.alpha > 0 && h.alpha < 1)) p.push(`hypothesis ${h.id}: alpha must be in (0, 1)`);
   }
   if (!e.hypotheses?.some((h) => h.confirmatory)) p.push("at least one confirmatory hypothesis is required");
@@ -103,4 +124,20 @@ export function ensureLock(e: Experiment, file: string, resultsRoot?: string): L
   mkdirSync(dirname(p), { recursive: true });
   writeFileSync(p, JSON.stringify(lock, null, 2) + "\n", { flag: "wx" });
   return lock;
+}
+
+/** A model mix is for Claude Code agents only, and every worker needs a model, a description and a prompt. */
+function mixProblems(a: AgentSpec): string[] {
+  const m = a.mix;
+  if (!m) return [];
+  const p: string[] = [];
+  if (a.kind !== "cli" || a.cli !== "claude") p.push(`agent ${a.id}: mix is supported for kind cli, cli claude only`);
+  if (m.effort !== undefined && !EFFORTS.includes(m.effort)) p.push(`agent ${a.id}: mix.effort must be one of ${EFFORTS.join(", ")}`);
+  if (!m.workers && !m.advisor && !m.effort && !m.policy) p.push(`agent ${a.id}: mix is empty`);
+  for (const [name, w] of Object.entries(m.workers ?? {})) {
+    if (!/^[a-z][a-z0-9-]*$/.test(name)) p.push(`agent ${a.id}: worker name ${name} must be kebab-case`);
+    if (!w.model || !w.description || !w.prompt) p.push(`agent ${a.id}: worker ${name} needs model, description and prompt`);
+  }
+  if (m.advisor !== undefined && !m.advisor) p.push(`agent ${a.id}: mix.advisor must name a model`);
+  return p;
 }

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { FileJournalStore } from "../../../durable/journal.ts";
 import { applyChanges, planInit } from "../../../hosts/index.ts";
 import { REPO_ROOT, repoRel } from "../../paths.ts";
-import { NotBuiltError, type AgentRunner, type CliName, type ConditionId, type GateEvent, type HarnessHint, type Usage } from "../types.ts";
+import { NotBuiltError, type AgentRunner, type CliName, type ConditionId, type GateEvent, type HarnessHint, type ModelMix, type ModelUsage, type Usage } from "../types.ts";
 
 /**
  * Agent kind (b): headless CLI agents.
@@ -38,6 +38,8 @@ export type CliSpec = {
   parse(stdout: string): { usage: Usage; final_text: string };
   /** Model id as the CLI expects it (provider prefix dropped). */
   model(m: string): string;
+  /** Arguments for a model mix (placed before the prompt); absent when the CLI cannot mix models. */
+  mixArgs?(mix: ModelMix): string[];
 };
 
 const NO_USAGE: Usage = { input_tokens: null, output_tokens: null, cached_input_tokens: null, cost_usd: null };
@@ -96,6 +98,55 @@ function gateEvents(workspace: string): GateEvent[] {
     }
   }
   return out;
+}
+
+/** Claude Code arguments for a model mix. Model names lose their provider prefix ("anthropic:claude-haiku-5-5" → "claude-haiku-5-5"). */
+export function claudeMixArgs(mix: ModelMix): string[] {
+  const out: string[] = [];
+  if (mix.effort) out.push("--effort", mix.effort);
+  if (mix.workers && Object.keys(mix.workers).length) {
+    const agents: Record<string, Record<string, unknown>> = {};
+    for (const [name, w] of Object.entries(mix.workers)) agents[name] = { description: w.description, prompt: w.prompt, model: dropProvider(w.model), ...(w.tools ? { tools: w.tools } : {}) };
+    out.push("--agents", JSON.stringify(agents));
+  }
+  if (mix.advisor) out.push("--settings", JSON.stringify({ advisorModel: dropProvider(mix.advisor) }));
+  if (mix.policy) out.push("--append-system-prompt", mix.policy);
+  return out;
+}
+
+/**
+ * Usage from Claude Code's result event. With modelUsage (every model the session used: main,
+ * subagents, advisor and Claude Code's own small background calls), totals are summed over models
+ * and input counts cache reads and writes, as Codex's input_tokens does; cached_input_tokens is the
+ * cache-read share. Without it, the top-level usage (main model only) is used as before.
+ */
+export function claudeUsage(res: Record<string, unknown>): Usage {
+  const cost = typeof res["total_cost_usd"] === "number" ? (res["total_cost_usd"] as number) : null;
+  const mu = res["modelUsage"] as Record<string, Record<string, unknown>> | undefined;
+  if (mu && Object.keys(mu).length) {
+    const by_model: Record<string, ModelUsage> = {};
+    let input = 0, output = 0, cached = 0;
+    for (const [model, v] of Object.entries(mu)) {
+      const n = (k: string) => (typeof v[k] === "number" ? (v[k] as number) : 0);
+      const m: ModelUsage = { input_tokens: n("inputTokens"), output_tokens: n("outputTokens"), cache_read_tokens: n("cacheReadInputTokens"), cache_write_tokens: n("cacheCreationInputTokens"), cost_usd: typeof v["costUSD"] === "number" ? (v["costUSD"] as number) : null };
+      by_model[model] = m;
+      input += m.input_tokens + m.cache_read_tokens + m.cache_write_tokens;
+      output += m.output_tokens;
+      cached += m.cache_read_tokens;
+    }
+    return { input_tokens: input, output_tokens: output, cached_input_tokens: cached, cost_usd: cost, by_model, ...subagentStats(res) };
+  }
+  const u = (res["usage"] ?? {}) as Record<string, number>;
+  return { input_tokens: u["input_tokens"] ?? null, output_tokens: u["output_tokens"] ?? null, cached_input_tokens: u["cache_read_input_tokens"] ?? null, cost_usd: cost };
+}
+
+function subagentStats(res: Record<string, unknown>): Pick<Usage, "subagents"> {
+  const st = res["subagent_stats"] as Record<string, unknown> | undefined;
+  if (!st || typeof st["spawned"] !== "number") return {};
+  const by = (st["by_type"] ?? {}) as Record<string, unknown>;
+  const by_type: Record<string, number> = {};
+  for (const [k, v] of Object.entries(by)) if (typeof v === "number") by_type[k] = v;
+  return { subagents: { spawned: st["spawned"] as number, failed: typeof st["failed"] === "number" ? (st["failed"] as number) : 0, by_type } };
 }
 
 export const CLIS: Record<CliName, CliSpec> = {
@@ -169,15 +220,12 @@ export const CLIS: Record<CliName, CliSpec> = {
       out[i + 1] = extra[extra.indexOf("--mcp-config") + 1]!;
       return out;
     },
+    mixArgs: (mix) => claudeMixArgs(mix),
     parse(stdout) {
       // claude -p --output-format stream-json: the last {"type":"result"} carries usage, total_cost_usd and result.
       const res = jsonLines(stdout).filter((e) => e["type"] === "result").at(-1);
       if (!res) return { usage: NO_USAGE, final_text: "" };
-      const u = (res["usage"] ?? {}) as Record<string, number>;
-      return {
-        usage: { input_tokens: u["input_tokens"] ?? null, output_tokens: u["output_tokens"] ?? null, cached_input_tokens: u["cache_read_input_tokens"] ?? null, cost_usd: typeof res["total_cost_usd"] === "number" ? (res["total_cost_usd"] as number) : null },
-        final_text: String(res["result"] ?? ""),
-      };
+      return { usage: claudeUsage(res), final_text: String(res["result"] ?? "") };
     },
   },
   agy: {
@@ -200,16 +248,19 @@ export class CliAgent implements AgentRunner {
   readonly id: string;
   readonly spec: CliSpec;
   private readonly extra: string[];
+  private readonly mix: ModelMix | undefined;
 
-  constructor(opts: { id: string; cli: CliName; extraArgs?: string[]; bin?: string }) {
+  constructor(opts: { id: string; cli: CliName; extraArgs?: string[]; bin?: string; mix?: ModelMix }) {
     this.id = opts.id;
     this.spec = { ...CLIS[opts.cli], ...(opts.bin ? { bin: opts.bin } : {}) };
     this.extra = opts.extraArgs ?? [];
+    this.mix = opts.mix;
   }
 
   async check(condition: ConditionId, _model: string): Promise<void> {
     if (condition === "harnessed") this.spec.harnessArgs({ workspace: "", runDir: "" });
     else if (condition !== "bare") throw new NotBuiltError(`${condition}: ablations apply to HarnessKit components and need the harnessed (MCP) path, which is not built yet`);
+    if (this.mix && !this.spec.mixArgs) throw new NotBuiltError(`${this.spec.name}: model mixes are built for Claude Code only`);
     if ((await this.version()) === null) throw new NotBuiltError(`${this.spec.bin} is not installed or not on PATH`);
   }
 
@@ -226,6 +277,8 @@ export class CliAgent implements AgentRunner {
     if (harnessed && !opts.harness) throw new NotBuiltError(`harnessed: the benchmark names no harness for its tasks (Benchmark.harnessFor)`);
     const prompt = harnessed ? harnessPrompt(opts.task.prompt, opts.harness!) : opts.task.prompt;
     const args = [...this.spec.bareArgs({ prompt, model, workspace: opts.workspace, runDir: opts.runDir }), ...this.extra];
+    // The mix goes in before the prompt in both conditions, so bare and harnessed differ only by HarnessKit.
+    if (this.mix) args.splice(args.indexOf(prompt), 0, ...this.spec.mixArgs!(this.mix));
     if (harnessed) {
       const extra = this.spec.harnessArgs({ workspace: opts.workspace, runDir: opts.runDir });
       installHarness(opts.workspace, this.spec.name, opts.harness!);
