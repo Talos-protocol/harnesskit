@@ -1,11 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { canonicalize } from "../../core/jcs.ts";
+import { antigravityTier, canonicalize, claudeModel, sha256 } from "../util.ts";
 import { EVALS_DIR, repoRel } from "../paths.ts";
 import { gitInfo } from "../provenance.ts";
-import { sha256 } from "../components/types.ts";
 import { ABLATIONS, agentModels, EFFORTS, LOCKED_FIELDS, type AgentSpec, type Experiment } from "./types.ts";
-import { antigravityTier, claudeModel } from "../../hosts/delegates.ts";
 
 /**
  * Pre-registration. The experiment file declares hypotheses, the primary
@@ -43,6 +41,10 @@ export function validateExperiment(e: Experiment): string[] {
   for (const a of e.agents ?? []) {
     if (a.kind === "cli" && !a.cli) p.push(`agent ${a.id}: kind cli needs cli (codex | claude | agy)`);
     if (a.kind === "embedded" && !a.recipe) p.push(`agent ${a.id}: kind embedded needs recipe`);
+    if (a.engine && a.kind !== "engine") p.push(`agent ${a.id}: engine settings need kind engine`);
+    if (a.host_engine && a.kind !== "cli") p.push(`agent ${a.id}: host_engine applies to kind cli`);
+    if (a.host_engine === "rust" && a.cli === "agy") p.push(`agent ${a.id}: the Rust host engine is wired for codex and claude, not agy`);
+    if (a.kind === "engine" && (a.engine?.plan || a.engine?.review) && !a.engine.advisor) p.push(`agent ${a.id}: engine plan and review need an advisor model`);
     // An agent without bare (e.g. a routed harness whose bare arm would repeat another agent's) can only be compared through arms.
     if (!a.conditions?.includes("bare") && (e.hypotheses ?? []).some((h) => !h.arms && h.agent === a.id)) p.push(`agent ${a.id}: has no bare condition, so its hypotheses must compare arms (lift is measured against a bare arm)`);
     for (const c of a.conditions ?? []) if (c !== "bare" && c !== "harnessed" && !(c.startsWith("ablation:") && ABLATIONS.includes(c.slice(9) as never))) p.push(`agent ${a.id}: unknown condition ${c}`);

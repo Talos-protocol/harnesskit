@@ -1,22 +1,22 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { FileJournalStore } from "../../../durable/journal.ts";
-import { applyChanges, planInit } from "../../../hosts/index.ts";
-import { REPO_ROOT, repoRel } from "../../paths.ts";
-import { NotBuiltError, type AgentRunner, type CliName, type ConditionId, type GateEvent, type HarnessHint, type ModelMix, type ModelUsage, type Usage } from "../types.ts";
+import { repoRel } from "../../paths.ts";
+import { harnessBinary } from "../../../harness/transport.ts";
+import { readJournal } from "../../util.ts";
+import { ENGINE_ABLATIONS, NotBuiltError, type AgentRunner, type CliName, type ConditionId, type GateEvent, type HarnessHint, type ModelMix, type ModelUsage, type Usage } from "../types.ts";
 
 /**
  * Agent kind (b): headless CLI agents.
  *
  *   bare       the CLI alone in the task workspace, with the user's own config,
  *              MCP servers and rules switched off where the CLI allows it.
- *   harnessed  the same CLI with HarnessKit installed in the task workspace the
- *              way `harnesskit init --agent <cli>` installs it for a user:
- *              the MCP server, the pre-tool hook, the compiled skills and the
- *              AGENTS.md block. The prompt adds one line naming the harness to
- *              open (as a user would ask). Gate verdicts come from the harness
- *              journal in the workspace. Codex, Claude Code and Antigravity (agy).
+ *   harnessed  the same CLI with the HarnessKit engine as its MCP server
+ *              (`harnesskit mcp`, the Rust engine in host mode), as a user's
+ *              project gets it from `harnesskit init --agent <cli>`. The prompt adds
+ *              one line: call hk_start first, finish with the harness's finish tool.
+ *              Check verdicts come from the run's journal in the workspace.
+ *              Codex and Claude Code.
  *
  * Every run writes the raw event stream (stdout) and stderr into the trial's
  * run dir; those files are the trajectory. Token counts are parsed from the
@@ -29,8 +29,8 @@ export type CliSpec = {
   versionArgs: string[];
   /** Arguments for a bare, non-interactive run. */
   bareArgs(o: { prompt: string; model: string; workspace: string; runDir: string }): string[];
-  /** Arguments that add the HarnessKit MCP server; inserted before the prompt. */
-  harnessArgs(o: { workspace: string; runDir: string }): string[];
+  /** Arguments that add the HarnessKit MCP server (`server`: the command that starts it); inserted before the prompt. */
+  harnessArgs(o: { workspace: string; runDir: string; server: McpServer }): string[];
   /** Put `extra` into `args` (default: just before the prompt, the last argument). */
   insertHarness?(args: string[], extra: string[], prompt: string): string[];
   /** Usage and final message from the captured stdout; `error` when the CLI exited 0 but reported a failed run. */
@@ -40,6 +40,17 @@ export type CliSpec = {
   /** Arguments for a model mix (placed before the prompt); absent when the CLI cannot mix models. */
   mixArgs?(mix: ModelMix): string[];
 };
+
+/** The command that starts a HarnessKit MCP server. */
+export type McpServer = { command: string; args: string[] };
+
+/** The Rust engine's preset for a benchmark's harness. */
+export const RUST_PRESET: Record<string, string> = { coding: "solve", triage: "locate", research: "answer", data: "analyze" };
+
+/** The one line a user would add with the Rust host engine. */
+export function rustHarnessPrompt(prompt: string): string {
+  return `${prompt}\n\nUse the HarnessKit tools for this task: call hk_start first (it returns the context it gathered for this task), and finish by calling the harness's finish tool, which checks your result and tells you what to fix.`;
+}
 
 const NO_USAGE: Usage = { input_tokens: null, output_tokens: null, cached_input_tokens: null, cost_usd: null };
 const dropProvider = (m: string) => (m.includes(":") ? m.slice(m.indexOf(":") + 1) : m);
@@ -58,29 +69,41 @@ function jsonLines(stdout: string): Record<string, unknown>[] {
   return out;
 }
 
-/** This checkout's CLI entry: what the harnessed condition installs as the MCP server and hook. */
-const HARNESSKIT_CLI = join(REPO_ROOT, "cli", "src", "index.ts");
-
-/** The one line a user would add: which harness to open, with its input. */
-export function harnessPrompt(prompt: string, h: HarnessHint): string {
-  // Only the coding harness takes the task as free text; the others' inputs are complete as given
-  // (their hk_open schemas reject unknown fields).
-  if (h.name === "coding") {
-    const input = JSON.stringify({ task: "<the task above, verbatim>", ...h.input });
-    return `${prompt}\n\nUse HarnessKit for this task: call hk_open with {"harness":"coding","input":${input}} (put the full task text in "task"), then follow hk_status and the harness's skills until the run succeeds.`;
-  }
-  return `${prompt}\n\nUse HarnessKit for this task: call hk_open with {"harness":${JSON.stringify(h.name)},"input":${JSON.stringify(h.input)}}, then follow hk_status and the harness's skills until the run succeeds.`;
-}
+/** `harnesskit init` in a task workspace, as a user runs it, with the condition's variant. */
+/** The ladder's conditions: the fixed ladder (engine-3) and the conductor that learns (engine-4). */
+const LADDER_CONDITIONS: readonly string[] = ["ablation:ladder", "ablation:ladder-no-review", "ablation:conductor", "ablation:conductor-cold", "ablation:conductor-warmup"];
 
 /**
- * Install HarnessKit for `cli` in the workspace, as `harnesskit init --agent` does for a user.
- * Claude Code gets subagents for HarnessKit's smaller-model phases only when the mix routes them
- * (`mix.route`); otherwise none, so a single-model arm stays single-model.
+ * Where a learning conductor keeps its experience across trials: one store per kind of task under
+ * HK_EVAL_EXPERIENCE_DIR (the warm-up and the test round share it). The cold arm keeps each trial's
+ * own store, so it decides on priors alone.
  */
-function installHarness(workspace: string, cli: CliName, h: HarnessHint, route: ModelMix["route"]): void {
-  const host = cli === "claude" ? "claude-code" : cli === "agy" ? "antigravity" : "codex";
-  const plan = planInit({ root: workspace, hosts: [host], harnesses: [h.name], launcher: { command: process.execPath, args: [HARNESSKIT_CLI] }, delegates: { ...(route ?? {}) } });
-  applyChanges(workspace, plan.changes);
+export function experienceDir(condition: ConditionId, preset: string, seed = 1): string | undefined {
+  const root = process.env["HK_EVAL_EXPERIENCE_DIR"];
+  if (!root || !(condition === "ablation:conductor" || condition === "ablation:conductor-warmup")) return undefined;
+  // Independent replicates: each seed of the test round learns in its own copy of the warm-up's store.
+  if (process.env["HK_EVAL_EXPERIENCE_SEEDED"] === "1" && condition === "ablation:conductor") return join(root, `seed-${seed}`, preset);
+  return join(root, preset);
+}
+
+export function installProject(workspace: string, cli: CliName, condition: ConditionId, runDir: string, memoryPath?: string): void {
+  const bin = harnessBinary();
+  const agent = cli === "claude" ? "claude-code" : "codex";
+  const args = ["init", "--agent", agent, "--launcher", bin, ...(condition === "ablation:starter-skills" ? ["--starter-skills"] : [])];
+  const r = spawnSync(bin, args, { cwd: workspace, encoding: "utf8", env: { ...process.env, HARNESSKIT_LAUNCHER: bin } });
+  writeFileSync(join(runDir, "init.txt"), `${bin} ${args.join(" ")}\n${r.stdout}${r.stderr}`);
+  if (r.status !== 0) throw new Error(`harnesskit init failed in ${workspace}: ${r.stderr || r.stdout}`);
+  if (condition === "ablation:no-shared-memory") {
+    const cfg = join(workspace, "harnesskit.toml");
+    writeFileSync(cfg, readFileSync(cfg, "utf8").replace(/^mode = "shared".*$/m, 'mode = "run"'));
+  }
+  if (memoryPath) {
+    mkdirSync(memoryPath, { recursive: true });
+    const cfg = join(workspace, "harnesskit.toml");
+    const text = readFileSync(cfg, "utf8");
+    const line = `path = ${JSON.stringify(memoryPath)}`;
+    writeFileSync(cfg, /^path = ".harness\/memory".*$/m.test(text) ? text.replace(/^path = ".harness\/memory".*$/m, line) : text.replace(/^mode = "shared".*$/m, (m) => `${m}\n${line}`));
+  }
 }
 
 /** Gate verdicts from the harness journals in the workspace, in order. */
@@ -91,7 +114,7 @@ function gateEvents(workspace: string): GateEvent[] {
   for (const id of readdirSync(runs).sort()) {
     const j = join(runs, id, "journal.jsonl");
     if (!existsSync(j)) continue;
-    for (const e of new FileJournalStore(j).load()) {
+    for (const e of readJournal(j)) {
       if (e.type !== "verify.result" || typeof e.data["gate"] !== "string") continue;
       out.push({ phase: String(e.data["phase"] ?? ""), gate: e.data["gate"] as string, blocked: e.data["pass"] !== true });
     }
@@ -245,13 +268,13 @@ export const CLIS: Record<CliName, CliSpec> = {
       join(runDir, "last-message.txt"),
       prompt,
     ],
-    harnessArgs: ({ workspace }) => [
+    harnessArgs: ({ server }) => [
       // Task workspaces are not trusted Codex projects, so the MCP server comes in as -c overrides
       // and project hooks need the trust bypass. The server runs from this checkout.
       "-c",
-      `mcp_servers.harnesskit.command=${JSON.stringify(process.execPath)}`,
+      `mcp_servers.harnesskit.command=${JSON.stringify(server.command)}`,
       "-c",
-      `mcp_servers.harnesskit.args=${JSON.stringify([HARNESSKIT_CLI, "serve", "--stdio", "--root", workspace])}`,
+      `mcp_servers.harnesskit.args=${JSON.stringify(server.args)}`,
       "-c",
       "mcp_servers.harnesskit.startup_timeout_sec=60",
       "--dangerously-bypass-hook-trust",
@@ -260,7 +283,11 @@ export const CLIS: Record<CliName, CliSpec> = {
       // codex exec --json: {"type":"turn.completed","usage":{"input_tokens","cached_input_tokens","output_tokens"}}
       let input = 0, output = 0, cached = 0, seen = false;
       let final = "";
+      let failed: string | undefined;
       for (const ev of jsonLines(stdout)) {
+        // A failed turn (usage limit, model error) is reported in the stream, not on stderr.
+        if (ev["type"] === "turn.failed") failed = String((ev["error"] as Record<string, unknown> | undefined)?.["message"] ?? "codex turn failed");
+        else if (ev["type"] === "error" && typeof ev["message"] === "string" && !failed) failed = ev["message"] as string;
         const u = ev["usage"] as Record<string, number> | undefined;
         if (ev["type"] === "turn.completed" && u) {
           seen = true;
@@ -271,7 +298,7 @@ export const CLIS: Record<CliName, CliSpec> = {
         const item = ev["item"] as Record<string, unknown> | undefined;
         if (ev["type"] === "item.completed" && item && (item["type"] === "agent_message" || item["item_type"] === "assistant_message")) final = String(item["text"] ?? final);
       }
-      return { usage: seen ? { input_tokens: input, output_tokens: output, cached_input_tokens: cached, cost_usd: null } : NO_USAGE, final_text: final };
+      return { usage: seen ? { input_tokens: input, output_tokens: output, cached_input_tokens: cached, cost_usd: null } : NO_USAGE, final_text: final, ...(failed ? { error: failed } : {}) };
     },
   },
   claude: {
@@ -282,10 +309,7 @@ export const CLIS: Record<CliName, CliSpec> = {
     bareArgs: ({ prompt, model }) => ["-p", prompt, "--output-format", "stream-json", "--verbose", "--model", model, "--permission-mode", "bypassPermissions", "--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}', "--setting-sources", "project"],
     // Strict MCP config: the HarnessKit server replaces the empty one, so the user's own servers stay off in
     // both conditions. Hooks come from the workspace's .claude/settings.json (--setting-sources project).
-    harnessArgs: ({ workspace }) => [
-      "--mcp-config",
-      JSON.stringify({ mcpServers: { harnesskit: { type: "stdio", command: process.execPath, args: [HARNESSKIT_CLI, "serve", "--stdio", "--root", workspace] } } }),
-    ],
+    harnessArgs: ({ server }) => ["--mcp-config", JSON.stringify({ mcpServers: { harnesskit: { type: "stdio", command: server.command, args: server.args } } })],
     insertHarness: (args, extra) => {
       const out = [...args];
       const i = out.indexOf("--mcp-config");
@@ -298,7 +322,9 @@ export const CLIS: Record<CliName, CliSpec> = {
       // claude -p --output-format stream-json: the last {"type":"result"} carries usage, total_cost_usd and result.
       const res = jsonLines(stdout).filter((e) => e["type"] === "result").at(-1);
       if (!res) return { usage: NO_USAGE, final_text: "" };
-      return { usage: claudeUsage(res), final_text: String(res["result"] ?? "") };
+      // An errored session (a usage limit, an API error) says so in its result event.
+      const failed = res["is_error"] === true ? String(res["result"] ?? res["subtype"] ?? "claude session failed") : undefined;
+      return { usage: claudeUsage(res), final_text: String(res["result"] ?? ""), ...(failed ? { error: failed } : {}) };
     },
   },
   agy: {
@@ -325,19 +351,89 @@ export class CliAgent implements AgentRunner {
   readonly spec: CliSpec;
   private readonly extra: string[];
   private readonly mix: ModelMix | undefined;
+  readonly hostEngine: "rust";
 
-  constructor(opts: { id: string; cli: CliName; extraArgs?: string[]; bin?: string; mix?: ModelMix }) {
+  constructor(opts: { id: string; cli: CliName; extraArgs?: string[]; bin?: string; mix?: ModelMix; hostEngine?: string }) {
+    if (opts.hostEngine && opts.hostEngine !== "rust") throw new NotBuiltError(`${opts.id}: host_engine "${opts.hostEngine}": the TypeScript harness was retired; the host engine is the Rust engine ("rust")`);
     this.id = opts.id;
     this.spec = { ...CLIS[opts.cli], ...(opts.bin ? { bin: opts.bin } : {}) };
     this.extra = opts.extraArgs ?? [];
     this.mix = opts.mix;
+    this.hostEngine = "rust";
+  }
+
+  /** The MCP server the harnessed condition starts, and the prompt line that goes with it. */
+  harnessFor(o: { workspace: string; runDir: string; task: { id: string; prompt: string }; condition: ConditionId; seed: number; model: string; harness: HarnessHint }): { server: McpServer; prompt: string } {
+    const preset = RUST_PRESET[o.harness.name] ?? o.harness.name;
+    const taskFile = join(o.runDir, "task.txt");
+    writeFileSync(taskFile, o.task.prompt);
+    const runId = `lift-${o.task.id}-${o.condition}-s${o.seed}`.replace(/[^\w.-]+/g, "_");
+    const memory = o.condition === "ablation:no-shared-memory" ? ["--memory", "run"] : [];
+    return { server: { command: harnessBinary(), args: ["mcp", "--harness", preset, "--root", o.workspace, "--task-file", taskFile, "--run-id", runId, "--model", o.model, ...memory] }, prompt: rustHarnessPrompt(o.task.prompt) };
   }
 
   async check(condition: ConditionId, _model: string): Promise<void> {
-    if (condition === "harnessed") this.spec.harnessArgs({ workspace: "", runDir: "" });
+    if (condition === "harnessed" || ENGINE_ABLATIONS.includes(condition.slice("ablation:".length) as never)) {
+      if (this.spec.name === "agy") throw new NotBuiltError("the Rust host engine is wired for codex and claude, not agy");
+      try {
+        harnessBinary();
+      } catch (e) {
+        throw new NotBuiltError(e instanceof Error ? e.message : String(e));
+      }
+      this.spec.harnessArgs({ workspace: "", runDir: "", server: { command: "", args: [] } });
+    }
     else if (condition !== "bare") throw new NotBuiltError(`${condition}: ablations apply to HarnessKit components and need the harnessed (MCP) path, which is not built yet`);
     if (this.mix && !this.spec.mixArgs) throw new NotBuiltError(`${this.spec.name}: model mixes are built for Claude Code and Antigravity only`);
     if ((await this.version()) === null) throw new NotBuiltError(`${this.spec.bin} is not installed or not on PATH`);
+  }
+
+  /** The model ladder: `harnesskit run --agent claude-code` in the prepared workspace, starting at the trial's model. */
+  private async runLadder(opts: Parameters<AgentRunner["run"]>[0], model: string) {
+    const bin = harnessBinary();
+    const preset = RUST_PRESET[opts.harness!.name] ?? opts.harness!.name;
+    const taskFile = join(opts.runDir, "task.txt");
+    writeFileSync(taskFile, opts.task.prompt);
+    const id = `ladder-${opts.task.id}-${opts.condition.slice(9)}-s${opts.seed}`.replace(/[^\w.-]+/g, "_");
+    const tiers = [model, "claude-sonnet-5-5", "claude-opus-5-5"].filter((m, i, a) => a.indexOf(m) === i).map((m) => `${m}@${this.mix?.effort ?? "medium"}`);
+    const verifier = opts.condition === "ablation:ladder-no-review" ? "none" : `claude-sonnet-5-5@${this.mix?.effort ?? "medium"}`;
+    const args = ["run", "--agent", "claude-code", "--harness", preset, "--task-file", taskFile, "--run-id", id, "--ladder", tiers.join(","), "--verifier", verifier];
+    // Engine-3's fixed ladder: no learning, no routing. The conductor routes and learns; the warm-up
+    // audits more of what it accepts, to calibrate its checks faster.
+    if (opts.condition === "ablation:ladder" || opts.condition === "ablation:ladder-no-review") args.push("--no-route", "--no-learn");
+    else args.push("--audit", opts.condition === "ablation:conductor-warmup" ? "0.3" : "0.1");
+    const env = { ...process.env, HARNESSKIT_CLAUDE: this.spec.bin, HARNESSKIT_CLAUDE_ARGS: JSON.stringify(this.extra) };
+    delete (env as Record<string, string | undefined>)["HK_ESCALATED"];
+    const started = performance.now();
+    const r = await new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve) => {
+      const child = spawn(bin, args, { cwd: opts.workspace, env, stdio: ["ignore", "pipe", "pipe"] });
+      let stdout = "";
+      let stderr = "";
+      const timer = setTimeout(() => child.kill("SIGTERM"), opts.timeoutMs * 3);
+      child.stdout.on("data", (d: Buffer) => (stdout += d.toString()));
+      child.stderr.on("data", (d: Buffer) => (stderr += d.toString()));
+      child.on("close", (code) => (clearTimeout(timer), resolve({ code, stdout, stderr })));
+    });
+    writeFileSync(join(opts.runDir, "ladder.json"), r.stdout);
+    writeFileSync(join(opts.runDir, "stderr.txt"), r.stderr);
+    let rec: Record<string, any> = {};
+    try {
+      rec = JSON.parse(r.stdout) as Record<string, any>;
+    } catch {
+      /* the ladder failed before writing its record */
+    }
+    const attempts = (rec["attempts"] ?? []) as Record<string, any>[];
+    const last = attempts.at(-1);
+    const refused = attempts.some((a) => a["session"]?.["refused"]);
+    return {
+      usage: ladderUsage(rec),
+      wall_ms: Math.round(performance.now() - started),
+      exit: `exit ${r.code}`,
+      ...(r.code !== 0 || !last ? { error: `harnesskit ladder exited ${r.code}: ${r.stderr.slice(-500)}` } : refused ? { error: "usage limit reached" } : {}),
+      final_text: String(last?.["session"]?.["final_text"] ?? ""),
+      trajectory: [repoRel(join(opts.runDir, "ladder.json"))],
+      gate_events: gateEvents(opts.workspace),
+      agent_version: await this.version(),
+    };
   }
 
   async version(): Promise<string | null> {
@@ -348,22 +444,29 @@ export class CliAgent implements AgentRunner {
   async run(opts: Parameters<AgentRunner["run"]>[0]) {
     mkdirSync(opts.runDir, { recursive: true });
     const model = this.spec.model(opts.model);
-    const harnessed = opts.condition === "harnessed";
-    if (!harnessed && opts.condition !== "bare") throw new NotBuiltError(`${opts.condition} not supported for CLI agents yet`);
+    const harnessed = opts.condition === "harnessed" || (opts.condition.startsWith("ablation:") && ENGINE_ABLATIONS.includes(opts.condition.slice("ablation:".length) as never));
+    if (!harnessed && opts.condition !== "bare") throw new NotBuiltError(`${opts.condition} not supported for CLI agents`);
     if (harnessed && !opts.harness) throw new NotBuiltError(`harnessed: the benchmark names no harness for its tasks (Benchmark.harnessFor)`);
-    const prompt = harnessed ? harnessPrompt(opts.task.prompt, opts.harness!) : opts.task.prompt;
+    mkdirSync(opts.runDir, { recursive: true });
+    const h = harnessed ? this.harnessFor({ workspace: opts.workspace, runDir: opts.runDir, task: opts.task, condition: opts.condition, seed: opts.seed, model: opts.model, harness: opts.harness! }) : undefined;
+    const prompt = h ? h.prompt : opts.task.prompt;
     const args = [...this.spec.bareArgs({ prompt, model, workspace: opts.workspace, runDir: opts.runDir }), ...this.extra];
     // The mix goes in before the prompt in both conditions, so bare and harnessed differ only by HarnessKit.
     if (this.mix) args.splice(args.indexOf(prompt), 0, ...this.spec.mixArgs!(this.mix));
     if (harnessed) {
-      const extra = this.spec.harnessArgs({ workspace: opts.workspace, runDir: opts.runDir });
-      installHarness(opts.workspace, this.spec.name, opts.harness!, this.mix?.route);
+      // The project as `harnesskit init --agent <cli>` sets it up for a user: config, native hooks
+      // (policy, claims, memory at session start and on each prompt), shared memory, skills.
+      installProject(opts.workspace, this.spec.name, opts.condition, opts.runDir, experienceDir(opts.condition, RUST_PRESET[opts.harness!.name] ?? opts.harness!.name, opts.seed));
+      const extra = this.spec.harnessArgs({ workspace: opts.workspace, runDir: opts.runDir, server: h!.server });
       if (this.spec.insertHarness) args.splice(0, args.length, ...this.spec.insertHarness(args, extra, prompt));
       // Default: options go before the prompt, which is the last argument.
       else args.splice(args.lastIndexOf(prompt), 0, ...extra);
     }
+    if (LADDER_CONDITIONS.includes(opts.condition)) return this.runLadder(opts, model);
     const started = performance.now();
     const { code, stdout, stderr, timedOut } = await runProcess(this.spec.bin, args, opts.workspace, opts.timeoutMs);
+    // The Rust engine lands an unreported result when the agent's session ends; give the server a moment to write it.
+    if (harnessed) await waitForResult(opts.workspace, 5_000);
     const outPath = join(opts.runDir, "events.jsonl");
     const errPath = join(opts.runDir, "stderr.txt");
     writeFileSync(outPath, stdout);
@@ -374,12 +477,31 @@ export class CliAgent implements AgentRunner {
       usage: parsed.usage,
       wall_ms: Math.round(performance.now() - started),
       exit: timedOut ? "timeout" : `exit ${code}`,
-      ...(code !== 0 ? { error: `${this.spec.bin} exited ${code}${timedOut ? " (timeout)" : ""}: ${stderr.slice(-500)}` } : parsed.error ? { error: parsed.error } : {}),
+      // The stream's own failure message says why (a usage limit, a model error); stderr is often unrelated noise.
+      ...(code !== 0 ? { error: `${this.spec.bin} exited ${code}${timedOut ? " (timeout)" : ""}: ${parsed.error ?? stderr.slice(-500)}` } : parsed.error ? { error: parsed.error } : {}),
       final_text: parsed.final_text,
       trajectory: [repoRel(outPath), repoRel(errPath)],
       gate_events: harnessed ? gateEvents(opts.workspace) : [],
       agent_version: await this.version(),
     };
+  }
+}
+
+/** The ladder's record as a trial's usage: cost and tokens summed over every session and review. */
+export function ladderUsage(rec: Record<string, any>): Usage {
+  const by: Record<string, ModelUsage> = {};
+  for (const [m, c] of Object.entries((rec["by_model"] ?? {}) as Record<string, number>)) by[m] = { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0, cost_usd: c };
+  let tokens = 0;
+  for (const a of (rec["attempts"] ?? []) as Record<string, any>[]) tokens += Number(a["session"]?.["tokens"] ?? 0) + Number(a["review"]?.["session"]?.["tokens"] ?? 0);
+  return { input_tokens: tokens, output_tokens: 0, cached_input_tokens: null, cost_usd: typeof rec["cost_usd"] === "number" ? rec["cost_usd"] : null, by_model: by };
+}
+
+async function waitForResult(workspace: string, ms: number): Promise<void> {
+  const runs = join(workspace, ".harness", "runs");
+  const deadline = Date.now() + ms;
+  while (Date.now() < deadline) {
+    if (existsSync(runs) && readdirSync(runs).some((r) => existsSync(join(runs, r, "result.json")))) return;
+    await new Promise((r) => setTimeout(r, 100));
   }
 }
 

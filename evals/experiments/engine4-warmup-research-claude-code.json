@@ -1,0 +1,171 @@
+{
+  "schema": "harnesskit-evals/experiment/0.1",
+  "id": "engine4-warmup-research-claude-code",
+  "title": "Engine-4: the conductor (warmup, research)",
+  "status": "registered; not run",
+  "registered_at": "2026-12-10",
+  "registered_by": "HarnessKit maintainers",
+  "benchmark": {
+    "id": "musique-ans-400",
+    "version": "musique_ans_v1.0_dev@bdsaglam/22873a40/sample400",
+    "split": "dev",
+    "task_selection": {
+      "method": "list",
+      "ids": [
+        "3hop1__90327_73181_68042",
+        "3hop1__458916_665330_47686",
+        "3hop1__857_846_7849",
+        "3hop1__512574_42197_18397",
+        "3hop1__210639_147339_51423",
+        "3hop2__326964_320101_7713",
+        "3hop1__404541_629431_64412",
+        "3hop1__140514_2053_5289",
+        "3hop1__654651_55349_651302",
+        "3hop1__395211_503371_21711",
+        "3hop1__52222_40769_64047",
+        "3hop1__135392_87694_64412",
+        "3hop2__36497_89854_76291",
+        "4hop2__105527_14670_8987_8974",
+        "4hop3__719125_132409_223216_35031",
+        "4hop2__9988_158985_70784_79935",
+        "4hop1__343844_17130_70784_61381",
+        "4hop1__145494_698949_157828_162309",
+        "4hop1__94201_642284_131926_87157",
+        "4hop1__443274_17130_70784_61381"
+      ],
+      "exclude": []
+    }
+  },
+  "agents": [
+    {
+      "id": "cc",
+      "kind": "cli",
+      "cli": "claude",
+      "extra_args": [
+        "--disallowedTools",
+        "WebSearch",
+        "WebFetch"
+      ],
+      "mix": {
+        "effort": "medium"
+      },
+      "conditions": [
+        "bare"
+      ],
+      "models": [
+        "anthropic:claude-haiku-5-5"
+      ]
+    },
+    {
+      "id": "cc-ladder",
+      "kind": "cli",
+      "cli": "claude",
+      "extra_args": [
+        "--disallowedTools",
+        "WebSearch",
+        "WebFetch"
+      ],
+      "mix": {
+        "effort": "medium"
+      },
+      "host_engine": "rust",
+      "conditions": [
+        "ablation:conductor-warmup"
+      ],
+      "models": [
+        "anthropic:claude-haiku-5-5"
+      ]
+    }
+  ],
+  "models": [
+    "anthropic:claude-haiku-5-5"
+  ],
+  "trials": 1,
+  "seeds": [
+    1
+  ],
+  "hypotheses": [
+    {
+      "id": "W1-research-conductor-vs-haiku",
+      "statement": "During the warm-up, the conductor resolves more tasks than Haiku alone (a sanity check; the plan's hypotheses are in engine4-PLAN.md).",
+      "arms": [
+        {
+          "agent": "cc",
+          "condition": "bare",
+          "model": "anthropic:claude-haiku-5-5"
+        },
+        {
+          "agent": "cc-ladder",
+          "condition": "ablation:conductor-warmup",
+          "model": "anthropic:claude-haiku-5-5"
+        }
+      ],
+      "metric": "resolve_rate",
+      "direction": "greater",
+      "test": "mcnemar-exact",
+      "alpha": 0.05,
+      "confirmatory": true
+    },
+    {
+      "id": "W2-research-conductor-cost",
+      "statement": "During the warm-up, the conductor costs more per task than Haiku alone.",
+      "arms": [
+        {
+          "agent": "cc",
+          "condition": "bare",
+          "model": "anthropic:claude-haiku-5-5"
+        },
+        {
+          "agent": "cc-ladder",
+          "condition": "ablation:conductor-warmup",
+          "model": "anthropic:claude-haiku-5-5"
+        }
+      ],
+      "metric": "cost_usd",
+      "direction": "greater",
+      "test": "paired-bootstrap",
+      "alpha": 0.05,
+      "confirmatory": false
+    }
+  ],
+  "primary_metric": {
+    "name": "resolve_rate_delta",
+    "definition": "Per task, conductor minus Haiku alone; the cross-round hypotheses (against engine-3's fixed ladder and engine-2's Opus) are in evals/experiments/engine4-PLAN.md."
+  },
+  "secondary_metrics": [
+    {
+      "name": "conductor_record",
+      "definition": "Per trial: the conductor's start tier, each decision with its expected values, checks run, audits, labels, lessons given and saved (from ladder.json)."
+    }
+  ],
+  "sample_size": {
+    "tasks": 20,
+    "trials": 1,
+    "justification": "warm-up: the fresh tasks the benchmark has left after engine-3's (all of Polyglot's), enough for the conductor's record"
+  },
+  "analysis": {
+    "paired_unit": "task",
+    "tests": [
+      "McNemar's exact test on task-matched pairs of arms (one trial per task): two-sided for the confirmatory hybrid-vs-Opus comparison, one-sided where a hypothesis states a direction.",
+      "Paired bootstrap over tasks (B=10000, seed 20261210, percentile 95% CI) of the resolve-rate, cost, token and wall-time deltas between arms."
+    ],
+    "bootstrap": {
+      "B": 10000,
+      "seed": 20261210,
+      "level": 0.95
+    },
+    "multiple_comparisons": "One confirmatory hypothesis per experiment (H1); the rest are exploratory and reported unadjusted.",
+    "exclusions": "None after registration. A trial Claude Code ends with a usage-limit or rate-limit refusal is not recorded and is rerun later.",
+    "missing_data": "A crash, timeout or empty answer counts as not resolved. Cost is list-price-equivalent USD as Claude Code reports it (total_cost_usd and modelUsage); a trial without it is left out of cost comparisons, never estimated.",
+    "stopping_rule": "Run every registered cell once, or stop at the budget cap and report INCOMPLETE."
+  },
+  "budget": {
+    "max_cost_usd": 30,
+    "max_wall_hours": 4
+  },
+  "notes": [
+    "Runs on the owner's machine with Claude Code logged in to the owner's account. A trial the plan refuses (a usage limit) is not recorded and is rerun.",
+    "Conductor arms: `harnesskit run --agent claude-code --harness <preset> --ladder <model>@medium,claude-sonnet-5-5@medium,claude-opus-5-5@medium --verifier claude-sonnet-5-5@medium --audit 0.3|0.1`, with routing and learning on. The warm-up and conductor arms point the project's memory at one store per benchmark (HK_EVAL_EXPERIENCE_DIR/<preset>); the cold arm keeps each workspace's own.",
+    "Development-grade: the conductor was built the same day, after engine-3's results."
+  ]
+}

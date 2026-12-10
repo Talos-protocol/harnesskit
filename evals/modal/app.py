@@ -63,8 +63,8 @@ runner_image = (
     .run_commands(NODE, "ln -sf $(command -v python3) /usr/local/bin/python || true", RUSTUP)
     .uv_pip_install("pytest")
     .add_local_dir(os.path.join(REPO, "rust"), "/engine-src", copy=True, ignore=["target", "**/target"])
-    .run_commands("cd /engine-src && $HOME/.cargo/bin/cargo build --locked --release -p hk-engine && install -m 755 target/release/hk-engine /usr/local/bin/hk-engine && rm -rf target && hk-engine --version")
-    .env({"HK_COMMIT": _commit(), "HK_PYTHON": "python3", "HK_REPO_CACHE": "/tmp/hk-repos", "HK_ENGINE_BIN": "/usr/local/bin/hk-engine", "HK_ENGINE_AUTOBUILD": "0", **CONFIG})
+    .run_commands("cd /engine-src && $HOME/.cargo/bin/cargo build --locked --release -p hk-engine -p hk-harness && install -m 755 target/release/hk-engine target/release/harnesskit /usr/local/bin/ && rm -rf target && hk-engine --version && harnesskit --version")
+    .env({"HK_COMMIT": _commit(), "HK_PYTHON": "python3", "HK_REPO_CACHE": "/tmp/hk-repos", "HK_ENGINE_BIN": "/usr/local/bin/hk-engine", "HARNESSKIT_BIN": "/usr/local/bin/harnesskit", "HK_ENGINE_AUTOBUILD": "0", **CONFIG})
     .add_local_dir(
         REPO,
         "/repo",

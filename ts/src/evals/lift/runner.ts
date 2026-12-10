@@ -2,13 +2,13 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { cpus, totalmem } from "node:os";
 import { join, resolve } from "node:path";
-import { HARNESS_VERSION as CODING_VERSION } from "../../harnesses/coding/index.ts";
+import { harnessBinary } from "../../harness/transport.ts";
 import { BENCHMARKS } from "../external/index.ts";
 import { repoRel } from "../paths.ts";
 import { gitInfo, specVersion } from "../provenance.ts";
-import { sha256 } from "../components/types.ts";
+import { sha256 } from "../util.ts";
 import { CliAgent } from "./agents/cli.ts";
-import { EmbeddedAgent } from "./agents/embedded.ts";
+import { EngineAgent } from "./agents/engine.ts";
 import { analyze, type Analysis } from "./analysis.ts";
 import { assertUnchanged, ensureLock, EXPERIMENTS_DIR, loadExperiment, preregHash, PreregistrationError, readLock, type Lock } from "./preregistration.ts";
 import { agentModels, NotBuiltError, type AgentRunner, type AgentSpec, type Benchmark, type BenchTask, type ConditionId, type Experiment, type Grade, type HarnessHint, type TrialRecord } from "./types.ts";
@@ -51,7 +51,7 @@ export type LiftProvenance = {
   git_sha: string | null;
   git_dirty: boolean | null;
   spec_version: string;
-  harness: { coding_recipe: string };
+  harness: { engine: string | null };
   agents: Record<string, string | null>;
   models: string[];
   benchmark: { id: string; version: string; split: string };
@@ -70,9 +70,23 @@ export function selectTasks(all: BenchTask[], sel: Experiment["benchmark"]["task
   return [...pool].sort((a, b) => (sha256(`${salt}:${a.id}`) < sha256(`${salt}:${b.id}`) ? -1 : 1)).slice(0, sel.n ?? pool.length);
 }
 
+/** The version of the harnesskit binary the agents use (null when it is not built). */
+function harnesskitVersion(): string | null {
+  try {
+    const r = spawnSync(harnessBinary(), ["--version"], { encoding: "utf8" });
+    return r.status === 0 ? r.stdout.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 export function makeAgent(spec: AgentSpec): AgentRunner {
-  if (spec.kind === "embedded") return new EmbeddedAgent({ id: spec.id, recipe: spec.recipe ?? "coding" });
-  return new CliAgent({ id: spec.id, cli: spec.cli!, ...(spec.extra_args ? { extraArgs: spec.extra_args } : {}), ...(spec.mix ? { mix: spec.mix } : {}) });
+  if (spec.kind === "embedded") throw new NotBuiltError(`${spec.id}: the TypeScript harness ("embedded" agents) was retired; use an "engine" agent (the Rust engine) or a CLI agent with host_engine "rust"`);
+  if (spec.kind === "engine") {
+    const e = spec.engine ?? {};
+    return new EngineAgent({ id: spec.id, ...(e.harness ? { harness: e.harness } : {}), ...(e.advisor ? { advisor: e.advisor } : {}), ...(e.plan ? { plan: true } : {}), ...(e.review ? { review: true } : {}), ...(e.profile ? { profile: e.profile } : {}), ...(e.max_steps ? { maxSteps: e.max_steps } : {}) });
+  }
+  return new CliAgent({ id: spec.id, cli: spec.cli!, ...(spec.extra_args ? { extraArgs: spec.extra_args } : {}), ...(spec.mix ? { mix: spec.mix } : {}), ...(spec.host_engine ? { hostEngine: spec.host_engine } : {}) });
 }
 
 /** The harness the harnessed condition opens: the agent's own choice when it names one, else the benchmark's. */
@@ -105,7 +119,7 @@ export async function liftProvenance(e: Experiment, bench: Pick<Benchmark, "id" 
     git_sha: git.sha,
     git_dirty: git.dirty,
     spec_version: specVersion(),
-    harness: { coding_recipe: CODING_VERSION },
+    harness: { engine: harnesskitVersion() },
     agents: versions,
     models: e.models,
     benchmark: { id: bench.id, version: bench.version, split: e.benchmark.split },
@@ -237,7 +251,8 @@ export async function runExperiment(opts: LiftRunOptions): Promise<LiftResults> 
 }
 
 /** Errors that mean the model provider refused service (quota, rate limit, billing), not that the agent failed. */
-export const PROVIDER_REFUSAL = /HTTP 429|quota|rate.?limit|insufficient.?(credit|balance|funds)|billing/i;
+/** Errors that mean the provider or the plan refused the call (not a result): the trial is not recorded and the run stops. */
+export const PROVIDER_REFUSAL = /HTTP 429|quota|rate.?limit|insufficient.?(credit|balance|funds)|billing|usage.?limit|limit (reached|exceeded)|purchase more credits/i;
 
 /**
  * Join the trials and grades of shard results roots into one results root, then

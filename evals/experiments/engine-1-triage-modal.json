@@ -1,0 +1,373 @@
+{
+  "schema": "harnesskit-evals/experiment/0.1",
+  "id": "engine-1-triage-modal",
+  "title": "The Rust harness engine vs. the plain loop and the TypeScript recipe (triage, open model on Modal)",
+  "status": "registered; not run",
+  "registered_at": "2026-12-10",
+  "registered_by": "HarnessKit maintainers",
+  "benchmark": {
+    "id": "swe-bench-lite-loc",
+    "version": "SWE-bench_Lite@6ec7bb89/test/file-localization",
+    "split": "test",
+    "task_selection": {
+      "method": "sha256-salted",
+      "salt": "engine-1-triage",
+      "n": 40,
+      "exclude": [
+        "astropy__astropy-14995",
+        "astropy__astropy-6938",
+        "astropy__astropy-7746",
+        "django__django-10914",
+        "django__django-11001",
+        "django__django-11039",
+        "django__django-11283",
+        "django__django-11564",
+        "django__django-11583",
+        "django__django-11620",
+        "django__django-11797",
+        "django__django-11815",
+        "django__django-11848",
+        "django__django-11905",
+        "django__django-11910",
+        "django__django-11999",
+        "django__django-12184",
+        "django__django-12308",
+        "django__django-12453",
+        "django__django-12470",
+        "django__django-12497",
+        "django__django-12589",
+        "django__django-12700",
+        "django__django-12856",
+        "django__django-12908",
+        "django__django-13028",
+        "django__django-13265",
+        "django__django-13401",
+        "django__django-13551",
+        "django__django-13590",
+        "django__django-13658",
+        "django__django-13710",
+        "django__django-13768",
+        "django__django-13925",
+        "django__django-13964",
+        "django__django-14238",
+        "django__django-14382",
+        "django__django-14608",
+        "django__django-14667",
+        "django__django-14752",
+        "django__django-14787",
+        "django__django-14997",
+        "django__django-14999",
+        "django__django-15061",
+        "django__django-15400",
+        "django__django-15781",
+        "django__django-15789",
+        "django__django-15790",
+        "django__django-15996",
+        "django__django-16041",
+        "django__django-16046",
+        "django__django-16139",
+        "django__django-16255",
+        "django__django-16379",
+        "django__django-16595",
+        "django__django-16816",
+        "django__django-16820",
+        "django__django-17051",
+        "matplotlib__matplotlib-23314",
+        "matplotlib__matplotlib-23562",
+        "matplotlib__matplotlib-23913",
+        "matplotlib__matplotlib-23987",
+        "matplotlib__matplotlib-24265",
+        "matplotlib__matplotlib-25079",
+        "matplotlib__matplotlib-25442",
+        "mwaskom__seaborn-3407",
+        "pallets__flask-4992",
+        "pallets__flask-5063",
+        "psf__requests-2317",
+        "psf__requests-2674",
+        "pydata__xarray-4248",
+        "pydata__xarray-5131",
+        "pylint-dev__pylint-5859",
+        "pylint-dev__pylint-7080",
+        "pylint-dev__pylint-7114",
+        "pylint-dev__pylint-7993",
+        "pytest-dev__pytest-11143",
+        "pytest-dev__pytest-11148",
+        "pytest-dev__pytest-5221",
+        "pytest-dev__pytest-5227",
+        "pytest-dev__pytest-6116",
+        "pytest-dev__pytest-7168",
+        "pytest-dev__pytest-7373",
+        "pytest-dev__pytest-8365",
+        "pytest-dev__pytest-8906",
+        "scikit-learn__scikit-learn-10508",
+        "scikit-learn__scikit-learn-10949",
+        "scikit-learn__scikit-learn-13439",
+        "scikit-learn__scikit-learn-13496",
+        "scikit-learn__scikit-learn-13584",
+        "scikit-learn__scikit-learn-13779",
+        "scikit-learn__scikit-learn-14894",
+        "scikit-learn__scikit-learn-15512",
+        "scikit-learn__scikit-learn-25747",
+        "sphinx-doc__sphinx-11445",
+        "sphinx-doc__sphinx-7686",
+        "sphinx-doc__sphinx-8273",
+        "sphinx-doc__sphinx-8435",
+        "sphinx-doc__sphinx-8474",
+        "sphinx-doc__sphinx-8595",
+        "sphinx-doc__sphinx-8627",
+        "sympy__sympy-11870",
+        "sympy__sympy-11897",
+        "sympy__sympy-12171",
+        "sympy__sympy-12236",
+        "sympy__sympy-12419",
+        "sympy__sympy-12454",
+        "sympy__sympy-13043",
+        "sympy__sympy-13647",
+        "sympy__sympy-13773",
+        "sympy__sympy-13895",
+        "sympy__sympy-13915",
+        "sympy__sympy-14308",
+        "sympy__sympy-14396",
+        "sympy__sympy-14774",
+        "sympy__sympy-14817",
+        "sympy__sympy-15345",
+        "sympy__sympy-15609",
+        "sympy__sympy-15678",
+        "sympy__sympy-17022",
+        "sympy__sympy-17139",
+        "sympy__sympy-17630",
+        "sympy__sympy-18057",
+        "sympy__sympy-18087",
+        "sympy__sympy-18189",
+        "sympy__sympy-18199",
+        "sympy__sympy-18532",
+        "sympy__sympy-20049",
+        "sympy__sympy-20322",
+        "sympy__sympy-20590",
+        "sympy__sympy-21055",
+        "sympy__sympy-21379",
+        "sympy__sympy-21627",
+        "sympy__sympy-22714",
+        "sympy__sympy-24066",
+        "sympy__sympy-24213",
+        "sympy__sympy-24909"
+      ]
+    }
+  },
+  "agents": [
+    {
+      "id": "hk-embedded",
+      "kind": "embedded",
+      "recipe": "triage:adaptive",
+      "conditions": [
+        "bare",
+        "harnessed"
+      ]
+    },
+    {
+      "id": "hk-engine",
+      "kind": "engine",
+      "conditions": [
+        "bare",
+        "harnessed"
+      ],
+      "engine": {
+        "harness": "locate"
+      }
+    }
+  ],
+  "models": [
+    "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct"
+  ],
+  "trials": 3,
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "hypotheses": [
+    {
+      "id": "H1-triage-engine-vs-plain",
+      "statement": "With the harness engine the same model resolves more tasks than in a plain tool loop.",
+      "arms": [
+        {
+          "agent": "hk-embedded",
+          "condition": "bare",
+          "model": "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct"
+        },
+        {
+          "agent": "hk-engine",
+          "condition": "harnessed",
+          "model": "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct"
+        }
+      ],
+      "metric": "resolve_rate",
+      "direction": "greater",
+      "test": "mcnemar-exact",
+      "alpha": 0.05,
+      "confirmatory": true
+    },
+    {
+      "id": "H2-triage-engine-vs-recipe",
+      "statement": "The harness engine resolves a different share of tasks than the TypeScript adaptive recipe it replaces.",
+      "arms": [
+        {
+          "agent": "hk-embedded",
+          "condition": "harnessed",
+          "model": "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct"
+        },
+        {
+          "agent": "hk-engine",
+          "condition": "harnessed",
+          "model": "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct"
+        }
+      ],
+      "metric": "resolve_rate",
+      "direction": "two-sided",
+      "test": "mcnemar-exact",
+      "alpha": 0.05,
+      "confirmatory": false
+    },
+    {
+      "id": "H3-triage-kernel-vs-plain",
+      "statement": "The engine's kernel alone (plain tools, no code index, no front-loaded context, no checks) resolves a different share of tasks than the plain tool loop.",
+      "arms": [
+        {
+          "agent": "hk-embedded",
+          "condition": "bare",
+          "model": "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct"
+        },
+        {
+          "agent": "hk-engine",
+          "condition": "bare",
+          "model": "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct"
+        }
+      ],
+      "metric": "resolve_rate",
+      "direction": "two-sided",
+      "test": "mcnemar-exact",
+      "alpha": 0.05,
+      "confirmatory": false
+    },
+    {
+      "id": "H4-triage-domain-layer",
+      "statement": "The engine's preset resolves more tasks than the engine's kernel alone.",
+      "arms": [
+        {
+          "agent": "hk-engine",
+          "condition": "bare",
+          "model": "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct"
+        },
+        {
+          "agent": "hk-engine",
+          "condition": "harnessed",
+          "model": "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct"
+        }
+      ],
+      "metric": "resolve_rate",
+      "direction": "greater",
+      "test": "mcnemar-exact",
+      "alpha": 0.05,
+      "confirmatory": false
+    },
+    {
+      "id": "H5-triage-tokens",
+      "statement": "The harness engine changes mean tokens per task against the plain tool loop.",
+      "arms": [
+        {
+          "agent": "hk-embedded",
+          "condition": "bare",
+          "model": "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct"
+        },
+        {
+          "agent": "hk-engine",
+          "condition": "harnessed",
+          "model": "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct"
+        }
+      ],
+      "metric": "tokens",
+      "direction": "two-sided",
+      "test": "paired-bootstrap",
+      "alpha": 0.05,
+      "confirmatory": false
+    },
+    {
+      "id": "H6-triage-tokens-vs-recipe",
+      "statement": "The harness engine uses fewer tokens per task than the TypeScript adaptive recipe.",
+      "arms": [
+        {
+          "agent": "hk-embedded",
+          "condition": "harnessed",
+          "model": "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct"
+        },
+        {
+          "agent": "hk-engine",
+          "condition": "harnessed",
+          "model": "openai-compatible:modal/Qwen/Qwen3-Coder-30B-A3B-Instruct"
+        }
+      ],
+      "metric": "tokens",
+      "direction": "less",
+      "test": "paired-bootstrap",
+      "alpha": 0.05,
+      "confirmatory": false
+    }
+  ],
+  "primary_metric": {
+    "name": "resolve_rate_delta",
+    "definition": "Engine preset (hk-engine harnessed) minus plain loop (hk-embedded bare), per task: the mean over 3 trials, averaged over 40 tasks. Resolved = the top-ranked file is one the gold patch changes (Acc@1). Acc@3 and Acc@5 are reported. A crash or timeout counts as not resolved."
+  },
+  "secondary_metrics": [
+    {
+      "name": "pass_hat_3",
+      "definition": "Per arm, the share of tasks resolved in all three trials (reliability), and pass@3, resolved in at least one."
+    },
+    {
+      "name": "tokens_delta",
+      "definition": "Paired per-task mean total tokens between arms; uncached prompt tokens reported separately (the engine keeps the prefix stable for the endpoint's cache)."
+    },
+    {
+      "name": "wall_s_delta",
+      "definition": "Paired per-task mean wall seconds between arms (grading excluded). Usable only if the GPU is not oversubscribed (doc 18 \u00a75.11)."
+    },
+    {
+      "name": "check_health",
+      "definition": "Engine arm only, from the journals and the grades (evals/gates/replay.py): false-rejection rate per check and kind, the share of runs that ended without a result, and the resolve rate by support label (verified, partial, unverified, rejected)."
+    },
+    {
+      "name": "loop_assists",
+      "definition": "Engine arms only, from the journals: tool calls coerced or recovered from text, repeated calls blocked, forced finishes, fallbacks used, and context maintenance passes."
+    }
+  ],
+  "sample_size": {
+    "tasks": 40,
+    "trials": 3,
+    "justification": "40 fresh tasks x 4 cells x 3 trials = 480 trials. At the measured run-to-run noise (12-29% of tasks flip between identical runs, doc 19) three trials per task roughly halve the variance of a per-task mean; with about 25% discordant tasks the 95% interval on the delta is about +/-15 points, so this round can show a large effect and bound a small one. It cannot prove a 5-point lift; that needs several hundred tasks."
+  },
+  "analysis": {
+    "paired_unit": "task",
+    "tests": [
+      "McNemar's exact test on trial-matched pairs of arms (trial i with trial i). Trials of one task are not independent, so this p-value is optimistic; the interval below is the one to read.",
+      "Paired bootstrap over tasks (B=10000, seed 20261210, percentile 95% CI) of the resolve-rate, token and wall-time deltas between arms, trials averaged within a task first."
+    ],
+    "bootstrap": {
+      "B": 10000,
+      "seed": 20261210,
+      "level": 0.95
+    },
+    "multiple_comparisons": "One confirmatory hypothesis per experiment (engine vs. plain loop); the rest are exploratory and reported unadjusted.",
+    "exclusions": "None after registration. A trial the model endpoint refused (HTTP 429, quota) is not recorded and is rerun.",
+    "missing_data": "A crash, timeout or empty answer counts as not resolved. Dollar cost is not metered for the self-hosted model; tokens are the cost measure, with cached prompt tokens reported separately.",
+    "stopping_rule": "Run every registered cell, or stop at the budget cap and report INCOMPLETE."
+  },
+  "budget": {
+    "max_wall_hours": 12
+  },
+  "notes": [
+    "Same model, same endpoint, same tasks and seeds in every cell. The engine sends a sampling temperature (0.2) and a per-step seed from its model profile; the TypeScript loop sends neither, so the endpoint's default (0.7) applies there. That difference is part of what is being compared and is stated here so it is not mistaken for a confound found later.",
+    "The engine arms run the hk-harness binary built into the runner image (evals/modal/app.py); journals use the same event format, so usage and gate events are read by the same code for every arm.",
+    "Tasks: salted sha256 order after excluding the 137 task ids any earlier experiment on this benchmark listed or excluded.",
+    "Do not oversubscribe the GPU: at most 8 shards on one A100 (doc 18 \u00a75.11), or the wall-time data is lost again.",
+    "The locate preset fills the reported list to five files from the code index after the model's own files, so Acc@5 has a floor the plain loop lacks; Acc@1 is always the model's first file. SWE-bench Lite is public and old: a strong hosted model is at ceiling on it (hybrid pilots, 2026-12-10); the open model is not."
+  ]
+}

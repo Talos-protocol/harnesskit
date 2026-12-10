@@ -16,10 +16,20 @@
  */
 
 export type ConditionId = "bare" | "harnessed" | `ablation:${AblationId}`;
-export type AblationId = "no-gates" | "no-guards" | "no-phases";
-export const ABLATIONS: readonly AblationId[] = ["no-gates", "no-guards", "no-phases"];
+/**
+ * Variants of the harnessed condition. `no-shared-memory`: the project's memory is per run
+ * (`[memory] mode = "run"`), so the agent gets no memory or board tools and no recalled context.
+ * `starter-skills`: the project also has HarnessKit's starter skills (`init --starter-skills`).
+ * The first three named parts of the retired TypeScript harness; they cannot run.
+ */
+export type AblationId = "no-gates" | "no-guards" | "no-phases" | "no-shared-memory" | "starter-skills" | "ladder" | "ladder-no-review" | "conductor" | "conductor-cold" | "conductor-warmup";
+export const ABLATIONS: readonly AblationId[] = ["no-gates", "no-guards", "no-phases", "no-shared-memory", "starter-skills", "ladder", "ladder-no-review", "conductor", "conductor-cold", "conductor-warmup"];
+/** The ablations the Rust host engine runs. `ladder`: the trial's model is the first tier of
+ * `harnesskit run --agent claude-code` (haiku → sonnet → opus, a sonnet reviewer for results no
+ * test proves); `ladder-no-review` moves up only on objective failure. */
+export const ENGINE_ABLATIONS: readonly AblationId[] = ["no-shared-memory", "starter-skills", "ladder", "ladder-no-review", "conductor", "conductor-cold", "conductor-warmup"];
 
-export type AgentKind = "embedded" | "cli";
+export type AgentKind = "embedded" | "cli" | "engine";
 export type CliName = "codex" | "claude" | "agy";
 
 export type AgentSpec = {
@@ -41,6 +51,20 @@ export type AgentSpec = {
   mix?: ModelMix;
   /** kind "cli": the harness the harnessed condition opens, instead of the benchmark's default (e.g. coding for ClassEval, whose default is multi). */
   harness?: HarnessHint;
+  /**
+   * kind "cli": the engine the harnessed condition uses: "rust", the engine's MCP server
+   * (`harnesskit mcp`, doc 25 §12), with the benchmark's harness as its preset (coding → solve,
+   * triage → locate, research → answer). "typescript" named the retired TypeScript harness;
+   * experiments registered with it can be analysed but not run again.
+   */
+  host_engine?: "typescript" | "rust";
+  /**
+   * kind "engine" (the Rust harness engine, `harnesskit`): the preset (solve, locate, answer,
+   * analyze), a benchmark harness name (coding, triage, research) or the path of a harness spec
+   * the harnessed condition runs (default: the benchmark's harness); a stronger model consulted
+   * when the run is stuck, and for a plan or a review when asked; model profile overrides.
+   */
+  engine?: { harness?: string; advisor?: string; plan?: boolean; review?: boolean; profile?: Record<string, unknown>; max_steps?: number };
 };
 
 /**
