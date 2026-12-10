@@ -109,3 +109,27 @@ test("the subagents' default models are the server's default worker and reviewer
   const { DEFAULT_MODELS } = await import("../src/serve/config.ts");
   assert.deepEqual(DEFAULT_DELEGATES, { worker: DEFAULT_MODELS.worker, reviewer: DEFAULT_MODELS.reviewer });
 });
+
+test("init (antigravity): the worker subagent goes to .agents/agents on the flash tier; refs without a smaller tier get none", async () => {
+  const { antigravityTier } = await import("../src/hosts/delegates.ts");
+  assert.equal(antigravityTier("anthropic:claude-haiku-5-5"), "flash");
+  assert.equal(antigravityTier("antigravity:gemini-4-hydrogen-medium"), "flash");
+  assert.equal(antigravityTier("pro"), "pro");
+  assert.equal(antigravityTier("anthropic:claude-sonnet-5-5"), null);
+  const repo = tempRepo("delegates-agy");
+  const p = planInit({ root: repo, hosts: ["antigravity"], harnesses: ["triage"], launcher: LAUNCHER });
+  applyChanges(repo, p.changes);
+  assert.match(readFileSync(join(repo, ".agents/agents/harnesskit-worker.md"), "utf8"), /\nmodel: flash\n/);
+  assert.equal(existsSync(join(repo, ".agents/agents/harnesskit-reviewer.md")), false);
+  assert.equal(existsSync(join(repo, WORKER)), false, "no Claude Code files for an Antigravity-only install");
+  assert.ok(p.notes.some((n) => n.includes("no smaller tier")));
+  // The server sees it and names both hosts' delegation mechanisms.
+  const client = await connect(new SessionManager({ root: repo, harnesses: lookup({ itest: workerEntry() }), redaction: false }));
+  const opened = await call(client, "hk_open", { harness: "itest", input: { topic: "x" } });
+  const st = opened.data as { delegate?: unknown; next: string };
+  assert.deepEqual(st.delegate, { role: "worker", subagent: "harnesskit-worker" });
+  assert.match(st.next, /invoke_subagent with harnesskit-worker/);
+  applyChanges(repo, planInit({ root: repo, hosts: ["antigravity"], harnesses: ["triage"], launcher: LAUNCHER, remove: true }).changes);
+  assert.equal(existsSync(join(repo, ".agents/agents/harnesskit-worker.md")), false);
+  rmSync(repo, { recursive: true, force: true });
+});

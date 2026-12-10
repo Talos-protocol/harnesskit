@@ -96,7 +96,7 @@ type Limits = { brief: number; feedback: number; field: number; gates: number };
  */
 export function delegateNext(runId: string, label: string, subagent: string, retry: boolean): string {
   return (
-    `${retry ? "The last attempt failed its gates (last_feedback). " : ""}This phase runs on a smaller model: call the Agent tool with subagent_type "${subagent}" and the prompt ` +
+    `${retry ? "The last attempt failed its gates (last_feedback). " : ""}This phase runs on a smaller model: hand it to the ${subagent} subagent (Claude Code: the Agent tool with subagent_type "${subagent}"; Antigravity: invoke_subagent with ${subagent}) with the prompt ` +
     `"Work the ${label} phase of HarnessKit run ${runId}${retry ? ", fixing what its last_feedback reports," : ""} and submit it with hk_submit; reply with what you submitted and the gate results." ` +
     `Do not work this phase on your own model. When the subagent returns, call hk_status and continue. ` +
     `(If you are ${subagent}: work the phase yourself. Call hk_status with detail "full", use this phase's tools through hk_call_tool, then call hk_submit; stop once the phase is accepted.)`

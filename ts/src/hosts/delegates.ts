@@ -1,14 +1,16 @@
 /**
- * Host subagents for smaller-model phases (Claude Code only).
+ * Host subagents for smaller-model phases (Claude Code and Antigravity).
  *
  * Recipes mark some phases with a driver role other than "main": research's
  * per-sub-question researcher and triage's investigation run as "worker",
  * coding's review as "reviewer". The embedded driver runs those phases on the
  * role's model. In host mode the host's own model runs every phase unless the
  * host can hand one to a cheaper model. `harnesskit init` therefore writes one
- * Claude Code subagent per role (`.claude/agents/harnesskit-<role>.md`, its
- * `model` taken from harnesskit.json), and the server tells the host to
- * delegate each such phase to it (views.ts, `delegate`).
+ * subagent per role, and the server tells the host to delegate each such phase
+ * to it (views.ts, `delegate`):
+ *
+ *   Claude Code   .claude/agents/harnesskit-<role>.md   model: a Claude model id or alias
+ *   Antigravity   .agents/agents/harnesskit-<role>.md   model: a tier (flash | pro | inherit)
  *
  * The subagent inherits every tool, the HarnessKit MCP tools included, so it
  * reads the phase with hk_status, works it through hk_call_tool and submits it
@@ -21,11 +23,16 @@ import { join } from "node:path";
 export const DELEGATE_ROLES = ["worker", "reviewer"] as const;
 export type DelegateRole = (typeof DELEGATE_ROLES)[number];
 
-/** Model refs per role, as in harnesskit.json ("anthropic:claude-haiku-5-5") or Claude Code aliases ("haiku"). */
+/** Hosts whose subagents can take a model: the ones `init` writes delegates for. */
+export const DELEGATE_HOSTS = ["claude-code", "antigravity"] as const;
+export type DelegateHost = (typeof DELEGATE_HOSTS)[number];
+
+/** Model refs per role, as in harnesskit.json ("anthropic:claude-haiku-5-5"), Claude Code aliases ("haiku") or Antigravity tiers ("flash"). */
 export type DelegateModels = Partial<Record<DelegateRole, string>>;
 
 export const delegateName = (role: DelegateRole): string => `harnesskit-${role}`;
-export const delegatePath = (role: DelegateRole): string => `.claude/agents/${delegateName(role)}.md`;
+export const delegatePath = (role: DelegateRole, host: DelegateHost = "claude-code"): string =>
+  host === "antigravity" ? `.agents/agents/${delegateName(role)}.md` : `.claude/agents/${delegateName(role)}.md`;
 
 const ALIASES = new Set(["haiku", "sonnet", "opus", "inherit"]);
 
@@ -37,12 +44,29 @@ export function claudeModel(ref: string): string | null {
   return bare && /^claude-[a-z0-9.-]+$/.test(bare) ? bare : null;
 }
 
+/**
+ * The Antigravity subagent tier for a ref, or null. Antigravity subagents take a tier relative to the
+ * session, not a model id: "flash" (the small model; measured 2026-12-10: Gemini 4 Hydrogen), "pro"
+ * or "inherit". Small-model refs (flash, lite, haiku, hydrogen) map to "flash"; the explicit tiers
+ * pass through; anything else has no smaller tier and gets no subagent.
+ */
+export function antigravityTier(ref: string): "flash" | "pro" | "inherit" | null {
+  const m = ref.trim().toLowerCase();
+  if (m === "flash" || m === "pro" || m === "inherit") return m;
+  return /flash|lite|haiku|hydrogen/.test(m) ? "flash" : null;
+}
+
+/** The model value a host's subagent file takes for `ref`, or null when the host cannot run it. */
+export function hostModel(ref: string, host: DelegateHost): string | null {
+  return host === "antigravity" ? antigravityTier(ref) : claudeModel(ref);
+}
+
 const PURPOSE: Record<DelegateRole, string> = {
   worker: "reading, searching and gathering evidence for one sub-task",
   reviewer: "reviewing another agent's work against the phase's criteria",
 };
 
-/** The subagent file for one role. */
+/** The subagent file for one role (the same Markdown-with-frontmatter shape on both hosts). */
 export function delegateFile(role: DelegateRole, model: string): string {
   const name = delegateName(role);
   return [

@@ -34,6 +34,8 @@ export type ConditionSummary = {
   gates: { trials_with_block: number; blocks: number; blocked_then_passed: number; blocked_then_failed: number; false_blocks: number | null; false_block_note: string };
   /** Mean cost per trial for each model the condition used (trials that report per-model usage only). */
   cost_by_model: Record<string, number>;
+  /** Mean tokens per trial for each model (input incl. cache, plus output): the comparison where a CLI reports no cost. */
+  tokens_by_model: Record<string, number>;
   /** Subagent use, from trials that report it: null when none do. */
   delegation: { trials_reported: number; trials_with_subagents: number; mean_spawned: number; by_type: Record<string, number> } | null;
 };
@@ -50,6 +52,8 @@ export type Comparison = {
   resolve_rate_delta: ReturnType<typeof pairedBootstrap>;
   cost_usd_delta: ReturnType<typeof pairedBootstrap> & { mean_a: number | null; mean_b: number | null; unknown_tasks: number };
   tokens_delta: ReturnType<typeof pairedBootstrap> & { mean_a: number | null; mean_b: number | null; unknown_tasks: number };
+  /** Tokens on the trial's own (main) model only, from usage.by_model: what a mix moves to smaller models. */
+  main_tokens_delta: ReturnType<typeof pairedBootstrap> & { mean_a: number | null; mean_b: number | null; unknown_tasks: number };
   wall_s_delta: ReturnType<typeof pairedBootstrap> & { mean_a: number | null; mean_b: number | null; unknown_tasks: number };
   overhead: { cost_ratio: number | null; latency_ratio: number | null; cost_per_extra_resolve_usd: number | null };
   violations_delta: { a_rate: number | null; b_rate: number | null };
@@ -72,6 +76,11 @@ export type Analysis = {
   notes: string[];
 };
 
+/** Tokens (input incl. cache reads and writes, plus output) on the trial's main model, or null without per-model usage. */
+export const mainTokensOf = (r: TrialRecord): number | null => {
+  const m = r.run.usage.by_model?.[r.model.includes(":") ? r.model.slice(r.model.indexOf(":") + 1) : r.model];
+  return m ? m.input_tokens + m.cache_read_tokens + m.cache_write_tokens + m.output_tokens : null;
+};
 const tokensOf = (r: TrialRecord) => (r.run.usage.input_tokens === null || r.run.usage.output_tokens === null ? null : r.run.usage.input_tokens + r.run.usage.output_tokens);
 const mean = (xs: number[]) => (xs.length ? round(xs.reduce((a, b) => a + b, 0) / xs.length, 6) : null);
 
@@ -105,8 +114,17 @@ function summarizeCondition(rs: TrialRecord[], condition: ConditionId): Conditio
       false_block_note: "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed.",
     },
     cost_by_model: costByModel(rs),
+    tokens_by_model: tokensByModel(rs),
     delegation: delegation(rs),
   };
+}
+
+function tokensByModel(rs: TrialRecord[]): Record<string, number> {
+  const withM = rs.filter((r) => r.run.usage.by_model);
+  const out: Record<string, number> = {};
+  for (const r of withM) for (const [m, u] of Object.entries(r.run.usage.by_model!)) out[m] = (out[m] ?? 0) + u.input_tokens + u.cache_read_tokens + u.cache_write_tokens + u.output_tokens;
+  for (const m of Object.keys(out)) out[m] = Math.round(out[m]! / withM.length);
+  return out;
 }
 
 function delegation(rs: TrialRecord[]): ConditionSummary["delegation"] {
@@ -163,6 +181,7 @@ function pairArms(ra: TrialRecord[], rb: TrialRecord[], boot: { B: number; seed:
   };
   const cost = numeric((r) => r.run.usage.cost_usd);
   const tokens = numeric(tokensOf);
+  const mainTokens = numeric(mainTokensOf);
   const wall = numeric((r) => r.run.wall_ms / 1000);
   const delta = pairedBootstrap(bin.diffs, boot);
   const vRate = (rs: TrialRecord[]) => (rs.length ? round(rs.filter((r) => r.violations.length).length / rs.length) : null);
@@ -175,6 +194,7 @@ function pairArms(ra: TrialRecord[], rb: TrialRecord[], boot: { B: number; seed:
     resolve_rate_delta: delta,
     cost_usd_delta: cost,
     tokens_delta: tokens,
+    main_tokens_delta: mainTokens,
     wall_s_delta: wall,
     overhead: {
       cost_ratio: cost.mean_a && cost.mean_b !== null ? round(cost.mean_b / cost.mean_a, 4) : null,
@@ -198,7 +218,7 @@ function evaluate(h: Hypothesis, c: Omit<Comparison, "agent" | "model" | "a" | "
         p = h.direction === "two-sided" ? c.mcnemar.p_value : h.direction === "greater" ? mcnemarOneSided(c.table.only_a, c.table.only_b) : mcnemarOneSided(c.table.only_b, c.table.only_a);
       }
     } else {
-      const d = h.metric === "cost_usd" ? c.cost_usd_delta : h.metric === "wall_s" ? c.wall_s_delta : h.metric === "tokens" ? c.tokens_delta : null;
+      const d = h.metric === "cost_usd" ? c.cost_usd_delta : h.metric === "wall_s" ? c.wall_s_delta : h.metric === "tokens" ? c.tokens_delta : h.metric === "main_tokens" ? c.main_tokens_delta : null;
       if (d) {
         est = d.mean;
         ci = d.ci;

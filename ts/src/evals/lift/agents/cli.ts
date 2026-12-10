@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { FileJournalStore } from "../../../durable/journal.ts";
 import { applyChanges, planInit } from "../../../hosts/index.ts";
@@ -16,8 +16,7 @@ import { NotBuiltError, type AgentRunner, type CliName, type ConditionId, type G
  *              the MCP server, the pre-tool hook, the compiled skills and the
  *              AGENTS.md block. The prompt adds one line naming the harness to
  *              open (as a user would ask). Gate verdicts come from the harness
- *              journal in the workspace. Codex only for now; claude and agy
- *              keep the stub until they are installed where benchmarks run.
+ *              journal in the workspace. Codex, Claude Code and Antigravity (agy).
  *
  * Every run writes the raw event stream (stdout) and stderr into the trial's
  * run dir; those files are the trajectory. Token counts are parsed from the
@@ -34,8 +33,8 @@ export type CliSpec = {
   harnessArgs(o: { workspace: string; runDir: string }): string[];
   /** Put `extra` into `args` (default: just before the prompt, the last argument). */
   insertHarness?(args: string[], extra: string[], prompt: string): string[];
-  /** Usage and final message from the captured stdout. */
-  parse(stdout: string): { usage: Usage; final_text: string };
+  /** Usage and final message from the captured stdout; `error` when the CLI exited 0 but reported a failed run. */
+  parse(stdout: string): { usage: Usage; final_text: string; error?: string };
   /** Model id as the CLI expects it (provider prefix dropped). */
   model(m: string): string;
   /** Arguments for a model mix (placed before the prompt); absent when the CLI cannot mix models. */
@@ -58,10 +57,6 @@ function jsonLines(stdout: string): Record<string, unknown>[] {
   }
   return out;
 }
-
-const mcpNotBuilt = (cli: string) => (): string[] => {
-  throw new NotBuiltError(`${cli} harnessed: MCP server not built yet (the HarnessKit MCP server lands in a later wave; until then only the bare condition can run)`);
-};
 
 /** This checkout's CLI entry: what the harnessed condition installs as the MCP server and hook. */
 const HARNESSKIT_CLI = join(REPO_ROOT, "cli", "src", "index.ts");
@@ -153,6 +148,80 @@ function subagentStats(res: Record<string, unknown>): Pick<Usage, "subagents"> {
   return { subagents: { spawned: st["spawned"] as number, failed: typeof st["failed"] === "number" ? (st["failed"] as number) : 0, by_type } };
 }
 
+/**
+ * Usage from Antigravity's stream-json. The final `result` event carries the session's own tokens
+ * (input_tokens includes cache reads; thinking tokens are billed as output); `init.model` names its
+ * model. Subagents run as separate conversations whose tokens are not in the session's usage: each
+ * finished subagent step points at its transcript (log_uri), whose model steps carry the model id and
+ * input (uncached), cache_read and output tokens. Antigravity reports no cost, so cost_usd is null and
+ * runs are compared on tokens (per model in by_model).
+ */
+export function agyParse(stdout: string, readLog: (path: string) => string | null = readLogFile): { usage: Usage; final_text: string; error?: string } {
+  const events = jsonLines(stdout);
+  const init = events.find((e) => e["event"] === "init")?.["init"] as Record<string, unknown> | undefined;
+  const result = events.filter((e) => e["event"] === "result").at(-1)?.["result"] as Record<string, unknown> | undefined;
+  if (!result) return { usage: NO_USAGE, final_text: "" };
+  const n = (o: Record<string, unknown> | undefined, k: string) => (o && typeof o[k] === "number" ? (o[k] as number) : 0);
+  const by_model: Record<string, ModelUsage> = {};
+  const add = (model: string, u: Omit<ModelUsage, "cost_usd">) => {
+    const m = (by_model[model] ??= { input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_write_tokens: 0, cost_usd: null });
+    m.input_tokens += u.input_tokens;
+    m.output_tokens += u.output_tokens;
+    m.cache_read_tokens += u.cache_read_tokens;
+    m.cache_write_tokens += u.cache_write_tokens;
+  };
+  const ru = result["usage"] as Record<string, unknown> | undefined;
+  const main = typeof init?.["model"] === "string" ? (init["model"] as string) : "unknown";
+  add(main, { input_tokens: Math.max(0, n(ru, "input_tokens") - n(ru, "cache_read_tokens")), output_tokens: n(ru, "output_tokens") + n(ru, "thinking_tokens"), cache_read_tokens: n(ru, "cache_read_tokens"), cache_write_tokens: 0 });
+  // Subagents: one entry per finished subagent step.
+  const by_type: Record<string, number> = {};
+  let spawned = 0;
+  const seen = new Set<string>();
+  for (const e of events) {
+    const su = e["step_update"] as Record<string, unknown> | undefined;
+    if (!su || su["step_type"] !== "subagent" || su["state"] !== "DONE") continue;
+    const subs = ((su["subagent_info"] as Record<string, unknown> | undefined)?.["subagents"] ?? []) as Record<string, unknown>[];
+    for (const sa of subs) {
+      const id = String(sa["conversation_id"] ?? "");
+      if (id && seen.has(id)) continue;
+      seen.add(id);
+      spawned++;
+      const t = String(sa["type_name"] ?? "unknown");
+      by_type[t] = (by_type[t] ?? 0) + 1;
+      const uri = typeof sa["log_uri"] === "string" ? (sa["log_uri"] as string) : "";
+      const text = uri.startsWith("file://") ? readLog(decodeURIComponent(uri.slice("file://".length))) : null;
+      for (const step of text ? jsonLines(text) : []) {
+        if (typeof step["model"] !== "string") continue;
+        add(step["model"] as string, { input_tokens: n(step, "input_tokens"), output_tokens: n(step, "output_tokens"), cache_read_tokens: n(step, "cache_read_tokens"), cache_write_tokens: 0 });
+      }
+    }
+  }
+  let input = 0, output = 0, cached = 0;
+  for (const m of Object.values(by_model)) {
+    input += m.input_tokens + m.cache_read_tokens;
+    output += m.output_tokens;
+    cached += m.cache_read_tokens;
+  }
+  const status = String(result["status"] ?? "");
+  const response = String(result["response"] ?? "");
+  const failed = status !== "" && status !== "SUCCESS";
+  const why = `agy status ${status}${result["error"] ? `: ${String(result["error"])}` : ""}`;
+  return {
+    usage: { input_tokens: input, output_tokens: output, cached_input_tokens: cached, cost_usd: null, by_model, subagents: { spawned, failed: 0, by_type } },
+    final_text: failed ? `${response}\n[${why}]` : response,
+    // Exit 0 with a failed status (quota, interruption): an error, so the runner can tell a provider refusal from a result.
+    ...(failed ? { error: why } : {}),
+  };
+}
+
+function readLogFile(path: string): string | null {
+  try {
+    return readFileSync(path, "utf8");
+  } catch {
+    return null;
+  }
+}
+
 export const CLIS: Record<CliName, CliSpec> = {
   codex: {
     name: "codex",
@@ -237,13 +306,16 @@ export const CLIS: Record<CliName, CliSpec> = {
     bin: "agy",
     versionArgs: ["--version"],
     model: dropProvider,
-    // Antigravity's headless mode: `agy -p <prompt>`. Its machine-readable output
-    // format is not documented here; stdout is kept verbatim as the trajectory.
-    bareArgs: ({ prompt, model }) => ["-p", prompt, "--model", model],
-    harnessArgs: mcpNotBuilt("agy"),
-    parse(stdout) {
-      return { usage: NO_USAGE, final_text: stdout.trim().split("\n").slice(-50).join("\n") };
-    },
+    // Antigravity CLI headless mode (docs: antigravity.google/docs/cli/headless): one prompt, NDJSON events,
+    // every tool permission auto-approved, no print timeout of its own (the runner's timeout applies). It works
+    // in the current directory (the task workspace). The user's global Antigravity config (~/.gemini) still
+    // loads in both conditions; there is no flag to switch it off.
+    bareArgs: ({ prompt, model }) => ["-p", prompt, "--output-format", "stream-json", "--model", model, "--dangerously-skip-permissions"],
+    // Harnessed: installHarness writes .agents/mcp_config.json (the HarnessKit server), .agents/hooks.json,
+    // .agents/skills and the AGENTS.md block, all of which agy reads from the workspace. No flag needed.
+    harnessArgs: () => [],
+    mixArgs: (mix) => (mix.effort ? ["--effort", mix.effort] : []),
+    parse: (stdout) => agyParse(stdout),
   },
 };
 
@@ -264,7 +336,7 @@ export class CliAgent implements AgentRunner {
   async check(condition: ConditionId, _model: string): Promise<void> {
     if (condition === "harnessed") this.spec.harnessArgs({ workspace: "", runDir: "" });
     else if (condition !== "bare") throw new NotBuiltError(`${condition}: ablations apply to HarnessKit components and need the harnessed (MCP) path, which is not built yet`);
-    if (this.mix && !this.spec.mixArgs) throw new NotBuiltError(`${this.spec.name}: model mixes are built for Claude Code only`);
+    if (this.mix && !this.spec.mixArgs) throw new NotBuiltError(`${this.spec.name}: model mixes are built for Claude Code and Antigravity only`);
     if ((await this.version()) === null) throw new NotBuiltError(`${this.spec.bin} is not installed or not on PATH`);
   }
 
@@ -302,7 +374,7 @@ export class CliAgent implements AgentRunner {
       usage: parsed.usage,
       wall_ms: Math.round(performance.now() - started),
       exit: timedOut ? "timeout" : `exit ${code}`,
-      ...(code !== 0 ? { error: `${this.spec.bin} exited ${code}${timedOut ? " (timeout)" : ""}: ${stderr.slice(-500)}` } : {}),
+      ...(code !== 0 ? { error: `${this.spec.bin} exited ${code}${timedOut ? " (timeout)" : ""}: ${stderr.slice(-500)}` } : parsed.error ? { error: parsed.error } : {}),
       final_text: parsed.final_text,
       trajectory: [repoRel(outPath), repoRel(errPath)],
       gate_events: harnessed ? gateEvents(opts.workspace) : [],
