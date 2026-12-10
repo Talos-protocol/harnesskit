@@ -1,96 +1,205 @@
 # HarnessKit
 
-Open-source infrastructure for building reliable AI agent harnesses: composable, source-owned components, complete harness architectures and reproducible benchmarks, in **TypeScript, Python and Rust**.
+One harness engine for every agent, script and model in a project. The engine is Rust; the
+`harnesskit` command, the Python package and the TypeScript package are thin layers over the
+same binary, so a project's policy, skills, hooks and memory behave the same in Claude Code, in
+Codex, in a Python script and in CI. The engine aims to make cheap models do well: it gathers
+context up front, repairs malformed tool calls, checks results against objective evidence, and
+brings in a stronger model only when a cheap one is stuck.
 
-> Status: early development. Foundation in all three languages; a shared platform and four agents in the TypeScript reference, usable from our own loop or from the agent you already have (Claude Code, Codex, Cursor, Copilot, Antigravity, Devin). Not ready for production use. See [Status](#status).
+> Status: early development. Built and tested offline (Rust, Python, TypeScript); host mode has
+> been run with Claude Code and Codex on public benchmarks. See [Status](#status).
+
+## In a project
+
+Everything lives in the project. Install it as a dev dependency:
+
+```bash
+npm i -D harnesskit            # or: uv add --dev harnesskit   /   pip install harnesskit
+npx harnesskit init --agent claude-code --agent codex
+```
+
+`init` writes only inside the project:
+
+```
+harnesskit.toml            one config: default harness, models, skills, policy, hooks, memory
+.harness/skills/           the project's skills (SKILL.md folders, in git)
+.harness/hooks/            hook scripts (in git)
+.harness/memory/           shared memory and the live board for every agent here (ignored by git)
+.harness/runs/<id>/        each run's journal, result and launch record (ignored by git)
+.mcp.json, .claude/        Claude Code: the MCP server, native hooks, compiled skills
+.codex/, .agents/skills/   Codex (and Cursor, Copilot, Antigravity, Devin with --agent)
+```
+
+Then open your agent in the folder and give it a task. It calls `hk_start` and gets back the
+code or data the task needs, the project's skills chosen for this task, what the shared memory
+recalls, and what other agents currently hold. Its own edits and commands run through the
+project's policy; its result is checked before it is accepted; what it learns goes to the shared
+memory for the next agent. `harnesskit doctor` checks the setup; `harnesskit uninstall` removes
+only what `init` wrote.
+
+Without an agent app:
+
+```bash
+npx harnesskit run --task "total() ignores the quantity; fix it" --model anthropic:claude-haiku-5-5
+npx harnesskit run --issue acme/shop#12                              # a GitHub issue as the task
+npx harnesskit team --task "store money as integer cents"           # plan, worktrees, merge queue
+npx harnesskit runs                 # recorded runs; `runs replay <id>` re-runs one without a model
+npx harnesskit memory review        # notes agents proposed, for a person to accept or reject
+npx harnesskit skills report        # how runs that saw each skill ended
+```
+
+From code, the same engine runs in process (PyO3, N-API) or as a child process:
+
+```python
+from harnesskit import Harness
+
+h = Harness("analyze", root="data/", model="anthropic:claude-haiku-5-5", advisor="anthropic:claude-opus-5-5")
+
+@h.check(hard=True)
+def reconciles(sub):
+    return totals_match(sub["sql"]) or "Totals do not reconcile."
+
+@h.hook("before_tool", tools=["data_sql"])
+def paid_only(call, event):
+    if "status" not in call["input"]["query"]:
+        return {"deny": "Totals must filter on status."}
+
+print(h.run("What is the total amount of paid orders?")["landed"])
+```
+
+```ts
+import { Harness } from "harnesskit";
+
+const h = new Harness("solve", { root: ".", model: "openai-compatible:ollama/qwen3-coder" })
+  .hook("before_tool", ({ input }) => (String(input.command).includes("kubectl") ? { deny: "Deploys go through CI." } : undefined), { tools: ["shell"] });
+const result = await h.run("add(2, 3) returns -1; fix it");
+```
+
+## A suite of models, not one
+
+HarnessKit runs a ladder of models: the cheapest works first, and a task moves up only when the
+evidence says its result is not good enough.
+
+```bash
+npx harnesskit run --agent claude-code --task "total() ignores the quantity; fix it"   # haiku → sonnet → opus
+npx harnesskit team --agent claude-code --task "store money as integer cents"          # Opus plans, Haiku works, failures go up
+```
+
+- **Each tier is a Claude Code session** with your login, inside the harness (MCP server,
+  hooks, checks, shared memory).
+- **The evidence decides, not the model's say-so:** no result or a rejection by the checks
+  moves the task up; tests that failed before and pass after accept it; anything else goes to a
+  reviewer (a stronger model judging the task, the result and the diff, with no tools, about
+  $0.02) that approves or sends it up with reasons.
+- **A handoff, not a restart:** the next tier gets what was tried, why it was rejected and the
+  diff, and continues from it.
+- **In your own session:** when a Claude Code session on a cheap model has its result
+  rejected, the engine hands the task up the ladder by itself (`[models] escalation = "auto"`),
+  or the agent calls `escalate`.
+
+**The conductor learns from the project's record** ([doc 28](docs/design/28-conductor.md)).
+Every attempt is kept with what happened after it: tests passed, the checks rejected it, or the
+next model gave the same result or changed it. From that record, per kind of task (tasks like this
+one count more), it learns how often each model is right and how far each check can be trusted,
+then decides by expected value (`value × P(right) − cost`):
+
+- **where to start**: a kind of task Haiku keeps getting wrong starts at Sonnet;
+- **how to check** a result no test proves: a second Haiku run that must give the same answer
+  (cheap, and on triage better than a review), a Sonnet review, or nothing when Haiku's record
+  on this kind of task is good enough;
+- **where to send it**: the next model worth its cost, not always the next one;
+- **lessons**: a model that fixes a cheaper one's result writes one line on what went wrong; the
+  next similar tasks get it, and lessons that do not help stop being recalled;
+- a share of accepted results is audited by the next model, so it learns how often a check lets a
+  wrong result through. `harnesskit models` shows what it learned; `harnesskit models rate
+  <ladder> right|wrong` adds your verdict;
+- **consult**: an agent on a cheap model can ask the strongest model for advice in a short
+  session and keep the task, instead of handing it up; the conductor itself may give a model one
+  more try with advice when its record says that beats moving up;
+- **sandboxed tiers**: models act only through the harness's tools (sandboxed shell, checked
+  edits); **shadow mode** (`run --shadow`, then `harnesskit models truth`) learns beside a person
+  before going live; `harnesskit runs replay <ladder>` re-derives every decision from the record;
+- **any kind of task**: a spec marks the checks that prove a result (`"proof": true`), says how to
+  compare two results (`"fingerprint"`), and declares actions that cannot be undone
+  (`"irreversible": true`: tiers draft, the accepted result lands once); `[models] minute` prices
+  waiting for live work.
+
+```toml
+[models]
+ladder = ["haiku", "sonnet", "opus"]   # add effort: "haiku@high"
+verifier = "sonnet"
+escalation = "auto"
+learn = true      # false: the fixed ladder
+value = 1.0       # what a right result is worth to you, in dollars
+```
+
+## What the engine does
+
+- **Harnesses.** Presets `solve` (code), `locate` (triage), `answer` (questions over documents),
+  `analyze` (CSV and SQLite), `plan` (the team planner), `bare`; or a JSON spec whose tools,
+  checks and landing step are commands in any language.
+- **Two ways to drive it.** *Embedded*: the engine runs the loop with any model (`anthropic:…`,
+  any OpenAI-compatible endpoint, or a function you write). *Host mode*: an agent with its own
+  loop drives it through `harnesskit mcp`.
+- **Checks.** Hard checks block only on objective evidence (tests, a schema, a query); soft checks
+  advise; every result carries a support label (verified, partial, unverified, rejected), and a
+  run never ends empty-handed when a result exists.
+- **Hooks.** Typed lifecycle events (`run_start`, `before_model`, `after_model`, `before_tool`,
+  `after_tool`, `before_submit`, `after_check`, `on_stuck`, `run_end`), written in Rust, as a
+  command, or as a Python or TypeScript function. Each decision is journaled, so a replay gives the
+  same answers. The built-in policy (protected paths, no hook bypass or force-push, no changes to
+  agent config, secret redaction) and the config's command hooks also run inside each agent's own
+  tools through `harnesskit hook`.
+- **Skills.** `SKILL.md` folders, ranked against each task by code (BM25 over name and
+  description, weighted by how runs that saw them ended), the best few put in context, the rest
+  readable with `skill_read`, compiled into each agent's own skills folder.
+- **Shared memory.** One store per project (SQLite, safe for many processes): facts and procedures
+  with provenance (agent, model, run), notes that stay proposed until a second agent confirms them
+  or a person accepts them, staleness when the code they are about changes. A live board holds
+  claims with leases (an agent editing a file another agent is editing is told to re-read it and
+  keep both changes; `claims = "block"` refuses it instead), released as soon as a result is
+  accepted, and posts.
+- **Team.** `harnesskit team` plans tasks with owned files, runs them in git worktrees with a model
+  per task, and merges them through a queue that runs the project's check after each merge.
+- **Context.** Code-built context before the first step, stale reads superseded, long results kept
+  as artifacts, compaction by code, and prompt-cache-friendly history.
+
+Design: [doc 25](docs/design/25-harness-engine.md) (the engine), [doc 26](docs/design/26-engine-across-languages.md)
+(across languages), [doc 27](docs/design/27-one-engine.md) (project config, skills, hooks, shared memory,
+team, and the retirement of the TypeScript harness), [doc 28](docs/design/28-conductor.md) (the
+conductor: a model ladder that learns from the project's record), [doc 29](docs/design/29-roadmap.md)
+(the plan: a general harness that improves itself).
 
 ## Layout
 
 | Path | Contents |
 |---|---|
-| `docs/design/` | Architecture design docs (start at `00-overview.md`) |
-| `spec/` | Language-neutral spec: JSON Schemas, canonical JSON rules, test vectors |
-| `conformance/` | Shared cases every language implementation must pass byte-for-byte |
-| `ts/` | TypeScript reference implementation: platform packages in `ts/src/<package>/`, recipes in `ts/src/recipes/` |
-| `skills/` | Skill packs: the process each harness follows, compiled into host agents' skill folders |
-| `python/` | Python implementation |
-| `rust/` | Rust implementation |
-| `cli/` | `harnesskit` product CLI (init, add, diff, run, runs, memory, engine, serve, hook, repro, env, eval, doctor) |
-| `registry/` | Component registry: item manifests and schemas, built from `ts/src` |
-| `evals/` | Eval suites (L3), component-eval results and `results/latest.json` |
-| `capabilities/` | Provider model ids and pricing used for cost accounting |
-| `site/` | Website (Next.js) and its verification harness (`site/harness/`) |
-
-## How it fits together
-
-HarnessKit is one shared platform plus thin recipes ([doc 16](docs/design/16-platform-packages.md), ADR-017):
-
-- **Platform packages** (`ts/src/<package>/`, each with a public `index.ts`): the **kernel** (`defineHarness`, `HarnessSession`, drivers, a library of phases and guards) on **durable** journals, with **storage** (content-addressed blobs), **tools** (definitions, phase-scoped routing, capabilities, output offload), **context** (the per-call context pipeline), **memory** (notes, playbooks, episodes behind a write gate), **orchestrate** (plan DAGs), **skills** (load, lint, compile), **verify** (shared gates), **serve** (MCP server and hooks) and **hosts** (`init --agent`).
-- **Recipes** (`ts/src/recipes/<name>/`): coding, triage, research and multi. Each is a phase graph and its domain gates on the kernel.
-- **Skill packs** (`skills/<harness>/`, `skills/shared/`): the process each phase follows, with a checkable `Done when:` on every step and the gate that checks it.
-- **Two ways to run a harness.** *Embedded*: `harnesskit run` drives it with our loop on any model provider. *Host mode*: `harnesskit init --agent <host>` lets your agent drive it through the MCP server, with the skills installed and a pre-tool hook guarding edits.
+| `rust/` | The engine: `hk-kernel` (the general harness kernel), `hk-harness` (environments, presets, config, skills, hooks, shared memory and board, installers, team, the `harnesskit` command), `hk-context`, `hk-memory`, `hk-evidence` (the engines), `hk-engine` (their service binary), `hk-py` and `hk-node` (in-process bindings) |
+| `python/` | The `harnesskit` Python package: the client and the command |
+| `ts/` | The `harnesskit` npm package: the client and the command; and the eval tooling (`ts/src/evals`) |
+| `skills/` | Starter skills (`harnesskit init --starter-skills`) |
+| `evals/` | Benchmarks, pre-registered experiments and their results |
+| `docs/design/` | Design docs |
+| `site/` | Website (its pages still describe the earlier TypeScript product) |
 
 ## Development
 
 ```bash
-make test          # all languages
-make conformance   # cross-language conformance
+make test       # Rust, then the TypeScript and Python clients against the built binary
+make lint       # rustfmt and clippy
+make package    # the npm package and a wheel for this machine
 ```
-
-## The CLI
-
-Requires Node 22.18+, git, and `ANTHROPIC_API_KEY` for live runs. The CLI is not published to npm yet; run it from a checkout:
-
-```bash
-(cd ts && pnpm install) && (cd cli && pnpm install)
-alias harnesskit="node $PWD/cli/src/index.ts"   # or: cd cli && pnpm link --global
-
-harnesskit init                       # writes harnesskit.json in your project
-harnesskit add coding-harness         # copies source into harness/, rewrites imports
-harnesskit run coding --repo . --task "add(2, 3) returns -1; fix it"
-harnesskit runs ls                    # runs journaled under .harness/runs/
-harnesskit runs resume <run-id>       # resume a crashed run from its journal
-harnesskit runs show <run-id> --plan  # a multi or research run's plan DAG
-harnesskit init --agent claude-code   # or codex, cursor, copilot, antigravity, devin: host mode
-harnesskit memory review              # memory proposals waiting for a human
-harnesskit engine status              # the native engine (code context + memory) and what it stores here
-harnesskit eval run coding-tasks --sanity oracle
-harnesskit doctor
-```
-
-### Code context and memory
-
-Every harness gets a deterministic code index and project memory from a native engine (`rust/crates/hk-engine`; docs [20](docs/design/20-context-engine.md) and [21](docs/design/21-memory-engine.md)): the `code_index` tool (locate, map, symbol, expand, slice) in every recipe, the triage pre-pass and repository maps, and memory (notes, playbooks, past runs) behind a write gate. Memory is stored in SQLite at `.harness/memory/memory.db`, readable with any SQLite tool; the code index lives in `.harness/index/`. In host mode, `init --agent` also registers the `harnesskit-engine` MCP server, so Claude Code, Codex or Cursor get `context_pack`, `code_locate`, `memory_search`, `memory_remember` and the rest. From a checkout the engine builds itself on first use when `cargo` is installed (or run `make engine`); TypeScript and Python use it through `ts/src/engine` and `harnesskit.engine` without touching Rust.
-
-See [`cli/README.md`](cli/README.md) for every command, and `harnesskit help --json` for the machine-readable reference. `ts/src/cli.ts` is the older minimal entry point and still works.
-
-Defaults: `anthropic:claude-opus-5-5` main, `anthropic:claude-sonnet-5-5` reviewer, `anthropic:claude-haiku-5-5` worker. Server-side refusal fallbacks are on. Add `--cassette run.cassette --cassette-mode record` to record model I/O and `replay` to re-run offline. Re-running with the same `--run-id` resumes a crashed run from its journal.
 
 ## Status
 
 | Area | State |
 |---|---|
-| Spec (`harnesskit/0.1`), canonical JSON, test vectors | Done |
-| Durable journal + positional replay, side-effect classes, reconcile, unknown-outcome suspension | Done in TS, Python, Rust |
-| Runtime loop, tools, budgets, hooks | Done in TS, Python, Rust |
-| Conformance: golden trajectories, crash at every position, cross-language resume | Done (187 checks) |
-| Adapters: scripted, cassette, Anthropic, OpenAI (Responses), Gemini (generateContent), OpenAI-compatible (Chat Completions: OpenRouter, Ollama, vLLM, LM Studio, Groq, Together, DeepSeek) | TS (all; OpenAI, Gemini and OpenAI-compatible are offline unit-tested against mocked transports and cassettes, **not yet live-verified**), Python (scripted, Anthropic), Rust (scripted). One `adapterFor(modelRef)` registry behind both CLIs and `doctor` |
-| Coding Agent | TS: intake, bootstrap, spec-first, localize, implement + gates + guards, lens review, bug-first commits |
-| Bug Triage | TS: fingerprint, enrichment, dedupe, repro capsule, on-demand observability, root cause, grounding gate, policy, actions; local tracker, or GitHub Issues in host mode (`github.repo`) |
-| Deep Research | TS: tiers, plan, waves + gap analysis, verbatim-quote claim graph, citation and number gates, report; a source corpus or live web search (Brave, Tavily, Exa, SearXNG behind an SSRF guard; offline-tested, **not yet live-verified**) |
-| Multi-Agent | TS: task DAG as an orchestrate plan, worktree per task, git-derived results, merge queue, supervisor retry/drop as replans, acceptance |
-| Harness kernel (`kernel`) | TS: `defineHarness`, `HarnessSession`, embedded and service drivers, kernel library of phases and guards; skills, memory, context and tool routing wired into every run (ADR-016) |
-| Platform packages | TS, each with tests and a registry item: `storage` (blob store), `tools` (`defineTool`, `ToolRouter` with deferred loading and `tool_search`, capability providers, output offload + `artifact_read`), `context` (`ContextEngine` processors), `memory` (notes, playbooks, episodic FTS5/BM25, write gate, frozen/off modes, consolidation, human review), `orchestrate` (plan validation, durable executor, replanning, `renderPlan`), `skills` (loader, linter, host compiler), `verify` (shared gates) |
-| Host mode (`serve`, `hosts`) | MCP server (stdio and Streamable HTTP; `hk_open` … `hk_finish`) serving coding, triage, research and multi; `hook pre-tool` guard; `init --agent` for Claude Code, Codex, Cursor, Copilot, Antigravity and Devin (merge-safe, `--remove`). Unit- and integration-tested; host smoke tests against the real agents are not run yet |
-| Skill packs (`skills/`) | 24 skills (coding, triage, research, multi, shared), each with evals and ablation sections; linted by `harnesskit skills lint`; every gate id they name is recorded by its harness or listed as pending. Skill evals have not been run against live models |
-| Container sandbox | Implemented, not yet exercised in CI (needs a Docker daemon); selected by `harnesskit.json` `"environment": "docker"` / `"devcontainer"` (your image; never built by HarnessKit) |
-| Environment detection | TS: probe + fingerprint (`env_hash`) in every run's `env.json` and every repro capsule, drift by severity, `env show` / `env diff`, `repro run` verdicts with `--at-recorded` (ADR-015) |
-| Live model runs | Adapter mapping unit-tested for every provider; live smoke tests exist (`HARNESSKIT_LIVE=1`) but have not been run; no recorded live cassettes yet |
-| Product CLI (`cli/`) | init (+ `--agent`), add, list/search/view, diff, skills lint, run with live progress, runs ls/show (+ `--plan`)/resume/replay, memory review/approve/reject/consolidate, serve, hook, repro run, env show/diff, eval, conformance, doctor, `help --json`. Runs from a checkout; not on npm yet |
-| Registry (`registry/`) | 28 TypeScript items (every platform package, the adapters, the four harnesses with their recipes) with validated manifests (closure, cycles); served from a local checkout or any path/URL you pass |
-| Evals (`evals/`) | TS runner; L2 component evals with measured numbers; L3 suites coding-tasks, triage-labelled, research-qa, orchestration-projects with oracle/null sanity runs. Live-model scores are pending (see `evals/results/latest.json`) |
-| Site verification (`site/harness/`) | build, links, claims, docs-vs-reality, a11y, responsive, console, meta |
-
-**Not built yet** (designed in `docs/design/`): harness ports to Python and Rust, and the platform packages outside TypeScript; OpenAI / Gemini / OpenAI-compatible adapters in Python and Rust; Azure, Vertex and Bedrock adapters; elite-profile machinery in the recipes (orchestrate has fan-out/select nodes, but no recipe uses them yet; fork/backtrack; model lead-judgment); queue executor, leases, timers and approval signals; checkpoints; the memory blackboard for multi-agent runs and vector recall (memory has notes, playbooks and a lexical episodic index); HTTP recording proxy; live-model eval results, public-benchmark results, the LLM judge (including claim-support entailment for research) and the L4 model matrix (the eval runner still accepts only `anthropic:` models); skill evals against live models; smoke tests of host mode inside each real host; GitHub Issues for `harnesskit run triage` (host mode has it); npm publishing and a hosted registry.
-
-**Dropped by design** (ADR-015): the EnvSpec / env.lock builder, image builder and package mirror. HarnessKit detects environments; it does not manage them.
+| Engine: kernel, presets, specs, sandbox, journal and replay | Done; tested with scripted models, a local HTTP server and the benchmarks' graders |
+| Hooks, skills, project config | Done; tested in Rust, through the binary, and from Python and TypeScript on both transports |
+| Shared memory and board in host mode | Done; tested with several concurrent `harnesskit mcp` servers and native hooks |
+| Installers for six agents | Claude Code, Codex, Cursor, Copilot, Antigravity, Devin: config files written and removed, tested; live runs only with Claude Code and Codex |
+| Team | Done; tested with scripted models on a git repository (worktrees, merge queue, check) |
+| Web search, GitHub issues | Brave, Tavily, Exa, SearXNG; `gh` or the REST API. Offline-tested, not live-verified |
+| Packages | npm (`harnesskit` + per-platform engine packages) and PyPI (`harnesskit` per-platform wheels) built by `.github/workflows/engine-release.yml`; not published yet |
+| Live results | Host-mode rounds with Claude Code and Codex in `evals/experiments/results/` |

@@ -1,3 +1,0 @@
-{"id":"c1","kind":"golden","prompt":"Run the check on a clean tree.","expect":{"exit":0}}
-{"id":"c2","kind":"real","prompt":"Run the check on issue 42.","expect":{"submitted":true}}
-{"id":"c3","kind":"judged","prompt":"Explain the failure.","expect":{"rubric":"names the failing input"}}

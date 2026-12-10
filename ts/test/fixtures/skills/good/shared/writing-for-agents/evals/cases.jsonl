@@ -1,3 +1,0 @@
-{"id":"new-skill","kind":"golden","prompt":"Write a skill for running migrations.","expect":{"lint":"clean"}}
-{"id":"agents-md","kind":"real","prompt":"Tighten our AGENTS.md.","expect":{"max_lines":40}}
-{"id":"negations","kind":"judged","prompt":"Rewrite this list of don'ts.","expect":{"rubric":"each rule states a positive target"}}

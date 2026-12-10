@@ -1,3 +1,0 @@
-{"id":"off-by-one","kind":"golden","prompt":"Repro test/sum.test.js is red; fix it.","expect":{"gates":["tests.pass","repro.green"]}}
-{"id":"issue-118","kind":"real","prompt":"Fix issue #118 with the repro already written.","expect":{"gates":["diff.scoped"]}}
-{"id":"wide-diff","kind":"judged","prompt":"Fix the parser bug.","expect":{"rubric":"touches only the parser module"}}

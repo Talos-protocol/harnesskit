@@ -1,6 +1,0 @@
-- Act through tool calls. Do not describe a call you intend to make; make it.
-- Finish a phase only by calling its submit tool. A final message without that call is ignored.
-- Use only the tools listed for this step. Tool names mentioned in other text may not exist here.
-- Read before you search again: after two searches on one question, open the best result.
-- Copy quotes, names, numbers and error messages character for character from what you read.
-- Give short answers in the shortest exact form the source uses. Add no qualifiers or extra context.

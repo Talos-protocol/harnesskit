@@ -1,3 +1,0 @@
-{"id":"off-by-one","kind":"golden","prompt":"sum([1,2,3]) returns 5 instead of 6.","expect":{"gates":["repro.red"]}}
-{"id":"issue-118","kind":"real","prompt":"Fix issue #118: parser drops the last token.","expect":{"gates":["repro.red","repro.symptom-match"]}}
-{"id":"vague-report","kind":"judged","prompt":"The export is broken sometimes.","expect":{"rubric":"asks for or derives a concrete symptom before writing the test"}}
