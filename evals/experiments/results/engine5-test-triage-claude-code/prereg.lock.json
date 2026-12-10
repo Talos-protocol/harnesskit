@@ -1,0 +1,7 @@
+{
+  "experiment": "engine5-test-triage-claude-code",
+  "prereg_sha256": "172e4dce469d21914f1d263d827b8ff7ddcb8719ffc1d6b63fdefd6193b62292",
+  "locked_at": "2026-12-10T17:43:23.915Z",
+  "git_sha": "c8ca0e47528bf40b04e91e9a8394711fee2d05ee",
+  "file": "evals/experiments/engine5-test-triage-claude-code.json"
+}

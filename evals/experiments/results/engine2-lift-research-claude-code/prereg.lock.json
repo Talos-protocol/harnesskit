@@ -1,0 +1,7 @@
+{
+  "experiment": "engine2-lift-research-claude-code",
+  "prereg_sha256": "13c5a9227d29bbd98ba9623fbc722ec32bfa977d26d9a256a79413182d0e44f7",
+  "locked_at": "2026-12-10T12:52:04.263Z",
+  "git_sha": "c8ca0e47528bf40b04e91e9a8394711fee2d05ee",
+  "file": "evals/experiments/engine2-lift-research-claude-code.json"
+}

@@ -1,0 +1,7 @@
+{
+  "experiment": "engine-host-1-triage-claude-code",
+  "prereg_sha256": "b9767443cdd3663537c5ccacc80ea8302c36e1ad81af8c13712c5815e5deb185",
+  "locked_at": "2026-12-10T10:43:01.659Z",
+  "git_sha": "c8ca0e47528bf40b04e91e9a8394711fee2d05ee",
+  "file": "evals/experiments/engine-host-1-triage-claude-code.json"
+}

@@ -1,0 +1,7 @@
+{
+  "experiment": "engine3-ladder-coding-claude-code",
+  "prereg_sha256": "e7bea9acb72926e431f2777a3d455533d84bc1b60af60d763bb00dcd2450eee7",
+  "locked_at": "2026-12-10T13:51:28.995Z",
+  "git_sha": "c8ca0e47528bf40b04e91e9a8394711fee2d05ee",
+  "file": "evals/experiments/engine3-ladder-coding-claude-code.json"
+}

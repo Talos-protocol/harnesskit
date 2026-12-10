@@ -1,0 +1,7 @@
+{
+  "experiment": "engine4-test-coding-claude-code",
+  "prereg_sha256": "2e323e654b923a63d1df0c7a7fbc6461b1431966d7ff5ff023296adc8a115ec4",
+  "locked_at": "2026-12-10T15:17:58.385Z",
+  "git_sha": "c8ca0e47528bf40b04e91e9a8394711fee2d05ee",
+  "file": "evals/experiments/engine4-test-coding-claude-code.json"
+}

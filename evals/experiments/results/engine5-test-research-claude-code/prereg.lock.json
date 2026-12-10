@@ -1,0 +1,7 @@
+{
+  "experiment": "engine5-test-research-claude-code",
+  "prereg_sha256": "cc461c5f0ea7e724692f45ba43ac4b2d6c7157ca3d035010784dbba7e0f0811c",
+  "locked_at": "2026-12-10T17:36:41.566Z",
+  "git_sha": "c8ca0e47528bf40b04e91e9a8394711fee2d05ee",
+  "file": "evals/experiments/engine5-test-research-claude-code.json"
+}

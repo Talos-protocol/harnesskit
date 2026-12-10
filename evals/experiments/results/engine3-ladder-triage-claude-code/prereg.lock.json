@@ -1,0 +1,7 @@
+{
+  "experiment": "engine3-ladder-triage-claude-code",
+  "prereg_sha256": "fb6bba4a57e5ea4ebbeb421af25ff41a8c11ac7b5c0af241f19b9989fad52652",
+  "locked_at": "2026-12-10T13:51:29.373Z",
+  "git_sha": "c8ca0e47528bf40b04e91e9a8394711fee2d05ee",
+  "file": "evals/experiments/engine3-ladder-triage-claude-code.json"
+}

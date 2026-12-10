@@ -1,0 +1,7 @@
+{
+  "experiment": "engine-host-1-coding-codex",
+  "prereg_sha256": "2aff00aa25329754af71ffcf79b06cbdbfdae5783caf09935b368f399defd1b2",
+  "locked_at": "2026-12-10T10:04:19.400Z",
+  "git_sha": "c8ca0e47528bf40b04e91e9a8394711fee2d05ee",
+  "file": "evals/experiments/engine-host-1-coding-codex.json"
+}

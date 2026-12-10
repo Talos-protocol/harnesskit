@@ -1,0 +1,1475 @@
+{
+  "schema": "harnesskit-evals/lift-results/0.1",
+  "kind": "lift",
+  "experiment": "engine-host-1-coding-claude-code",
+  "title": "The Rust harness engine inside Claude Code (coding): agent alone vs. TypeScript HarnessKit vs. Rust engine",
+  "file": "evals/experiments/engine-host-1-coding-claude-code.json",
+  "prereg_sha256": "35f81a74ab896701ce6fa421d51bc1e0e58a8b7313a8455247b6a3bdb4cb9802",
+  "lock": {
+    "experiment": "engine-host-1-coding-claude-code",
+    "prereg_sha256": "35f81a74ab896701ce6fa421d51bc1e0e58a8b7313a8455247b6a3bdb4cb9802",
+    "locked_at": "2026-12-10T10:03:41.969Z",
+    "git_sha": "c8ca0e47528bf40b04e91e9a8394711fee2d05ee",
+    "file": "evals/experiments/engine-host-1-coding-claude-code.json"
+  },
+  "status": "complete",
+  "provenance": {
+    "git_sha": "c8ca0e47528bf40b04e91e9a8394711fee2d05ee",
+    "git_dirty": true,
+    "spec_version": "harnesskit/0.1",
+    "harness": {
+      "coding_recipe": "0.4.0"
+    },
+    "agents": {
+      "cc": "2.1.332 (Claude Code)",
+      "cc-rust": "2.1.332 (Claude Code)",
+      "cc-opus": "2.1.332 (Claude Code)"
+    },
+    "models": [
+      "anthropic:claude-haiku-5-5",
+      "anthropic:claude-sonnet-5-5",
+      "anthropic:claude-opus-5-5"
+    ],
+    "benchmark": {
+      "id": "classeval",
+      "version": "ClassEval@fef204b3/stdlib-only",
+      "split": "test"
+    },
+    "hardware": {
+      "platform": "darwin",
+      "arch": "arm64",
+      "cpu": "Apple M4",
+      "cpus": 10,
+      "mem_gb": 16
+    },
+    "node_version": "v24.10.0",
+    "docker_version": null,
+    "date": "2026-12-10T10:44:23.705Z",
+    "command": "node ts/src/evals/cli.ts lift run evals/experiments/engine-host-1-coding-claude-code.json"
+  },
+  "tasks": [
+    "ClassEval_10",
+    "ClassEval_24",
+    "ClassEval_29",
+    "ClassEval_32",
+    "ClassEval_36",
+    "ClassEval_5",
+    "ClassEval_6",
+    "ClassEval_68",
+    "ClassEval_79",
+    "ClassEval_82",
+    "ClassEval_84",
+    "ClassEval_9"
+  ],
+  "trials_file": "evals/experiments/results/engine-host-1-coding-claude-code/trials.jsonl",
+  "grades_file": "evals/experiments/results/engine-host-1-coding-claude-code/grades.jsonl",
+  "analysis": {
+    "complete": true,
+    "expected_trials": 84,
+    "recorded_trials": 84,
+    "graded_trials": 84,
+    "conditions": {
+      "cc@anthropic:claude-haiku-5-5": {
+        "bare": {
+          "condition": "bare",
+          "trials": 12,
+          "graded": 12,
+          "passed": 8,
+          "resolve_rate": 0.6667,
+          "resolve_rate_ci95": [
+            0.3906,
+            0.8619
+          ],
+          "errors": 0,
+          "mean_cost_usd": 0.007605,
+          "mean_tokens": 209870.833333,
+          "mean_wall_s": 22.376083,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          },
+          "cost_by_model": {
+            "claude-haiku-5-5": 0.007605
+          },
+          "tokens_by_model": {
+            "claude-haiku-5-5": 209871
+          },
+          "delegation": {
+            "trials_reported": 12,
+            "trials_with_subagents": 0,
+            "mean_spawned": 0,
+            "by_type": {}
+          }
+        },
+        "harnessed": {
+          "condition": "harnessed",
+          "trials": 12,
+          "graded": 12,
+          "passed": 8,
+          "resolve_rate": 0.6667,
+          "resolve_rate_ci95": [
+            0.3906,
+            0.8619
+          ],
+          "errors": 0,
+          "mean_cost_usd": 0.027552,
+          "mean_tokens": 1178395.583333,
+          "mean_wall_s": 71.688333,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          },
+          "cost_by_model": {
+            "claude-haiku-5-5": 0.027552
+          },
+          "tokens_by_model": {
+            "claude-haiku-5-5": 1178396
+          },
+          "delegation": {
+            "trials_reported": 12,
+            "trials_with_subagents": 0,
+            "mean_spawned": 0,
+            "by_type": {}
+          }
+        }
+      },
+      "cc@anthropic:claude-sonnet-5-5": {
+        "bare": {
+          "condition": "bare",
+          "trials": 12,
+          "graded": 12,
+          "passed": 11,
+          "resolve_rate": 0.9167,
+          "resolve_rate_ci95": [
+            0.6461,
+            0.9851
+          ],
+          "errors": 0,
+          "mean_cost_usd": 0.078557,
+          "mean_tokens": 114341.166667,
+          "mean_wall_s": 12.72525,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          },
+          "cost_by_model": {
+            "claude-haiku-5-5": 0.000135,
+            "claude-sonnet-5-5": 0.078421
+          },
+          "tokens_by_model": {
+            "claude-haiku-5-5": 1250,
+            "claude-sonnet-5-5": 113092
+          },
+          "delegation": {
+            "trials_reported": 12,
+            "trials_with_subagents": 0,
+            "mean_spawned": 0,
+            "by_type": {}
+          }
+        },
+        "harnessed": {
+          "condition": "harnessed",
+          "trials": 12,
+          "graded": 12,
+          "passed": 10,
+          "resolve_rate": 0.8333,
+          "resolve_rate_ci95": [
+            0.552,
+            0.953
+          ],
+          "errors": 0,
+          "mean_cost_usd": 0.24552,
+          "mean_tokens": 523650.583333,
+          "mean_wall_s": 42.35,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          },
+          "cost_by_model": {
+            "claude-sonnet-5-5": 0.245336,
+            "claude-haiku-5-5": 0.000183
+          },
+          "tokens_by_model": {
+            "claude-sonnet-5-5": 522240,
+            "claude-haiku-5-5": 1410
+          },
+          "delegation": {
+            "trials_reported": 12,
+            "trials_with_subagents": 0,
+            "mean_spawned": 0,
+            "by_type": {}
+          }
+        }
+      },
+      "cc-rust@anthropic:claude-haiku-5-5": {
+        "harnessed": {
+          "condition": "harnessed",
+          "trials": 12,
+          "graded": 12,
+          "passed": 8,
+          "resolve_rate": 0.6667,
+          "resolve_rate_ci95": [
+            0.3906,
+            0.8619
+          ],
+          "errors": 0,
+          "mean_cost_usd": 0.008299,
+          "mean_tokens": 257079.25,
+          "mean_wall_s": 22.429333,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 4,
+            "blocks": 5,
+            "blocked_then_passed": 2,
+            "blocked_then_failed": 2,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          },
+          "cost_by_model": {
+            "claude-haiku-5-5": 0.008299
+          },
+          "tokens_by_model": {
+            "claude-haiku-5-5": 257079
+          },
+          "delegation": {
+            "trials_reported": 12,
+            "trials_with_subagents": 0,
+            "mean_spawned": 0,
+            "by_type": {}
+          }
+        }
+      },
+      "cc-rust@anthropic:claude-sonnet-5-5": {
+        "harnessed": {
+          "condition": "harnessed",
+          "trials": 12,
+          "graded": 12,
+          "passed": 11,
+          "resolve_rate": 0.9167,
+          "resolve_rate_ci95": [
+            0.6461,
+            0.9851
+          ],
+          "errors": 0,
+          "mean_cost_usd": 0.102868,
+          "mean_tokens": 220406.583333,
+          "mean_wall_s": 18.235167,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 1,
+            "blocks": 1,
+            "blocked_then_passed": 1,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          },
+          "cost_by_model": {
+            "claude-haiku-5-5": 0.000143,
+            "claude-sonnet-5-5": 0.102725
+          },
+          "tokens_by_model": {
+            "claude-haiku-5-5": 1317,
+            "claude-sonnet-5-5": 219090
+          },
+          "delegation": {
+            "trials_reported": 12,
+            "trials_with_subagents": 0,
+            "mean_spawned": 0,
+            "by_type": {}
+          }
+        }
+      },
+      "cc-opus@anthropic:claude-opus-5-5": {
+        "bare": {
+          "condition": "bare",
+          "trials": 12,
+          "graded": 12,
+          "passed": 11,
+          "resolve_rate": 0.9167,
+          "resolve_rate_ci95": [
+            0.6461,
+            0.9851
+          ],
+          "errors": 0,
+          "mean_cost_usd": 0.146286,
+          "mean_tokens": 113286.583333,
+          "mean_wall_s": 14.479583,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          },
+          "cost_by_model": {
+            "claude-haiku-5-5": 0.000135,
+            "claude-opus-5-5": 0.146151
+          },
+          "tokens_by_model": {
+            "claude-haiku-5-5": 1249,
+            "claude-opus-5-5": 112037
+          },
+          "delegation": {
+            "trials_reported": 12,
+            "trials_with_subagents": 0,
+            "mean_spawned": 0,
+            "by_type": {}
+          }
+        }
+      }
+    },
+    "comparisons": [
+      {
+        "agent": "cc",
+        "model": "anthropic:claude-haiku-5-5",
+        "a": "bare",
+        "b": "harnessed",
+        "tasks_paired": 12,
+        "excluded_tasks": [],
+        "table": {
+          "both": 8,
+          "only_a": 0,
+          "only_b": 0,
+          "neither": 4
+        },
+        "mcnemar": {
+          "b": 0,
+          "c": 0,
+          "discordant": 0,
+          "p_value": 1,
+          "mid_p_value": 1
+        },
+        "resolve_rate_delta": {
+          "n": 12,
+          "mean": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 12,
+          "mean": 0.019947,
+          "ci": [
+            0.017397,
+            0.022422
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 0.007605,
+          "mean_b": 0.027552,
+          "unknown_tasks": 0
+        },
+        "tokens_delta": {
+          "n": 12,
+          "mean": 968524.75,
+          "ci": [
+            806705.195833,
+            1135686.252083
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 209870.833333,
+          "mean_b": 1178395.583333,
+          "unknown_tasks": 0
+        },
+        "main_tokens_delta": {
+          "n": 12,
+          "mean": 968524.75,
+          "ci": [
+            806705.195833,
+            1135686.252083
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 209870.833333,
+          "mean_b": 1178395.583333,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 12,
+          "mean": 49.31225,
+          "ci": [
+            42.269629,
+            56.322235
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 22.376083,
+          "mean_b": 71.688333,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": 3.6229,
+          "latency_ratio": 3.2038,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        }
+      },
+      {
+        "agent": "cc",
+        "model": "anthropic:claude-sonnet-5-5",
+        "a": "bare",
+        "b": "harnessed",
+        "tasks_paired": 12,
+        "excluded_tasks": [],
+        "table": {
+          "both": 10,
+          "only_a": 1,
+          "only_b": 0,
+          "neither": 1
+        },
+        "mcnemar": {
+          "b": 1,
+          "c": 0,
+          "discordant": 1,
+          "p_value": 1,
+          "mid_p_value": 0.5
+        },
+        "resolve_rate_delta": {
+          "n": 12,
+          "mean": -0.083333,
+          "ci": [
+            -0.25,
+            0
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 12,
+          "mean": 0.166963,
+          "ci": [
+            0.154096,
+            0.181389
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 0.078557,
+          "mean_b": 0.24552,
+          "unknown_tasks": 0
+        },
+        "tokens_delta": {
+          "n": 12,
+          "mean": 409309.416667,
+          "ci": [
+            377976.489583,
+            441149.785417
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 114341.166667,
+          "mean_b": 523650.583333,
+          "unknown_tasks": 0
+        },
+        "main_tokens_delta": {
+          "n": 12,
+          "mean": 409148.666667,
+          "ci": [
+            377874.277083,
+            440979.45625
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 113091.583333,
+          "mean_b": 522240.25,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 12,
+          "mean": 29.62475,
+          "ci": [
+            27.236652,
+            32.219181
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 12.72525,
+          "mean_b": 42.35,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": 3.1254,
+          "latency_ratio": 3.328,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        }
+      }
+    ],
+    "arm_comparisons": [
+      {
+        "hypothesis": "H1-coding-haiku-rust-vs-plain",
+        "a": {
+          "agent": "cc",
+          "condition": "bare",
+          "model": "anthropic:claude-haiku-5-5"
+        },
+        "b": {
+          "agent": "cc-rust",
+          "condition": "harnessed",
+          "model": "anthropic:claude-haiku-5-5"
+        },
+        "tasks_paired": 12,
+        "excluded_tasks": [],
+        "table": {
+          "both": 7,
+          "only_a": 1,
+          "only_b": 1,
+          "neither": 3
+        },
+        "mcnemar": {
+          "b": 1,
+          "c": 1,
+          "discordant": 2,
+          "p_value": 1,
+          "mid_p_value": 1
+        },
+        "resolve_rate_delta": {
+          "n": 12,
+          "mean": 0,
+          "ci": [
+            -0.25,
+            0.25
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 12,
+          "mean": 0.000694,
+          "ci": [
+            -0.000037,
+            0.001473
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 0.007605,
+          "mean_b": 0.008299,
+          "unknown_tasks": 0
+        },
+        "tokens_delta": {
+          "n": 12,
+          "mean": 47208.416667,
+          "ci": [
+            17950.64375,
+            76636.045833
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 209870.833333,
+          "mean_b": 257079.25,
+          "unknown_tasks": 0
+        },
+        "main_tokens_delta": {
+          "n": 12,
+          "mean": 47208.416667,
+          "ci": [
+            17950.64375,
+            76636.045833
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 209870.833333,
+          "mean_b": 257079.25,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 12,
+          "mean": 0.05325,
+          "ci": [
+            -2.873381,
+            3.41274
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 22.376083,
+          "mean_b": 22.429333,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": 1.0913,
+          "latency_ratio": 1.0024,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        },
+        "by_model": {
+          "a": {
+            "claude-haiku-5-5": 0.007605
+          },
+          "b": {
+            "claude-haiku-5-5": 0.008299
+          }
+        }
+      },
+      {
+        "hypothesis": "H2-coding-haiku-rust-vs-typescript",
+        "a": {
+          "agent": "cc",
+          "condition": "harnessed",
+          "model": "anthropic:claude-haiku-5-5"
+        },
+        "b": {
+          "agent": "cc-rust",
+          "condition": "harnessed",
+          "model": "anthropic:claude-haiku-5-5"
+        },
+        "tasks_paired": 12,
+        "excluded_tasks": [],
+        "table": {
+          "both": 7,
+          "only_a": 1,
+          "only_b": 1,
+          "neither": 3
+        },
+        "mcnemar": {
+          "b": 1,
+          "c": 1,
+          "discordant": 2,
+          "p_value": 1,
+          "mid_p_value": 1
+        },
+        "resolve_rate_delta": {
+          "n": 12,
+          "mean": 0,
+          "ci": [
+            -0.25,
+            0.25
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 12,
+          "mean": -0.019253,
+          "ci": [
+            -0.021878,
+            -0.016692
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 0.027552,
+          "mean_b": 0.008299,
+          "unknown_tasks": 0
+        },
+        "tokens_delta": {
+          "n": 12,
+          "mean": -921316.333333,
+          "ci": [
+            -1091856.98125,
+            -759935.464583
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 1178395.583333,
+          "mean_b": 257079.25,
+          "unknown_tasks": 0
+        },
+        "main_tokens_delta": {
+          "n": 12,
+          "mean": -921316.333333,
+          "ci": [
+            -1091856.98125,
+            -759935.464583
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 1178395.583333,
+          "mean_b": 257079.25,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 12,
+          "mean": -49.259,
+          "ci": [
+            -57.153185,
+            -40.984819
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 71.688333,
+          "mean_b": 22.429333,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": 0.3012,
+          "latency_ratio": 0.3129,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        },
+        "by_model": {
+          "a": {
+            "claude-haiku-5-5": 0.027552
+          },
+          "b": {
+            "claude-haiku-5-5": 0.008299
+          }
+        }
+      },
+      {
+        "hypothesis": "H3-coding-haiku-rust-vs-opus",
+        "a": {
+          "agent": "cc-opus",
+          "condition": "bare",
+          "model": "anthropic:claude-opus-5-5"
+        },
+        "b": {
+          "agent": "cc-rust",
+          "condition": "harnessed",
+          "model": "anthropic:claude-haiku-5-5"
+        },
+        "tasks_paired": 12,
+        "excluded_tasks": [],
+        "table": {
+          "both": 8,
+          "only_a": 3,
+          "only_b": 0,
+          "neither": 1
+        },
+        "mcnemar": {
+          "b": 3,
+          "c": 0,
+          "discordant": 3,
+          "p_value": 0.25,
+          "mid_p_value": 0.125
+        },
+        "resolve_rate_delta": {
+          "n": 12,
+          "mean": -0.25,
+          "ci": [
+            -0.5,
+            0
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 12,
+          "mean": -0.137987,
+          "ci": [
+            -0.145576,
+            -0.130683
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 0.146286,
+          "mean_b": 0.008299,
+          "unknown_tasks": 0
+        },
+        "tokens_delta": {
+          "n": 12,
+          "mean": 143792.666667,
+          "ci": [
+            117090.285417,
+            172288.333333
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 113286.583333,
+          "mean_b": 257079.25,
+          "unknown_tasks": 0
+        },
+        "main_tokens_delta": {
+          "n": 12,
+          "mean": 145042.083333,
+          "ci": [
+            118338.2,
+            173541.485417
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 112037.166667,
+          "mean_b": 257079.25,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 12,
+          "mean": 7.94975,
+          "ci": [
+            4.416271,
+            12.752002
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 14.479583,
+          "mean_b": 22.429333,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": 0.0567,
+          "latency_ratio": 1.549,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        },
+        "by_model": {
+          "a": {
+            "claude-haiku-5-5": 0.000135,
+            "claude-opus-5-5": 0.146151
+          },
+          "b": {
+            "claude-haiku-5-5": 0.008299
+          }
+        }
+      },
+      {
+        "hypothesis": "H4-coding-haiku-rust-vs-opus-cost",
+        "a": {
+          "agent": "cc-opus",
+          "condition": "bare",
+          "model": "anthropic:claude-opus-5-5"
+        },
+        "b": {
+          "agent": "cc-rust",
+          "condition": "harnessed",
+          "model": "anthropic:claude-haiku-5-5"
+        },
+        "tasks_paired": 12,
+        "excluded_tasks": [],
+        "table": {
+          "both": 8,
+          "only_a": 3,
+          "only_b": 0,
+          "neither": 1
+        },
+        "mcnemar": {
+          "b": 3,
+          "c": 0,
+          "discordant": 3,
+          "p_value": 0.25,
+          "mid_p_value": 0.125
+        },
+        "resolve_rate_delta": {
+          "n": 12,
+          "mean": -0.25,
+          "ci": [
+            -0.5,
+            0
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 12,
+          "mean": -0.137987,
+          "ci": [
+            -0.145576,
+            -0.130683
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 0.146286,
+          "mean_b": 0.008299,
+          "unknown_tasks": 0
+        },
+        "tokens_delta": {
+          "n": 12,
+          "mean": 143792.666667,
+          "ci": [
+            117090.285417,
+            172288.333333
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 113286.583333,
+          "mean_b": 257079.25,
+          "unknown_tasks": 0
+        },
+        "main_tokens_delta": {
+          "n": 12,
+          "mean": 145042.083333,
+          "ci": [
+            118338.2,
+            173541.485417
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 112037.166667,
+          "mean_b": 257079.25,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 12,
+          "mean": 7.94975,
+          "ci": [
+            4.416271,
+            12.752002
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 14.479583,
+          "mean_b": 22.429333,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": 0.0567,
+          "latency_ratio": 1.549,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        },
+        "by_model": {
+          "a": {
+            "claude-haiku-5-5": 0.000135,
+            "claude-opus-5-5": 0.146151
+          },
+          "b": {
+            "claude-haiku-5-5": 0.008299
+          }
+        }
+      },
+      {
+        "hypothesis": "H5-coding-sonnet-rust-vs-plain",
+        "a": {
+          "agent": "cc",
+          "condition": "bare",
+          "model": "anthropic:claude-sonnet-5-5"
+        },
+        "b": {
+          "agent": "cc-rust",
+          "condition": "harnessed",
+          "model": "anthropic:claude-sonnet-5-5"
+        },
+        "tasks_paired": 12,
+        "excluded_tasks": [],
+        "table": {
+          "both": 11,
+          "only_a": 0,
+          "only_b": 0,
+          "neither": 1
+        },
+        "mcnemar": {
+          "b": 0,
+          "c": 0,
+          "discordant": 0,
+          "p_value": 1,
+          "mid_p_value": 1
+        },
+        "resolve_rate_delta": {
+          "n": 12,
+          "mean": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 12,
+          "mean": 0.024311,
+          "ci": [
+            0.017493,
+            0.031311
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 0.078557,
+          "mean_b": 0.102868,
+          "unknown_tasks": 0
+        },
+        "tokens_delta": {
+          "n": 12,
+          "mean": 106065.416667,
+          "ci": [
+            87175.39375,
+            123359.514583
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 114341.166667,
+          "mean_b": 220406.583333,
+          "unknown_tasks": 0
+        },
+        "main_tokens_delta": {
+          "n": 12,
+          "mean": 105998.083333,
+          "ci": [
+            87108.625,
+            123291.36875
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 113091.583333,
+          "mean_b": 219089.666667,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 12,
+          "mean": 5.509917,
+          "ci": [
+            3.483479,
+            7.430858
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 12.72525,
+          "mean_b": 18.235167,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": 1.3095,
+          "latency_ratio": 1.433,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        },
+        "by_model": {
+          "a": {
+            "claude-haiku-5-5": 0.000135,
+            "claude-sonnet-5-5": 0.078421
+          },
+          "b": {
+            "claude-haiku-5-5": 0.000143,
+            "claude-sonnet-5-5": 0.102725
+          }
+        }
+      },
+      {
+        "hypothesis": "H6-coding-sonnet-rust-vs-opus",
+        "a": {
+          "agent": "cc-opus",
+          "condition": "bare",
+          "model": "anthropic:claude-opus-5-5"
+        },
+        "b": {
+          "agent": "cc-rust",
+          "condition": "harnessed",
+          "model": "anthropic:claude-sonnet-5-5"
+        },
+        "tasks_paired": 12,
+        "excluded_tasks": [],
+        "table": {
+          "both": 11,
+          "only_a": 0,
+          "only_b": 0,
+          "neither": 1
+        },
+        "mcnemar": {
+          "b": 0,
+          "c": 0,
+          "discordant": 0,
+          "p_value": 1,
+          "mid_p_value": 1
+        },
+        "resolve_rate_delta": {
+          "n": 12,
+          "mean": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 12,
+          "mean": -0.043418,
+          "ci": [
+            -0.05139,
+            -0.036431
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 0.146286,
+          "mean_b": 0.102868,
+          "unknown_tasks": 0
+        },
+        "tokens_delta": {
+          "n": 12,
+          "mean": 107120,
+          "ci": [
+            88519.254167,
+            124539.014583
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 113286.583333,
+          "mean_b": 220406.583333,
+          "unknown_tasks": 0
+        },
+        "main_tokens_delta": {
+          "n": 12,
+          "mean": 107052.5,
+          "ci": [
+            88451.291667,
+            124471.108333
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 112037.166667,
+          "mean_b": 219089.666667,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 12,
+          "mean": 3.755583,
+          "ci": [
+            1.875125,
+            5.551504
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 14.479583,
+          "mean_b": 18.235167,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": 0.7032,
+          "latency_ratio": 1.2594,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        },
+        "by_model": {
+          "a": {
+            "claude-haiku-5-5": 0.000135,
+            "claude-opus-5-5": 0.146151
+          },
+          "b": {
+            "claude-haiku-5-5": 0.000143,
+            "claude-sonnet-5-5": 0.102725
+          }
+        }
+      },
+      {
+        "hypothesis": "H7-coding-haiku-rust-vs-typescript-cost",
+        "a": {
+          "agent": "cc",
+          "condition": "harnessed",
+          "model": "anthropic:claude-haiku-5-5"
+        },
+        "b": {
+          "agent": "cc-rust",
+          "condition": "harnessed",
+          "model": "anthropic:claude-haiku-5-5"
+        },
+        "tasks_paired": 12,
+        "excluded_tasks": [],
+        "table": {
+          "both": 7,
+          "only_a": 1,
+          "only_b": 1,
+          "neither": 3
+        },
+        "mcnemar": {
+          "b": 1,
+          "c": 1,
+          "discordant": 2,
+          "p_value": 1,
+          "mid_p_value": 1
+        },
+        "resolve_rate_delta": {
+          "n": 12,
+          "mean": 0,
+          "ci": [
+            -0.25,
+            0.25
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 12,
+          "mean": -0.019253,
+          "ci": [
+            -0.021878,
+            -0.016692
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 0.027552,
+          "mean_b": 0.008299,
+          "unknown_tasks": 0
+        },
+        "tokens_delta": {
+          "n": 12,
+          "mean": -921316.333333,
+          "ci": [
+            -1091856.98125,
+            -759935.464583
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 1178395.583333,
+          "mean_b": 257079.25,
+          "unknown_tasks": 0
+        },
+        "main_tokens_delta": {
+          "n": 12,
+          "mean": -921316.333333,
+          "ci": [
+            -1091856.98125,
+            -759935.464583
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 1178395.583333,
+          "mean_b": 257079.25,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 12,
+          "mean": -49.259,
+          "ci": [
+            -57.153185,
+            -40.984819
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 71.688333,
+          "mean_b": 22.429333,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": 0.3012,
+          "latency_ratio": 0.3129,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        },
+        "by_model": {
+          "a": {
+            "claude-haiku-5-5": 0.027552
+          },
+          "b": {
+            "claude-haiku-5-5": 0.008299
+          }
+        }
+      }
+    ],
+    "hypotheses": [
+      {
+        "id": "H1-coding-haiku-rust-vs-plain",
+        "statement": "Haiku in Claude Code with the Rust harness engine resolves more tasks than Haiku in Claude Code alone.",
+        "confirmatory": true,
+        "metric": "resolve_rate",
+        "test": "mcnemar-exact",
+        "p_adjusted": 0.75,
+        "alpha": 0.05,
+        "verdict": "not supported",
+        "p_value": 0.75,
+        "ci": [
+          -0.25,
+          0.25
+        ],
+        "estimate": 0
+      },
+      {
+        "id": "H2-coding-haiku-rust-vs-typescript",
+        "statement": "With Haiku, the Rust engine resolves a different share of tasks than the TypeScript HarnessKit.",
+        "confirmatory": false,
+        "metric": "resolve_rate",
+        "test": "mcnemar-exact",
+        "p_adjusted": null,
+        "alpha": 0.05,
+        "verdict": "not supported",
+        "p_value": 1,
+        "ci": [
+          -0.25,
+          0.25
+        ],
+        "estimate": 0
+      },
+      {
+        "id": "H3-coding-haiku-rust-vs-opus",
+        "statement": "Haiku with the Rust engine resolves a different share of tasks than Opus alone.",
+        "confirmatory": false,
+        "metric": "resolve_rate",
+        "test": "mcnemar-exact",
+        "p_adjusted": null,
+        "alpha": 0.05,
+        "verdict": "not supported",
+        "p_value": 0.25,
+        "ci": [
+          -0.5,
+          0
+        ],
+        "estimate": -0.25
+      },
+      {
+        "id": "H4-coding-haiku-rust-vs-opus-cost",
+        "statement": "Haiku with the Rust engine costs less per task than Opus alone.",
+        "confirmatory": false,
+        "metric": "cost_usd",
+        "test": "paired-bootstrap",
+        "p_adjusted": null,
+        "alpha": 0.05,
+        "verdict": "supported",
+        "p_value": null,
+        "ci": [
+          -0.145576,
+          -0.130683
+        ],
+        "estimate": -0.137987
+      },
+      {
+        "id": "H5-coding-sonnet-rust-vs-plain",
+        "statement": "Sonnet in Claude Code with the Rust engine resolves more tasks than Sonnet alone.",
+        "confirmatory": false,
+        "metric": "resolve_rate",
+        "test": "mcnemar-exact",
+        "p_adjusted": null,
+        "alpha": 0.05,
+        "verdict": "not supported",
+        "p_value": 1,
+        "ci": [
+          0,
+          0
+        ],
+        "estimate": 0
+      },
+      {
+        "id": "H6-coding-sonnet-rust-vs-opus",
+        "statement": "Sonnet with the Rust engine resolves a different share of tasks than Opus alone.",
+        "confirmatory": false,
+        "metric": "resolve_rate",
+        "test": "mcnemar-exact",
+        "p_adjusted": null,
+        "alpha": 0.05,
+        "verdict": "not supported",
+        "p_value": 1,
+        "ci": [
+          0,
+          0
+        ],
+        "estimate": 0
+      },
+      {
+        "id": "H7-coding-haiku-rust-vs-typescript-cost",
+        "statement": "With Haiku, the Rust engine costs less per task than the TypeScript HarnessKit.",
+        "confirmatory": false,
+        "metric": "cost_usd",
+        "test": "paired-bootstrap",
+        "p_adjusted": null,
+        "alpha": 0.05,
+        "verdict": "supported",
+        "p_value": null,
+        "ci": [
+          -0.021878,
+          -0.016692
+        ],
+        "estimate": -0.019253
+      }
+    ],
+    "notes": []
+  }
+}

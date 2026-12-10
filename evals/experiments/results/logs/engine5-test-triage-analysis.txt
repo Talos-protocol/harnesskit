@@ -1,0 +1,30 @@
+engine5-test-triage-claude-code — Engine-5: the conductor after phase 2 (test, triage)
+status COMPLETE · pre-registration evals/experiments/engine5-test-triage-claude-code.json sha256 172e4dce469d (locked 2026-12-10T17:43:23.915Z)
+benchmark swe-bench-lite-loc SWE-bench_Lite@6ec7bb89/test/file-localization [test] · 144/144 trials recorded, 144 graded
+git c8ca0e47528b (dirty) · spec harnesskit/0.1.0 · 2026-12-10T17:43:24.175Z · node v24.10.0
+agents: cc=2.1.332 (Claude Code), cc-ladder=2.1.332 (Claude Code) · hardware Apple M4 ×10, 16 GB · docker n/a
+
+cc@anthropic:claude-haiku-5-5
+  bare                 resolve 86.1% [76.3%, 92.3%] (62/72) · violations 0/72 · gate blocks 0 (then passed 0, failed 0) · cost $0.0064 · 17s
+                       cost by model: claude-haiku-5-5 $0.0064
+                       tokens by model: claude-haiku-5-5 183421
+                       subagents: 0/72 trials used any, 0 per trial (none)
+cc-ladder@anthropic:claude-haiku-5-5
+  ablation:conductor   resolve 90.3% [81.3%, 95.2%] (65/72) · violations 0/72 · gate blocks 0 (then passed 0, failed 0) · cost $0.0339 · 35s
+                       cost by model: claude-haiku-5-5 $0.0158, claude-opus-5-5 $0.0083, claude-sonnet-5-5 $0.0098
+                       tokens by model: claude-haiku-5-5 0, claude-opus-5-5 0, claude-sonnet-5-5 0
+
+Paired comparisons (B − A, unit = task):
+  cc-ladder@anthropic:claude-haiku-5-5 ablation:conductor → harnessed: Δresolve n/a 95% CI [n/a, n/a] over 0 tasks · McNemar exact p=1 (only A 0, only B 0) · Δcost n/a · Δwall n/as · Δtokens n/a
+
+Arm comparisons (B − A, unit = task):
+  T1-triage-conductor-vs-haiku: cc/bare@anthropic:claude-haiku-5-5 → cc-ladder/ablation:conductor@anthropic:claude-haiku-5-5: Δresolve +4.2 pts 95% CI [-2.8 pts, +13.9 pts] over 24 tasks · McNemar exact p=0.453125 (only A 2, only B 5) · cost $0.0064 → $0.0339 (ratio 5.2598) · main-model tokens 183421 → 0 · Δwall 18s
+      cost per trial by model: A claude-haiku-5-5 $0.0064 · B claude-haiku-5-5 $0.0158, claude-opus-5-5 $0.0083, claude-sonnet-5-5 $0.0098
+  T2-triage-conductor-cost: cc/bare@anthropic:claude-haiku-5-5 → cc-ladder/ablation:conductor@anthropic:claude-haiku-5-5: Δresolve +4.2 pts 95% CI [-2.8 pts, +13.9 pts] over 24 tasks · McNemar exact p=0.453125 (only A 2, only B 5) · cost $0.0064 → $0.0339 (ratio 5.2598) · main-model tokens 183421 → 0 · Δwall 18s
+      cost per trial by model: A claude-haiku-5-5 $0.0064 · B claude-haiku-5-5 $0.0158, claude-opus-5-5 $0.0083, claude-sonnet-5-5 $0.0098
+
+Hypotheses (as registered):
+  T1-triage-conductor-vs-haiku [confirmatory]: NOT SUPPORTED — The conductor resolves more tasks than Haiku alone (same round). (mcnemar-exact, p=0.226563, Holm p=0.226563, estimate +4.2 pts)
+  T2-triage-conductor-cost [exploratory]: SUPPORTED — The conductor costs more per task than Haiku alone (same round). (paired-bootstrap, estimate +0.0275 USD)
+
+trials: evals/experiments/results/engine5-test-triage-claude-code/trials.jsonl · grades: evals/experiments/results/engine5-test-triage-claude-code/grades.jsonl · reproduce: node ts/src/evals/cli.ts lift merge evals/experiments/engine5-test-triage-claude-code.json
