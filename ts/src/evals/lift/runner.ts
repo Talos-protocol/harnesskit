@@ -11,7 +11,7 @@ import { CliAgent } from "./agents/cli.ts";
 import { EmbeddedAgent } from "./agents/embedded.ts";
 import { analyze, type Analysis } from "./analysis.ts";
 import { assertUnchanged, ensureLock, EXPERIMENTS_DIR, loadExperiment, preregHash, PreregistrationError, readLock, type Lock } from "./preregistration.ts";
-import { NotBuiltError, type AgentRunner, type AgentSpec, type Benchmark, type BenchTask, type ConditionId, type Experiment, type Grade, type TrialRecord } from "./types.ts";
+import { agentModels, NotBuiltError, type AgentRunner, type AgentSpec, type Benchmark, type BenchTask, type ConditionId, type Experiment, type Grade, type HarnessHint, type TrialRecord } from "./types.ts";
 
 /**
  * The lift runner. For each task × agent × condition × model × trial: prepare a
@@ -72,7 +72,13 @@ export function selectTasks(all: BenchTask[], sel: Experiment["benchmark"]["task
 
 export function makeAgent(spec: AgentSpec): AgentRunner {
   if (spec.kind === "embedded") return new EmbeddedAgent({ id: spec.id, recipe: spec.recipe ?? "coding" });
-  return new CliAgent({ id: spec.id, cli: spec.cli!, ...(spec.extra_args ? { extraArgs: spec.extra_args } : {}) });
+  return new CliAgent({ id: spec.id, cli: spec.cli!, ...(spec.extra_args ? { extraArgs: spec.extra_args } : {}), ...(spec.mix ? { mix: spec.mix } : {}) });
+}
+
+/** The harness the harnessed condition opens: the agent's own choice when it names one, else the benchmark's. */
+export function harnessHint(spec: AgentSpec, bench: Pick<Benchmark, "harnessFor">, task: BenchTask): { harness?: HarnessHint } {
+  if (spec.harness) return { harness: spec.harness };
+  return bench.harnessFor ? { harness: bench.harnessFor(task) } : {};
 }
 
 const trialKey = (r: Pick<TrialRecord, "task" | "agent" | "condition" | "model" | "trial">) => `${r.task}|${r.agent}|${r.condition}|${r.model}|${r.trial}`;
@@ -147,7 +153,7 @@ export async function runExperiment(opts: LiftRunOptions): Promise<LiftResults> 
   const blocked: string[] = [];
   for (const spec of e.agents) {
     const runner = (opts.agentFactory ?? makeAgent)(spec);
-    for (const model of e.models)
+    for (const model of agentModels(e, spec))
       for (const condition of spec.conditions) {
         if (e.run_conditions && !e.run_conditions.includes(condition)) continue;
         try {
@@ -198,7 +204,7 @@ export async function runExperiment(opts: LiftRunOptions): Promise<LiftResults> 
         mkdirSync(runDir, { recursive: true });
         say(`${task.id} · ${cell.agent.id}/${cell.condition} · ${cell.model} · trial ${trial}`);
         const ws = await bench.prepare(task, runDir);
-        const run = await cell.runner.run({ task, workspace: ws, condition: cell.condition, model: cell.model, seed, runDir: join(runDir, "agent"), timeoutMs: opts.timeoutMs ?? 60 * 60 * 1000, ...(bench.harnessFor ? { harness: bench.harnessFor(task) } : {}) });
+        const run = await cell.runner.run({ task, workspace: ws, condition: cell.condition, model: cell.model, seed, runDir: join(runDir, "agent"), timeoutMs: opts.timeoutMs ?? 60 * 60 * 1000, ...harnessHint(cell.agent, bench, task) });
         if (run.error && PROVIDER_REFUSAL.test(run.error)) {
           // The provider refused the call (quota, rate limit): an infrastructure failure, not a result.
           say(`model provider refused (${run.error.slice(0, 160)}); trial not recorded, stopping. Resume later with the same command.`);
@@ -343,6 +349,6 @@ export function experimentStatus(file: string, root = RESULTS_ROOT): { experimen
     locked: !!lock,
     status: r.status,
     results: repoRel(res),
-    summary: { hypotheses: r.analysis.hypotheses, comparisons: r.analysis.comparisons.map((c) => ({ agent: c.agent, model: c.model, a: c.a, b: c.b, tasks_paired: c.tasks_paired, delta: c.resolve_rate_delta.mean, ci: c.resolve_rate_delta.ci, mcnemar_p: c.mcnemar.p_value })), notes: r.analysis.notes },
+    summary: { hypotheses: r.analysis.hypotheses, comparisons: r.analysis.comparisons.map((c) => ({ agent: c.agent, model: c.model, a: c.a, b: c.b, tasks_paired: c.tasks_paired, delta: c.resolve_rate_delta.mean, ci: c.resolve_rate_delta.ci, mcnemar_p: c.mcnemar.p_value })), arm_comparisons: (r.analysis.arm_comparisons ?? []).map((c) => ({ hypothesis: c.hypothesis, a: c.a, b: c.b, tasks_paired: c.tasks_paired, delta: c.resolve_rate_delta.mean, ci: c.resolve_rate_delta.ci, mcnemar_p: c.mcnemar.p_value, cost_ratio: c.overhead.cost_ratio })), notes: r.analysis.notes },
   };
 }

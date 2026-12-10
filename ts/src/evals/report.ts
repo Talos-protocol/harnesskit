@@ -135,6 +135,9 @@ export function renderLift(r: LiftResults): string {
       out.push(
         `  ${c.condition.padEnd(20)} resolve ${pct(c.resolve_rate)} ${ci(c.resolve_rate_ci95)} (${c.passed}/${c.graded}) · violations ${c.violations.trials_with_any}/${c.trials} · gate blocks ${c.gates.blocks} (then passed ${c.gates.blocked_then_passed}, failed ${c.gates.blocked_then_failed}) · cost ${c.mean_cost_usd === null ? "n/a" : `$${c.mean_cost_usd.toFixed(4)}`} · ${fmt(c.mean_wall_s, 0)}s`,
       );
+      const bm = Object.entries(c.cost_by_model ?? {});
+      if (bm.length) out.push(`  ${"".padEnd(20)} cost by model: ${bm.map(([m, v]) => `${m} $${v.toFixed(4)}`).join(", ")}`);
+      if (c.delegation) out.push(`  ${"".padEnd(20)} subagents: ${c.delegation.trials_with_subagents}/${c.delegation.trials_reported} trials used any, ${c.delegation.mean_spawned} per trial (${Object.entries(c.delegation.by_type).map(([k, v]) => `${k} ${v}`).join(", ") || "none"})`);
     }
   }
   out.push("", "Paired comparisons (B − A, unit = task):");
@@ -142,6 +145,18 @@ export function renderLift(r: LiftResults): string {
     out.push(
       `  ${c.agent}@${c.model} ${c.a} → ${c.b}: Δresolve ${signed(c.resolve_rate_delta.mean)} 95% CI [${signed(c.resolve_rate_delta.ci?.[0])}, ${signed(c.resolve_rate_delta.ci?.[1])}] over ${c.tasks_paired} tasks · McNemar exact p=${c.mcnemar.p_value} (only A ${c.table.only_a}, only B ${c.table.only_b}) · Δcost ${c.cost_usd_delta.mean === null ? "n/a" : `$${c.cost_usd_delta.mean.toFixed(4)}`} · Δwall ${fmt(c.wall_s_delta.mean, 0)}s · Δtokens ${fmt(c.tokens_delta.mean, 0)}`,
     );
+  }
+  if (a.arm_comparisons?.length) {
+    out.push("", "Arm comparisons (B − A, unit = task):");
+    const arm = (x: { agent: string; condition: string; model: string }) => `${x.agent}/${x.condition}@${x.model}`;
+    const usd = (v: number | null | undefined) => (v === null || v === undefined ? "n/a" : `$${v.toFixed(4)}`);
+    const models = (m: Record<string, number>) => Object.entries(m).map(([k, v]) => `${k} ${usd(v)}`).join(", ") || "n/a";
+    for (const c of a.arm_comparisons) {
+      out.push(
+        `  ${c.hypothesis}: ${arm(c.a)} → ${arm(c.b)}: Δresolve ${signed(c.resolve_rate_delta.mean)} 95% CI [${signed(c.resolve_rate_delta.ci?.[0])}, ${signed(c.resolve_rate_delta.ci?.[1])}] over ${c.tasks_paired} tasks · McNemar exact p=${c.mcnemar.p_value} (only A ${c.table.only_a}, only B ${c.table.only_b}) · cost ${usd(c.cost_usd_delta.mean_a)} → ${usd(c.cost_usd_delta.mean_b)} (ratio ${c.overhead.cost_ratio ?? "n/a"}) · Δwall ${fmt(c.wall_s_delta.mean, 0)}s`,
+        `      cost per trial by model: A ${models(c.by_model.a)} · B ${models(c.by_model.b)}`,
+      );
+    }
   }
   out.push("", "Hypotheses (as registered):");
   for (const h of a.hypotheses) out.push(`  ${h.id}${h.confirmatory ? " [confirmatory]" : " [exploratory]"}: ${h.verdict.toUpperCase()} — ${h.statement} (${h.test}${h.p_value !== null ? `, p=${h.p_value}` : ""}${h.p_adjusted !== null ? `, Holm p=${h.p_adjusted}` : ""}${h.estimate !== null ? `, estimate ${signed(h.estimate)}` : ""})`);

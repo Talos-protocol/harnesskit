@@ -8,7 +8,7 @@ import { exportLatest, writeComponentsRun } from "./export.ts";
 import { BENCHMARKS } from "./external/index.ts";
 import { loadExperiment, preregHash, PreregistrationError, readLock } from "./lift/preregistration.ts";
 import { analyzeExperiment, gradePending, mergeShards, RESULTS_ROOT, runExperiment, selectTasks } from "./lift/runner.ts";
-import { NotBuiltError } from "./lift/types.ts";
+import { agentModels, NotBuiltError } from "./lift/types.ts";
 import { LATEST_PATH, REPO_ROOT, repoRel } from "./paths.ts";
 import { checkAgainstBaseline, renderCheck } from "./regression.ts";
 import { renderReport } from "./report.ts";
@@ -204,7 +204,7 @@ async function main(argv: string[]): Promise<number> {
         const { makeAgent } = await import("./lift/runner.ts");
         const cells: { agent: string; condition: string; model: string; runnable: boolean; reason?: string }[] = [];
         for (const a of e.agents)
-          for (const m of e.models)
+          for (const m of agentModels(e, a))
             for (const c of a.conditions) {
               try {
                 await makeAgent(a).check(c, m);

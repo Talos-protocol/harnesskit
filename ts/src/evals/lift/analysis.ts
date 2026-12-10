@@ -1,6 +1,6 @@
 import { round, wilson } from "../stats.ts";
 import { holm, mcnemarExact, mcnemarOneSided, pairBinary, pairedBootstrap, pairNumeric } from "./stats.ts";
-import type { ConditionId, Experiment, GuaranteeKind, TrialRecord } from "./types.ts";
+import { agentModels, type ArmRef, type ConditionId, type Experiment, type GuaranteeKind, type Hypothesis, type TrialRecord } from "./types.ts";
 
 /**
  * The pre-registered analysis, computed from trial records only.
@@ -12,6 +12,9 @@ import type { ConditionId, Experiment, GuaranteeKind, TrialRecord } from "./type
  *   - paired bootstrap CI (resampling tasks) for the resolve-rate delta
  *   - cost, token and wall-time deltas (per-task means, paired bootstrap CIs)
  *   - guarantee violations per condition, gate blocks and catches, overhead
+ * Hypotheses that name two arms (agent, condition, model) are compared the
+ * same way, paired by task (arm_comparisons): this is how a model mix is
+ * measured against a single model.
  * Hypotheses are evaluated as registered; confirmatory p-values are
  * Holm-adjusted across the confirmatory family.
  */
@@ -29,6 +32,10 @@ export type ConditionSummary = {
   mean_wall_s: number | null;
   violations: { trials_with_any: number; rate: number | null; by_kind: Partial<Record<GuaranteeKind, number>> };
   gates: { trials_with_block: number; blocks: number; blocked_then_passed: number; blocked_then_failed: number; false_blocks: number | null; false_block_note: string };
+  /** Mean cost per trial for each model the condition used (trials that report per-model usage only). */
+  cost_by_model: Record<string, number>;
+  /** Subagent use, from trials that report it: null when none do. */
+  delegation: { trials_reported: number; trials_with_subagents: number; mean_spawned: number; by_type: Record<string, number> } | null;
 };
 
 export type Comparison = {
@@ -48,6 +55,9 @@ export type Comparison = {
   violations_delta: { a_rate: number | null; b_rate: number | null };
 };
 
+/** A comparison between two arms that may differ in agent, condition and model (B − A). */
+export type ArmComparison = Omit<Comparison, "agent" | "model" | "a" | "b"> & { hypothesis: string; a: ArmRef; b: ArmRef; by_model: { a: Record<string, number>; b: Record<string, number> } };
+
 export type HypothesisResult = { id: string; statement: string; confirmatory: boolean; metric: string; test: string; p_value: number | null; p_adjusted: number | null; ci: [number, number] | null; estimate: number | null; alpha: number; verdict: "supported" | "not supported" | "insufficient data" };
 
 export type Analysis = {
@@ -57,6 +67,7 @@ export type Analysis = {
   graded_trials: number;
   conditions: Record<string, Record<string, ConditionSummary>>;
   comparisons: Comparison[];
+  arm_comparisons: ArmComparison[];
   hypotheses: HypothesisResult[];
   notes: string[];
 };
@@ -93,7 +104,17 @@ function summarizeCondition(rs: TrialRecord[], condition: ConditionId): Conditio
       false_blocks: null,
       false_block_note: "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed.",
     },
+    cost_by_model: costByModel(rs),
+    delegation: delegation(rs),
   };
+}
+
+function delegation(rs: TrialRecord[]): ConditionSummary["delegation"] {
+  const rep = rs.filter((r) => r.run.usage.subagents);
+  if (!rep.length) return null;
+  const by_type: Record<string, number> = {};
+  for (const r of rep) for (const [k, v] of Object.entries(r.run.usage.subagents!.by_type)) by_type[k] = (by_type[k] ?? 0) + v;
+  return { trials_reported: rep.length, trials_with_subagents: rep.filter((r) => r.run.usage.subagents!.spawned > 0).length, mean_spawned: round(rep.reduce((a, r) => a + r.run.usage.subagents!.spawned, 0) / rep.length, 4), by_type };
 }
 
 function byTask(rs: TrialRecord[], f: (r: TrialRecord) => number | null): Map<string, (number | null)[]> {
@@ -107,8 +128,29 @@ function byTask(rs: TrialRecord[], f: (r: TrialRecord) => number | null): Map<st
 }
 
 export function compare(records: TrialRecord[], agent: string, model: string, a: ConditionId, b: ConditionId, boot: { B: number; seed: number; level: number }): Comparison {
-  const ra = records.filter((r) => r.agent === agent && r.model === model && r.condition === a);
-  const rb = records.filter((r) => r.agent === agent && r.model === model && r.condition === b);
+  const sel = (c: ConditionId) => records.filter((r) => r.agent === agent && r.model === model && r.condition === c);
+  return { agent, model, a, b, ...pairArms(sel(a), sel(b), boot) };
+}
+
+const armRecords = (records: TrialRecord[], x: ArmRef) => records.filter((r) => r.agent === x.agent && r.model === x.model && r.condition === x.condition);
+
+/** Mean cost per trial for each model the arm used (from usage.by_model; trials without it are skipped). */
+function costByModel(rs: TrialRecord[]): Record<string, number> {
+  const withM = rs.filter((r) => r.run.usage.by_model);
+  const out: Record<string, number> = {};
+  for (const r of withM) for (const [m, u] of Object.entries(r.run.usage.by_model!)) out[m] = (out[m] ?? 0) + (u.cost_usd ?? 0);
+  for (const m of Object.keys(out)) out[m] = round(out[m]! / withM.length, 6);
+  return out;
+}
+
+export function compareArms(records: TrialRecord[], hypothesis: string, a: ArmRef, b: ArmRef, boot: { B: number; seed: number; level: number }): ArmComparison {
+  const ra = armRecords(records, a);
+  const rb = armRecords(records, b);
+  return { hypothesis, a, b, ...pairArms(ra, rb, boot), by_model: { a: costByModel(ra), b: costByModel(rb) } };
+}
+
+/** The paired statistics shared by both kinds of comparison: records of arm A vs arm B, paired by task. */
+function pairArms(ra: TrialRecord[], rb: TrialRecord[], boot: { B: number; seed: number; level: number }): Omit<Comparison, "agent" | "model" | "a" | "b"> {
   const tasks = [...new Set([...ra, ...rb].map((r) => r.task))].sort();
   const pa = byTask(ra.filter((r) => r.grade), (r) => (r.grade!.pass ? 1 : 0));
   const pb = byTask(rb.filter((r) => r.grade), (r) => (r.grade!.pass ? 1 : 0));
@@ -126,10 +168,6 @@ export function compare(records: TrialRecord[], agent: string, model: string, a:
   const vRate = (rs: TrialRecord[]) => (rs.length ? round(rs.filter((r) => r.violations.length).length / rs.length) : null);
   const extraResolves = delta.mean !== null ? delta.mean * bin.diffs.length : null;
   return {
-    agent,
-    model,
-    a,
-    b,
     tasks_paired: bin.diffs.length,
     excluded_tasks: bin.excluded,
     table: bin.table,
@@ -147,49 +185,64 @@ export function compare(records: TrialRecord[], agent: string, model: string, a:
   };
 }
 
+/** A hypothesis's estimate, CI and p-value from its comparison. */
+function evaluate(h: Hypothesis, c: Omit<Comparison, "agent" | "model" | "a" | "b"> | undefined): { p: number | null; ci: [number, number] | null; est: number | null } {
+  let p: number | null = null;
+  let ci: [number, number] | null = null;
+  let est: number | null = null;
+  if (c && c.tasks_paired > 0) {
+    if (h.metric === "resolve_rate") {
+      est = c.resolve_rate_delta.mean;
+      ci = c.resolve_rate_delta.ci;
+      if (h.test === "mcnemar-exact") {
+        p = h.direction === "two-sided" ? c.mcnemar.p_value : h.direction === "greater" ? mcnemarOneSided(c.table.only_a, c.table.only_b) : mcnemarOneSided(c.table.only_b, c.table.only_a);
+      }
+    } else {
+      const d = h.metric === "cost_usd" ? c.cost_usd_delta : h.metric === "wall_s" ? c.wall_s_delta : h.metric === "tokens" ? c.tokens_delta : null;
+      if (d) {
+        est = d.mean;
+        ci = d.ci;
+      }
+    }
+  }
+  return { p, ci, est };
+}
+
 export function analyze(e: Experiment, records: TrialRecord[], expectedTasks: number): Analysis {
   const boot = e.analysis.bootstrap;
   const conditions: Analysis["conditions"] = {};
   const comparisons: Comparison[] = [];
   for (const ag of e.agents) {
-    for (const model of e.models) {
+    for (const model of agentModels(e, ag)) {
       const key = `${ag.id}@${model}`;
       conditions[key] = {};
       for (const c of ag.conditions) conditions[key]![c] = summarizeCondition(records.filter((r) => r.agent === ag.id && r.model === model && r.condition === c), c);
       const pairs = new Set<string>();
       if (ag.conditions.includes("harnessed")) pairs.add("bare|harnessed");
       for (const c of ag.conditions) if (c.startsWith("ablation:")) pairs.add(`${c}|harnessed`);
-      for (const h of e.hypotheses.filter((x) => x.agent === ag.id)) pairs.add(`${h.compare[0]}|${h.compare[1]}`);
+      for (const h of e.hypotheses.filter((x) => !x.arms && x.agent === ag.id && x.compare)) pairs.add(`${h.compare![0]}|${h.compare![1]}`);
       for (const p of pairs) {
         const [a, b] = p.split("|") as [ConditionId, ConditionId];
         comparisons.push(compare(records, ag.id, model, a, b, boot));
       }
     }
   }
+  const armComparisons: ArmComparison[] = [];
+  for (const h of e.hypotheses) if (h.arms) armComparisons.push(compareArms(records, h.id, h.arms[0], h.arms[1], boot));
   // Hypotheses, as registered.
   const hyps: HypothesisResult[] = [];
   for (const h of e.hypotheses) {
-    for (const model of e.models) {
-      const c = comparisons.find((x) => x.agent === h.agent && x.model === model && x.a === h.compare[0] && x.b === h.compare[1]);
-      let p: number | null = null;
-      let ci: [number, number] | null = null;
-      let est: number | null = null;
-      if (c && c.tasks_paired > 0) {
-        if (h.metric === "resolve_rate") {
-          est = c.resolve_rate_delta.mean;
-          ci = c.resolve_rate_delta.ci;
-          if (h.test === "mcnemar-exact") {
-            p = h.direction === "two-sided" ? c.mcnemar.p_value : h.direction === "greater" ? mcnemarOneSided(c.table.only_a, c.table.only_b) : mcnemarOneSided(c.table.only_b, c.table.only_a);
-          }
-        } else {
-          const d = h.metric === "cost_usd" ? c.cost_usd_delta : h.metric === "wall_s" ? c.wall_s_delta : h.metric === "tokens" ? c.tokens_delta : null;
-          if (d) {
-            est = d.mean;
-            ci = d.ci;
-          }
-        }
-      }
-      hyps.push({ id: e.models.length > 1 ? `${h.id}@${model}` : h.id, statement: h.statement, confirmatory: h.confirmatory, metric: h.metric, test: h.test, p_value: p, p_adjusted: null, ci, estimate: est, alpha: h.alpha, verdict: "insufficient data" });
+    const base = { statement: h.statement, confirmatory: h.confirmatory, metric: h.metric, test: h.test, p_adjusted: null, alpha: h.alpha, verdict: "insufficient data" as const };
+    if (h.arms) {
+      const r = evaluate(h, armComparisons.find((x) => x.hypothesis === h.id));
+      hyps.push({ id: h.id, ...base, p_value: r.p, ci: r.ci, estimate: r.est });
+      continue;
+    }
+    const ag = e.agents.find((x) => x.id === h.agent);
+    const models = ag ? agentModels(e, ag) : e.models;
+    for (const model of models) {
+      const r = evaluate(h, comparisons.find((x) => x.agent === h.agent && x.model === model && x.a === h.compare?.[0] && x.b === h.compare?.[1]));
+      hyps.push({ id: models.length > 1 ? `${h.id}@${model}` : h.id, ...base, p_value: r.p, ci: r.ci, estimate: r.est });
     }
   }
   const conf = hyps.filter((h) => h.confirmatory && h.p_value !== null);
@@ -206,10 +259,10 @@ export function analyze(e: Experiment, records: TrialRecord[], expectedTasks: nu
       h.verdict = reg.direction === "greater" ? (lo > 0 ? "supported" : "not supported") : reg.direction === "less" ? (hi < 0 ? "supported" : "not supported") : lo > 0 || hi < 0 ? "supported" : "not supported";
     }
   }
-  const expected = expectedTasks * e.trials * e.models.length * e.agents.reduce((a, ag) => a + ag.conditions.length, 0);
+  const expected = expectedTasks * e.trials * e.agents.reduce((a, ag) => a + ag.conditions.length * agentModels(e, ag).length, 0);
   const graded = records.filter((r) => r.grade).length;
   const notes: string[] = [];
   if (records.length < expected) notes.push(`INCOMPLETE: ${records.length}/${expected} pre-registered trials recorded; verdicts are not final.`);
   if (graded < records.length) notes.push(`${records.length - graded} recorded trials are not graded yet.`);
-  return { complete: records.length >= expected && graded === records.length, expected_trials: expected, recorded_trials: records.length, graded_trials: graded, conditions, comparisons, hypotheses: hyps, notes };
+  return { complete: records.length >= expected && graded === records.length, expected_trials: expected, recorded_trials: records.length, graded_trials: graded, conditions, comparisons, arm_comparisons: armComparisons, hypotheses: hyps, notes };
 }
