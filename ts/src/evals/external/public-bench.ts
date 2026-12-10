@@ -298,6 +298,16 @@ export function answerScores(pred: string, golds: string[]): { em: number; f1: n
 const ANSWER_LINE = /^\s*(?:[*_#>\s-]*)answer\s*[*_]*\s*[:：]\s*[*_]*\s*(.+?)\s*[*_]*\s*$/im;
 
 /**
+ * The short answer without the research harness's citation markers. Its citations gate makes every
+ * factual line of a report cite a claim, the "Answer:" line included ("March 11, 2011 [c2]"); the
+ * marker is not part of the answer. Found in hybrid-pilot-research-claude-code (2026-12-10), where it
+ * turned nine correct host-mode answers into exact-match failures.
+ */
+export function cleanAnswer(a: string): string {
+  return a.replace(/\s*\[c\d+(?:\s*[,;]\s*c\d+)*\]/g, "").replace(/\s+/g, " ").trim();
+}
+
+/**
  * MuSiQue-Ans (answerable multi-hop QA, 2–4 hops): each question comes with 20
  * paragraphs, most of them distractors. The paragraphs are the offline corpus
  * (sources/*.md for reading, .harnesskit/corpus.json for the research server).
@@ -365,17 +375,17 @@ export class MusiqueAns implements Benchmark {
   async collect(task: BenchTask, ws: string, finalText = ""): Promise<Prediction | null> {
     // A run that recorded its short answer as a field (research adaptive strategy) is read from that field.
     const answered = latestCase(ws, ["answer"]);
-    if (answered && String(answered["answer"]).trim()) return { task: task.id, payload: { source: "harness", answer: String(answered["answer"]).trim() } };
+    if (answered && cleanAnswer(String(answered["answer"]))) return { task: task.id, payload: { source: "harness", answer: cleanAnswer(String(answered["answer"])) } };
     const kase = latestCase(ws, ["report"]);
     const fromReport = kase ? ANSWER_LINE.exec(String(kase["report"]))?.[1] : undefined;
-    if (fromReport) return { task: task.id, payload: { source: "harness", answer: fromReport.trim() } };
+    if (fromReport && cleanAnswer(fromReport)) return { task: task.id, payload: { source: "harness", answer: cleanAnswer(fromReport) } };
     const file = join(ws, "ANSWER.txt");
     if (existsSync(file)) {
-      const a = readFileSync(file, "utf8").trim().split("\n")[0]!.replace(/^answer\s*:\s*/i, "").trim();
+      const a = cleanAnswer(readFileSync(file, "utf8").trim().split("\n")[0]!.replace(/^answer\s*:\s*/i, ""));
       if (a) return { task: task.id, payload: { source: "file", answer: a } };
     }
     const fromText = ANSWER_LINE.exec(finalText)?.[1];
-    return { task: task.id, payload: { source: fromText ? "final-text" : "none", answer: fromText?.trim() ?? null } };
+    return { task: task.id, payload: { source: fromText ? "final-text" : "none", answer: fromText ? cleanAnswer(fromText) : null } };
   }
 
   async grade(preds: Prediction[], _opts?: { runId: string; outDir: string }): Promise<Grade[]> {

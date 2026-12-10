@@ -1,0 +1,7 @@
+{
+  "experiment": "hybrid-pilot-research-claude-code",
+  "prereg_sha256": "6a4a4f5d2daaf7efeee8869214d66ba1ff0034f19310f21b06555759b7b44c30",
+  "locked_at": "2026-12-10T06:21:38.237Z",
+  "git_sha": "7eade4c61e57c15f4888a72afe75cba4fa89a3d5",
+  "file": "evals/experiments/hybrid-pilot-research-claude-code.json"
+}

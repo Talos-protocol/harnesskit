@@ -67,3 +67,41 @@ node ts/src/evals/cli.ts lift run  evals/experiments/hybrid-pilot-research-claud
 Known gap: research host mode offers only the `pipeline` and `adaptive`
 strategies. The `evidence` strategy (the hk-evidence engine) is not exposed
 over MCP yet.
+
+## Research pilot results
+
+Run on 2026-12-10, on the owner's Mac (Claude Code 2.1.332, logged in to
+their own account). 80/80 trials, 0 errors, $13.93 list-price equivalent.
+10 MuSiQue questions, one trial per cell.
+
+| Arm | Bare: registered | HarnessKit: registered | HarnessKit: markers stripped (post hoc) | Cost per trial, bare → HarnessKit |
+|---|---|---|---|---|
+| Opus 5.5 alone | 7/10 | 5/10 | 7/10 | $0.156 → $0.310 |
+| Sonnet 5.5 alone | 6/10 | 4/10 | 6/10 | $0.078 → $0.141 |
+| Opus + Haiku helpers | 7/10 | 5/10 | 7/10 | $0.163 → $0.318 |
+| Sonnet + Haiku helpers + Opus advisor | 6/10 | 4/10 | 7/10 | $0.093 → $0.135 |
+
+What we learned:
+
+1. **The mixes never ran.** In 40 mix trials, no subagent was spawned and
+   the advisor was never called (cc-hybrid used no Opus tokens). An optional
+   delegation policy is ignored on tasks this small: a run takes 13–36 s, and
+   reading 20 short paragraphs directly is cheaper than briefing a helper.
+   Testing a hybrid needs one of two things:
+   - routing: the harness itself sends its worker phases to the helper model;
+   - tasks heavy enough that delegating pays off: long documents, many
+     files, parallel sub-questions.
+
+   The confirmatory comparison H1 is therefore really Sonnet vs Opus (−10
+   pts, p = 1, at 0.44× the cost).
+2. **The registered harness loss was an extraction bug.** HarnessKit's
+   citations gate puts a marker on the Answer line too
+   (`March 11, 2011 [c2]`). That failed exact match on 9 correct harnessed
+   answers. With the markers stripped (post hoc), HarnessKit equals bare on
+   every arm, at about 2× the cost. `cleanAnswer` now strips the markers
+   for future runs. The registered numbers stand as recorded.
+3. **Sonnet alone cost half as much as Opus**, at 60% vs 70% bare. On 10
+   questions that difference is within noise.
+
+Trajectories stay local, in `results/shards-hybrid-research/` (not
+committed; the merged trials, grades and results are).

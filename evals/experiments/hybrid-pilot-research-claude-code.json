@@ -2,7 +2,7 @@
  "schema": "harnesskit-evals/experiment/0.1",
  "id": "hybrid-pilot-research-claude-code",
  "title": "Hybrid Claude model mixes in Claude Code, with and without HarnessKit (research, pilot)",
- "status": "registered; not run",
+ "status": "complete (2026-12-10); see evals/experiments/hybrid/README.md#research-pilot-results",
  "registered_at": "2026-12-10",
  "registered_by": "HarnessKit maintainers",
  "benchmark": {
@@ -561,6 +561,9 @@
   "Every arm gets the same effort (medium), the same disallowed tools and the same prompt; the mix arms add the helpers (--agents), the advisor (advisorModel setting) and one policy paragraph (--append-system-prompt), identically in bare and harnessed, so bare vs harnessed differs only by HarnessKit.",
   "Claude Code also makes small background calls on Haiku in every arm (titles and the like); they show up in modelUsage and are part of each arm's cost.",
   "Tasks: salted sha256 order over the benchmark after excluding the 259 task ids any earlier experiment on it listed, so the release-1 holdout and the research holdouts stay unused.",
-  "Research host mode offers the pipeline and adaptive strategies only; the evidence strategy (hk-evidence engine) is not exposed over MCP yet, so this pilot measures the default host-mode research harness."
+  "Research host mode offers the pipeline and adaptive strategies only; the evidence strategy (hk-evidence engine) is not exposed over MCP yet, so this pilot measures the default host-mode research harness.",
+  "Run 2026-12-10 on the owner's Mac (Claude Code 2.1.332, logged in to their account), 5 shards merged; 80/80 trials, 0 errors, $13.93 list-price equivalent.",
+  "Found in the results, fixed after the run (post hoc, reported separately, the registered numbers stand): host-mode research answers carried the citations gate's marker on the Answer line ('March 11, 2011 [c2]'), which failed exact match on 9 harnessed trials. The extractor now strips citation markers (cleanAnswer).",
+  "No mix arm used its mix: 0 subagents spawned and no advisor calls in 40 mix trials (no Opus tokens in cc-hybrid). The mix arms are effectively single-model arms on this task set."
  ]
 }

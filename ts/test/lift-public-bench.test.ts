@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { BENCHMARKS } from "../src/evals/external/index.ts";
-import { AiderPolyglotPython, ClassEval, MusiqueAns, answerScores, SweBenchLiteLoc } from "../src/evals/external/public-bench.ts";
+import { AiderPolyglotPython, ClassEval, MusiqueAns, answerScores, cleanAnswer, SweBenchLiteLoc } from "../src/evals/external/public-bench.ts";
 
 /*
  * Public benchmarks served to the lift runner, one per harness, runnable on a
@@ -134,6 +134,14 @@ test("musique: official answer normalization (EM over answer and aliases, token 
   const pred = await mq.collect(t, ws);
   assert.equal((pred!.payload as { source: string; answer: string }).source, "harness");
   assert.equal((pred!.payload as { answer: string }).answer, gold);
+  // The citations gate puts a marker on the Answer line too; it is not part of the answer.
+  writeFileSync(join(ws, ".harness/runs/r1/case.json"), JSON.stringify({ question: "q", report: `Some reasoning [c1].\n\nAnswer: ${gold} [c2]\n`, claims: [] }));
+  const cited = await mq.collect(t, ws);
+  assert.equal((cited!.payload as { answer: string }).answer, gold);
+  assert.equal((await mq.grade([cited!], out()))[0]!.pass, true);
+  assert.equal(cleanAnswer("March 11, 2011 [c2][c3]"), "March 11, 2011");
+  assert.equal(cleanAnswer("Lake Erie [c1, c4]"), "Lake Erie");
+  assert.equal(cleanAnswer("Section [3] of the act"), "Section [3] of the act", "only citation markers go");
   const [none] = await mq.grade([{ task: t.id, payload: { source: "none", answer: null } }], out());
   assert.equal(none!.pass, false);
   const oracle = await mq.grade(await mq.oracle(tasks), out());
