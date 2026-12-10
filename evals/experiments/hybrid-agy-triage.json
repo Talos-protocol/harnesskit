@@ -1,0 +1,357 @@
+{
+ "schema": "harnesskit-evals/experiment/0.1",
+ "id": "hybrid-agy-triage",
+ "title": "Antigravity with Gemini 4: one model vs HarnessKit routing its reproduce phase to the flash tier (triage, pilot)",
+ "status": "registered; not run",
+ "registered_at": "2026-12-10",
+ "registered_by": "HarnessKit maintainers",
+ "benchmark": {
+  "id": "swe-bench-lite-loc",
+  "version": "SWE-bench_Lite@6ec7bb89/test/file-localization",
+  "split": "dev",
+  "task_selection": {
+   "method": "sha256-salted",
+   "salt": "hybrid-agy-1-triage",
+   "n": 10,
+   "exclude": [
+    "astropy__astropy-14995",
+    "astropy__astropy-6938",
+    "astropy__astropy-7746",
+    "django__django-10914",
+    "django__django-11001",
+    "django__django-11283",
+    "django__django-11564",
+    "django__django-11583",
+    "django__django-11620",
+    "django__django-11797",
+    "django__django-11815",
+    "django__django-11848",
+    "django__django-11910",
+    "django__django-11999",
+    "django__django-12184",
+    "django__django-12308",
+    "django__django-12453",
+    "django__django-12470",
+    "django__django-12497",
+    "django__django-12589",
+    "django__django-12700",
+    "django__django-12856",
+    "django__django-12908",
+    "django__django-13028",
+    "django__django-13265",
+    "django__django-13401",
+    "django__django-13551",
+    "django__django-13590",
+    "django__django-13658",
+    "django__django-13710",
+    "django__django-13768",
+    "django__django-13925",
+    "django__django-13964",
+    "django__django-14238",
+    "django__django-14382",
+    "django__django-14608",
+    "django__django-14667",
+    "django__django-14752",
+    "django__django-14787",
+    "django__django-14997",
+    "django__django-14999",
+    "django__django-15061",
+    "django__django-15400",
+    "django__django-15781",
+    "django__django-15789",
+    "django__django-15790",
+    "django__django-15996",
+    "django__django-16041",
+    "django__django-16046",
+    "django__django-16255",
+    "django__django-16379",
+    "django__django-16595",
+    "django__django-16816",
+    "django__django-16820",
+    "django__django-17051",
+    "matplotlib__matplotlib-23314",
+    "matplotlib__matplotlib-23562",
+    "matplotlib__matplotlib-23913",
+    "matplotlib__matplotlib-23987",
+    "matplotlib__matplotlib-24265",
+    "matplotlib__matplotlib-25079",
+    "matplotlib__matplotlib-25442",
+    "mwaskom__seaborn-3407",
+    "pallets__flask-4992",
+    "pallets__flask-5063",
+    "psf__requests-2317",
+    "psf__requests-2674",
+    "pydata__xarray-4248",
+    "pydata__xarray-5131",
+    "pylint-dev__pylint-7080",
+    "pylint-dev__pylint-7114",
+    "pylint-dev__pylint-7993",
+    "pytest-dev__pytest-11143",
+    "pytest-dev__pytest-11148",
+    "pytest-dev__pytest-6116",
+    "pytest-dev__pytest-7168",
+    "pytest-dev__pytest-7373",
+    "pytest-dev__pytest-8365",
+    "pytest-dev__pytest-8906",
+    "scikit-learn__scikit-learn-10508",
+    "scikit-learn__scikit-learn-10949",
+    "scikit-learn__scikit-learn-13439",
+    "scikit-learn__scikit-learn-13496",
+    "scikit-learn__scikit-learn-13584",
+    "scikit-learn__scikit-learn-13779",
+    "scikit-learn__scikit-learn-15512",
+    "scikit-learn__scikit-learn-25747",
+    "sphinx-doc__sphinx-11445",
+    "sphinx-doc__sphinx-7686",
+    "sphinx-doc__sphinx-8273",
+    "sphinx-doc__sphinx-8474",
+    "sphinx-doc__sphinx-8595",
+    "sphinx-doc__sphinx-8627",
+    "sympy__sympy-11870",
+    "sympy__sympy-11897",
+    "sympy__sympy-12171",
+    "sympy__sympy-12236",
+    "sympy__sympy-12419",
+    "sympy__sympy-12454",
+    "sympy__sympy-13043",
+    "sympy__sympy-13647",
+    "sympy__sympy-13773",
+    "sympy__sympy-13895",
+    "sympy__sympy-13915",
+    "sympy__sympy-14308",
+    "sympy__sympy-14396",
+    "sympy__sympy-14774",
+    "sympy__sympy-14817",
+    "sympy__sympy-15345",
+    "sympy__sympy-15609",
+    "sympy__sympy-15678",
+    "sympy__sympy-17022",
+    "sympy__sympy-17139",
+    "sympy__sympy-17630",
+    "sympy__sympy-18057",
+    "sympy__sympy-18189",
+    "sympy__sympy-18532",
+    "sympy__sympy-20049",
+    "sympy__sympy-20322",
+    "sympy__sympy-20590",
+    "sympy__sympy-21055",
+    "sympy__sympy-21379",
+    "sympy__sympy-21627",
+    "sympy__sympy-22714",
+    "sympy__sympy-24066",
+    "sympy__sympy-24213",
+    "sympy__sympy-24909"
+   ]
+  }
+ },
+ "agents": [
+  {
+   "id": "agy-solo",
+   "kind": "cli",
+   "cli": "agy",
+   "conditions": [
+    "bare",
+    "harnessed"
+   ],
+   "models": [
+    "antigravity:gemini-4-neon-medium",
+    "antigravity:gemini-4-hydrogen-medium"
+   ]
+  },
+  {
+   "id": "agy-routed",
+   "kind": "cli",
+   "cli": "agy",
+   "conditions": [
+    "harnessed"
+   ],
+   "models": [
+    "antigravity:gemini-4-neon-medium"
+   ],
+   "mix": {
+    "route": {
+     "worker": "flash",
+     "reviewer": "flash"
+    }
+   }
+  }
+ ],
+ "models": [
+  "antigravity:gemini-4-neon-medium",
+  "antigravity:gemini-4-hydrogen-medium"
+ ],
+ "trials": 1,
+ "seeds": [
+  1
+ ],
+ "hypotheses": [
+  {
+   "id": "H1-triage-routed",
+   "statement": "With Neon as the main model, handing HarnessKit's reproduce phase to a flash-tier subagent resolves a different share of tasks than running every phase on Neon.",
+   "arms": [
+    {
+     "agent": "agy-solo",
+     "condition": "harnessed",
+     "model": "antigravity:gemini-4-neon-medium"
+    },
+    {
+     "agent": "agy-routed",
+     "condition": "harnessed",
+     "model": "antigravity:gemini-4-neon-medium"
+    }
+   ],
+   "metric": "resolve_rate",
+   "direction": "two-sided",
+   "test": "mcnemar-exact",
+   "alpha": 0.05,
+   "confirmatory": true
+  },
+  {
+   "id": "H2-triage-routed-main-tokens",
+   "statement": "Routing lowers the tokens spent on the main (Neon) model per task.",
+   "arms": [
+    {
+     "agent": "agy-solo",
+     "condition": "harnessed",
+     "model": "antigravity:gemini-4-neon-medium"
+    },
+    {
+     "agent": "agy-routed",
+     "condition": "harnessed",
+     "model": "antigravity:gemini-4-neon-medium"
+    }
+   ],
+   "metric": "main_tokens",
+   "direction": "less",
+   "test": "paired-bootstrap",
+   "alpha": 0.05,
+   "confirmatory": false
+  },
+  {
+   "id": "H3-triage-routed-total-tokens",
+   "statement": "Routing changes total tokens per task (both models).",
+   "arms": [
+    {
+     "agent": "agy-solo",
+     "condition": "harnessed",
+     "model": "antigravity:gemini-4-neon-medium"
+    },
+    {
+     "agent": "agy-routed",
+     "condition": "harnessed",
+     "model": "antigravity:gemini-4-neon-medium"
+    }
+   ],
+   "metric": "tokens",
+   "direction": "two-sided",
+   "test": "paired-bootstrap",
+   "alpha": 0.05,
+   "confirmatory": false
+  },
+  {
+   "id": "H4-triage-routed-vs-plain-neon",
+   "statement": "Neon with HarnessKit and routing resolves more tasks than Neon in plain Antigravity.",
+   "arms": [
+    {
+     "agent": "agy-solo",
+     "condition": "bare",
+     "model": "antigravity:gemini-4-neon-medium"
+    },
+    {
+     "agent": "agy-routed",
+     "condition": "harnessed",
+     "model": "antigravity:gemini-4-neon-medium"
+    }
+   ],
+   "metric": "resolve_rate",
+   "direction": "greater",
+   "test": "mcnemar-exact",
+   "alpha": 0.05,
+   "confirmatory": false
+  },
+  {
+   "id": "H5-triage-routed-vs-small",
+   "statement": "Neon with routing resolves more tasks than Hydrogen alone, both under HarnessKit.",
+   "arms": [
+    {
+     "agent": "agy-solo",
+     "condition": "harnessed",
+     "model": "antigravity:gemini-4-hydrogen-medium"
+    },
+    {
+     "agent": "agy-routed",
+     "condition": "harnessed",
+     "model": "antigravity:gemini-4-neon-medium"
+    }
+   ],
+   "metric": "resolve_rate",
+   "direction": "greater",
+   "test": "mcnemar-exact",
+   "alpha": 0.05,
+   "confirmatory": false
+  },
+  {
+   "id": "H6-triage-lift-solo",
+   "statement": "With one model (Neon, and Hydrogen), HarnessKit resolves more tasks than plain Antigravity.",
+   "agent": "agy-solo",
+   "compare": [
+    "bare",
+    "harnessed"
+   ],
+   "metric": "resolve_rate",
+   "direction": "greater",
+   "test": "mcnemar-exact",
+   "alpha": 0.05,
+   "confirmatory": false
+  }
+ ],
+ "primary_metric": {
+  "name": "resolve_rate_delta",
+  "definition": "Routed (agy-routed) minus single-model (agy-solo), both harnessed, Neon main, per task over 10 tasks, one trial each. Resolved = the gold file is among the harness's or the answer's top-ranked files (official localization Acc@5, as in release-1). A crash, timeout or failed agy status counts as not resolved; a quota or rate-limit refusal is not recorded and is rerun."
+ },
+ "secondary_metrics": [
+  {
+   "name": "tokens_by_model",
+   "definition": "Per arm, mean tokens per trial on each model (main session from the result event, subagents from their transcripts)."
+  },
+  {
+   "name": "delegation",
+   "definition": "Per arm, subagents spawned per trial by type; a routed trial with no spawn ran every phase on the main model."
+  },
+  {
+   "name": "wall_s_delta",
+   "definition": "Paired per-task mean wall seconds between arms."
+  }
+ ],
+ "sample_size": {
+  "tasks": 10,
+  "trials": 1,
+  "justification": "Pilot. 10 tasks x 5 cells (agy-solo bare and harnessed on Neon and Hydrogen; agy-routed harnessed on Neon) = 50 trials. Sizes a powered round; detects only very large differences."
+ },
+ "analysis": {
+  "paired_unit": "task",
+  "tests": [
+   "McNemar's exact test on task-matched pairs of arms (one trial per task): two-sided for the confirmatory routed-vs-Neon comparison, one-sided where a hypothesis states a direction.",
+   "Paired bootstrap over tasks (B=10000, seed 20261210, percentile 95% CI) of the resolve-rate, token, main-model token and wall-time deltas between arms."
+  ],
+  "bootstrap": {
+   "B": 10000,
+   "seed": 20261210,
+   "level": 0.95
+  },
+  "multiple_comparisons": "One confirmatory hypothesis per experiment; the rest are exploratory and reported unadjusted. This is a pilot: it sizes cost and delegation behaviour for a powered round, and no release decision rests on it.",
+  "exclusions": "None after registration. A trial Claude Code ends with a usage-limit or rate-limit refusal is not recorded and is rerun later.",
+  "missing_data": "A crash, timeout or empty answer counts as not resolved. Antigravity reports no cost: token comparisons only. A trial without per-model usage is left out of main-token comparisons, never estimated.",
+  "stopping_rule": "Run every registered cell once, or stop at the budget cap and report INCOMPLETE."
+ },
+ "budget": {
+  "max_wall_hours": 8
+ },
+ "notes": [
+  "Runs on the owner's Mac with the Antigravity CLI (agy 1.5.27) signed in to their Google account (no API keys): agy -p --output-format stream-json --dangerously-skip-permissions in the task workspace. The user's global Antigravity config (~/.gemini) loads in every arm; agy has no flag to switch it off.",
+  "Model roles measured 2026-12-10: a flash-tier subagent ran gemini-4-hydrogen; Neon is taken as the larger model (Antigravity names its models by codename).",
+  "Routing: agy-routed's harnessed workspace gets .agents/agents/harnesskit-worker.md and harnesskit-reviewer.md (model: flash), as `harnesskit init` writes them; hk_status tells the host to invoke_subagent them for reproduce phase. agy-solo gets none.",
+  "Tasks: salted sha256 order after excluding the 127 task ids any earlier experiment on this benchmark listed or selected.",
+  "Triage's reproduce phase became a worker phase on 2026-12-10 (it writes and runs a failing repro script under gates that check it fails and matches the symptom). Smoke run: Neon handed reproduce to Hydrogen; Neon 0.68M tokens, Hydrogen 3.3M; all gates passed; Acc@1."
+ ]
+}

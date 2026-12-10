@@ -12,4 +12,4 @@ export { BLOCK_BEGIN, BLOCK_END, InitError } from "./edit.ts";
 export { agentsBlock, applyChanges, defaultLauncher, hookCommand, installedHosts, planInit, type FileChange, type InitOptions, type InitPlan } from "./init.ts";
 export { CompiledSkillInstaller, CopySkillInstaller, DEFAULT_SKILLS_ROOT, renameSkill, type SkillInstaller } from "./skills.ts";
 export { HOST_IDS, hostId, HOSTS, SKILL_ROOTS, type HostId, type HostSpec, type Launcher, type SkillTarget } from "./specs.ts";
-export { claudeModel, configuredDelegates, DEFAULT_DELEGATES, DELEGATE_ROLES, delegateFile, delegateName, delegatePath, type DelegateModels, type DelegateRole } from "./delegates.ts";
+export { antigravityTier, claudeModel, configuredDelegates, DEFAULT_DELEGATES, DELEGATE_HOSTS, DELEGATE_ROLES, delegateFile, hostModel, delegateName, delegatePath, type DelegateHost, type DelegateModels, type DelegateRole } from "./delegates.ts";

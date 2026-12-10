@@ -5,7 +5,7 @@ import { EVALS_DIR, repoRel } from "../paths.ts";
 import { gitInfo } from "../provenance.ts";
 import { sha256 } from "../components/types.ts";
 import { ABLATIONS, agentModels, EFFORTS, LOCKED_FIELDS, type AgentSpec, type Experiment } from "./types.ts";
-import { claudeModel } from "../../hosts/delegates.ts";
+import { antigravityTier, claudeModel } from "../../hosts/delegates.ts";
 
 /**
  * Pre-registration. The experiment file declares hypotheses, the primary
@@ -134,12 +134,15 @@ function mixProblems(a: AgentSpec): string[] {
   const m = a.mix;
   if (!m) return [];
   const p: string[] = [];
-  if (a.kind !== "cli" || a.cli !== "claude") p.push(`agent ${a.id}: mix is supported for kind cli, cli claude only`);
+  if (a.kind !== "cli" || (a.cli !== "claude" && a.cli !== "agy")) p.push(`agent ${a.id}: mix is supported for kind cli, cli claude or agy only`);
+  // Antigravity takes effort and routing only: its subagents live in files and it has no system-prompt or advisor flag.
+  if (a.cli === "agy") for (const k of ["workers", "advisor", "policy"] as const) if (m[k] !== undefined) p.push(`agent ${a.id}: mix.${k} is Claude Code only; Antigravity takes effort and route`);
   if (m.effort !== undefined && !EFFORTS.includes(m.effort)) p.push(`agent ${a.id}: mix.effort must be one of ${EFFORTS.join(", ")}`);
   if (!m.workers && !m.advisor && !m.effort && !m.policy && !m.route) p.push(`agent ${a.id}: mix is empty`);
   for (const [role, model] of Object.entries(m.route ?? {})) {
     if (role !== "worker" && role !== "reviewer") p.push(`agent ${a.id}: mix.route has unknown role ${role} (worker | reviewer)`);
-    else if (!model || !claudeModel(model)) p.push(`agent ${a.id}: mix.route.${role} must be a Claude model (Claude Code subagents run Claude only)`);
+    else if (a.cli === "agy" ? !model || !antigravityTier(model) : !model || !claudeModel(model))
+      p.push(a.cli === "agy" ? `agent ${a.id}: mix.route.${role} must be an Antigravity tier (flash, pro, inherit) or a small-model ref` : `agent ${a.id}: mix.route.${role} must be a Claude model (Claude Code subagents run Claude only)`);
   }
   if (m.route && !a.conditions.includes("harnessed")) p.push(`agent ${a.id}: mix.route applies to the harnessed condition, which this agent does not run`);
   for (const [name, w] of Object.entries(m.workers ?? {})) {

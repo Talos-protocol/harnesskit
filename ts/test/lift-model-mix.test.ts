@@ -107,7 +107,7 @@ test("validateExperiment: per-agent models, mixes and arm hypotheses", () => {
   assert.deepEqual(validateExperiment(base), []);
   const bad = (x: Partial<Experiment>) => validateExperiment({ ...base, ...x });
   assert.ok(bad({ agents: [base.agents[0]!, { ...base.agents[1]!, models: ["anthropic:claude-haiku-5-5"] }] }).some((p) => p.includes("not in the experiment's models")));
-  assert.ok(bad({ agents: [base.agents[0]!, { ...base.agents[1]!, cli: "codex" }] }).some((p) => p.includes("cli claude only")));
+  assert.ok(bad({ agents: [base.agents[0]!, { ...base.agents[1]!, cli: "codex" }] }).some((p) => p.includes("cli claude or agy only")));
   assert.ok(bad({ agents: [base.agents[0]!, { ...base.agents[1]!, mix: { workers: { Reader: { model: "haiku", description: "", prompt: "x" } } } }] }).some((p) => p.includes("kebab-case")));
   assert.ok(bad({ agents: [base.agents[0]!, { ...base.agents[1]!, mix: { effort: "huge" as never } }] }).some((p) => p.includes("mix.effort")));
   const arms = base.hypotheses[0]!.arms!;
@@ -262,4 +262,28 @@ test("validateExperiment: an agent may skip bare when only arms hypotheses use i
   const lift = { id: "L", statement: "s", agent: "routed", compare: ["bare", "harnessed"] as [ConditionId, ConditionId], metric: "resolve_rate", direction: "greater" as const, test: "mcnemar-exact" as const, alpha: 0.05, confirmatory: false };
   assert.ok(validateExperiment({ ...x, hypotheses: [...x.hypotheses, lift] }).some((p) => p.includes("must compare arms")));
   assert.ok(validateExperiment({ ...x, agents: [{ ...x.agents[0]!, conditions: ["harnessed"] }, x.agents[1]!] }).some((p) => p.includes("at least one agent needs a bare")));
+});
+
+test("agyParse: session tokens from the result, subagent tokens from their transcripts, grouped by model; no cost", async () => {
+  const { agyParse } = await import("../src/evals/lift/agents/cli.ts");
+  const stdout = [
+    JSON.stringify({ event: "init", conversation_id: "c", init: { model: "gemini-4-neon-medium", cwd: "/w" } }),
+    JSON.stringify({ event: "step_update", step_update: { step_type: "subagent", state: "ACTIVE", subagent_info: { subagents: [{ type_name: "harnesskit-worker" }] } } }),
+    JSON.stringify({ event: "step_update", step_update: { step_type: "subagent", state: "DONE", subagent_info: { subagents: [{ type_name: "harnesskit-worker", conversation_id: "s1", log_uri: "file:///logs/s1.jsonl" }] } } }),
+    JSON.stringify({ event: "result", result: { status: "SUCCESS", response: "Answer: x", usage: { input_tokens: 1000, output_tokens: 50, thinking_tokens: 20, cache_read_tokens: 600, total_tokens: 1050 } } }),
+  ].join("\n");
+  const logs: Record<string, string> = {
+    "/logs/s1.jsonl": [JSON.stringify({ type: "SYSTEM_MESSAGE" }), JSON.stringify({ model: "gemini-4-hydrogen-tiered-high", input_tokens: 300, cache_read_tokens: 200, output_tokens: 40 }), JSON.stringify({ model: "gemini-4-hydrogen-tiered-high", input_tokens: 10, cache_read_tokens: 0, output_tokens: 5 })].join("\n"),
+  };
+  const r = agyParse(stdout, (p) => logs[p] ?? null);
+  assert.equal(r.final_text, "Answer: x");
+  assert.deepEqual(r.usage.by_model!["gemini-4-neon-medium"], { input_tokens: 400, output_tokens: 70, cache_read_tokens: 600, cache_write_tokens: 0, cost_usd: null });
+  assert.deepEqual(r.usage.by_model!["gemini-4-hydrogen-tiered-high"], { input_tokens: 310, output_tokens: 45, cache_read_tokens: 200, cache_write_tokens: 0, cost_usd: null });
+  assert.equal(r.usage.input_tokens, 1000 + 510);
+  assert.equal(r.usage.output_tokens, 115);
+  assert.equal(r.usage.cost_usd, null);
+  assert.deepEqual(r.usage.subagents, { spawned: 1, failed: 0, by_type: { "harnesskit-worker": 1 } });
+  const failed = agyParse(JSON.stringify({ event: "result", result: { status: "ERROR", response: "", error: "quota" } }));
+  assert.match(failed.final_text, /agy status ERROR: quota/);
+  assert.equal(failed.error, "agy status ERROR: quota", "a failed status is an error, so a quota refusal is not recorded as a result");
 });

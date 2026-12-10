@@ -116,7 +116,7 @@ export function renderComponents(c: ComponentsRun): string {
 }
 
 /** A hypothesis estimate in its metric's unit: points for rates, dollars for cost, seconds for wall time, tokens. */
-const estimate = (metric: string, x: number) => (metric === "cost_usd" ? signed(x, 4, 1, " USD") : metric === "wall_s" ? signed(x, 0, 1, " s") : metric === "tokens" ? signed(x, 0, 1, " tokens") : signed(x));
+const estimate = (metric: string, x: number) => (metric === "cost_usd" ? signed(x, 4, 1, " USD") : metric === "wall_s" ? signed(x, 0, 1, " s") : metric === "tokens" || metric === "main_tokens" ? signed(x, 0, 1, " tokens") : signed(x));
 const signed = (x: number | null | undefined, d = 1, scale = 100, unit = " pts") => (x === null || x === undefined ? "n/a" : `${x >= 0 ? "+" : ""}${(x * scale).toFixed(d)}${unit}`);
 
 /** A harness-lift experiment's results: per-condition rates, paired comparisons, hypotheses. */
@@ -138,7 +138,9 @@ export function renderLift(r: LiftResults): string {
         `  ${c.condition.padEnd(20)} resolve ${pct(c.resolve_rate)} ${ci(c.resolve_rate_ci95)} (${c.passed}/${c.graded}) · violations ${c.violations.trials_with_any}/${c.trials} · gate blocks ${c.gates.blocks} (then passed ${c.gates.blocked_then_passed}, failed ${c.gates.blocked_then_failed}) · cost ${c.mean_cost_usd === null ? "n/a" : `$${c.mean_cost_usd.toFixed(4)}`} · ${fmt(c.mean_wall_s, 0)}s`,
       );
       const bm = Object.entries(c.cost_by_model ?? {});
-      if (bm.length) out.push(`  ${"".padEnd(20)} cost by model: ${bm.map(([m, v]) => `${m} $${v.toFixed(4)}`).join(", ")}`);
+      if (bm.length && bm.some(([, v]) => v > 0)) out.push(`  ${"".padEnd(20)} cost by model: ${bm.map(([m, v]) => `${m} $${v.toFixed(4)}`).join(", ")}`);
+      const tm = Object.entries(c.tokens_by_model ?? {});
+      if (tm.length) out.push(`  ${"".padEnd(20)} tokens by model: ${tm.map(([m, v]) => `${m} ${v}`).join(", ")}`);
       if (c.delegation) out.push(`  ${"".padEnd(20)} subagents: ${c.delegation.trials_with_subagents}/${c.delegation.trials_reported} trials used any, ${c.delegation.mean_spawned} per trial (${Object.entries(c.delegation.by_type).map(([k, v]) => `${k} ${v}`).join(", ") || "none"})`);
     }
   }
@@ -155,7 +157,7 @@ export function renderLift(r: LiftResults): string {
     const models = (m: Record<string, number>) => Object.entries(m).map(([k, v]) => `${k} ${usd(v)}`).join(", ") || "n/a";
     for (const c of a.arm_comparisons) {
       out.push(
-        `  ${c.hypothesis}: ${arm(c.a)} → ${arm(c.b)}: Δresolve ${signed(c.resolve_rate_delta.mean)} 95% CI [${signed(c.resolve_rate_delta.ci?.[0])}, ${signed(c.resolve_rate_delta.ci?.[1])}] over ${c.tasks_paired} tasks · McNemar exact p=${c.mcnemar.p_value} (only A ${c.table.only_a}, only B ${c.table.only_b}) · cost ${usd(c.cost_usd_delta.mean_a)} → ${usd(c.cost_usd_delta.mean_b)} (ratio ${c.overhead.cost_ratio ?? "n/a"}) · Δwall ${fmt(c.wall_s_delta.mean, 0)}s`,
+        `  ${c.hypothesis}: ${arm(c.a)} → ${arm(c.b)}: Δresolve ${signed(c.resolve_rate_delta.mean)} 95% CI [${signed(c.resolve_rate_delta.ci?.[0])}, ${signed(c.resolve_rate_delta.ci?.[1])}] over ${c.tasks_paired} tasks · McNemar exact p=${c.mcnemar.p_value} (only A ${c.table.only_a}, only B ${c.table.only_b}) · cost ${usd(c.cost_usd_delta.mean_a)} → ${usd(c.cost_usd_delta.mean_b)} (ratio ${c.overhead.cost_ratio ?? "n/a"}) · main-model tokens ${fmt(c.main_tokens_delta.mean_a, 0)} → ${fmt(c.main_tokens_delta.mean_b, 0)} · Δwall ${fmt(c.wall_s_delta.mean, 0)}s`,
         `      cost per trial by model: A ${models(c.by_model.a)} · B ${models(c.by_model.b)}`,
       );
     }

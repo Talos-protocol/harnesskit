@@ -609,7 +609,10 @@ export const triageHarness = defineHarness<TriageInput, TriageCase, TriageState>
     },
 
     // P3a Reproduce (feedback loop first, E13): a capsule under .harness/capsules/<id>/, nothing else written.
+    // A worker phase: writing and running a failing script is mechanical, and its gates check the result
+    // (repro, repro.red, repro.symptom-match). Root cause and classification stay on the main model.
     reproduce: {
+      role: "worker",
       instructions: (s) => `${P.REPRODUCE}\n\nCapsule directory (write repro files only here): ${capsuleDir(s)}/`,
       brief: (s) =>
         `${s.state.fenced}\n\nFingerprint: ${JSON.stringify(s.state.fp)}\nOwners: ${s.state.enrichment.owners.join(", ") || "unknown"}\nRecent changes to implicated files:\n${s.state.enrichment.recent_changes || "(none)"}`,

@@ -200,11 +200,14 @@ test("selectTasks: salted sha256 order is stable and honours exclusions", () => 
 
 /* ---------------------------------- agents ---------------------------------- */
 
-test("CLI agents: codex and claude have the harnessed path; agy keeps a clear stub until it is installed where benchmarks run", async () => {
+test("CLI agents: codex, claude and agy have the harnessed path; ablations still need the embedded path", async () => {
   for (const cli of ["agy"] as const) {
-    const a = new CliAgent({ id: cli, cli });
-    await assert.rejects(a.check("harnessed", "openai:x"), (e: Error) => e instanceof NotBuiltError && /MCP server not built yet/.test(e.message));
+    const a = new CliAgent({ id: cli, cli, bin: process.execPath });
+    await a.check("harnessed", "antigravity:gemini-4-neon-medium");
     await assert.rejects(a.check("ablation:no-gates", "openai:x"), NotBuiltError);
+    const args = a.spec.bareArgs({ prompt: "P", model: "gemini-4-neon-medium", workspace: "/w", runDir: "/r" });
+    assert.deepEqual(args.slice(0, 2), ["-p", "P"]);
+    assert.ok(args.includes("--dangerously-skip-permissions") && args.includes("stream-json"));
   }
   const codex = new CliAgent({ id: "codex", cli: "codex" });
   const args = codex.spec.bareArgs({ prompt: "P", model: "gpt-x", workspace: "/w", runDir: "/r" });

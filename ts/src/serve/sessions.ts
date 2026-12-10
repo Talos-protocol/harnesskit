@@ -7,7 +7,7 @@ import { clearActive, writeActive } from "./active.ts";
 import { loadServeConfig, type ServeConfig } from "./config.ts";
 import { harnesses as defaultHarnesses, type HarnessEntry, type HarnessLookup, type PreparedRun } from "./harnesses.ts";
 import { compactStatus, fullView, type CompactStatus, type Delegates, type FullView } from "./views.ts";
-import { DELEGATE_ROLES, delegateName, delegatePath } from "../hosts/delegates.ts";
+import { DELEGATE_HOSTS, DELEGATE_ROLES, delegateName, delegatePath } from "../hosts/delegates.ts";
 
 /** A tool execution error for the host model: the message says what to do next. */
 export class ToolError extends Error {
@@ -140,12 +140,12 @@ export class SessionManager {
 
   /**
    * The host subagents installed for smaller-model phases: role → subagent name, for each
-   * `.claude/agents/harnesskit-<role>.md` in the root (written by `harnesskit init`). Read on each
+   * `.claude/agents/harnesskit-<role>.md` or `.agents/agents/harnesskit-<role>.md` in the root (written by `harnesskit init`). Read on each
    * call, so installing or removing one takes effect without restarting the server.
    */
   delegates(): Delegates {
     const out: Delegates = {};
-    for (const role of DELEGATE_ROLES) if (existsSync(join(this.root, delegatePath(role)))) out[role] = delegateName(role);
+    for (const role of DELEGATE_ROLES) if (DELEGATE_HOSTS.some((h) => existsSync(join(this.root, delegatePath(role, h))))) out[role] = delegateName(role);
     return out;
   }
 

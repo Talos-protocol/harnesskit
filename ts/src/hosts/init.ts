@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, st
 import { dirname, join, resolve, sep } from "node:path";
 import { InitError, mdHasBlock, mdRemoveBlock, mdUpsertBlock, parseJson, renderJson, tomlHasTable, tomlRemoveTable, tomlString, tomlUpsertTable } from "./edit.ts";
 import { CompiledSkillInstaller, type SkillInstaller } from "./skills.ts";
-import { claudeModel, configuredDelegates, DELEGATE_ROLES, delegateFile, delegatePath, isDelegateFile, type DelegateModels } from "./delegates.ts";
+import { configuredDelegates, DELEGATE_HOSTS, DELEGATE_ROLES, delegateFile, delegatePath, hostModel, isDelegateFile, type DelegateHost, type DelegateModels } from "./delegates.ts";
 import { HOST_IDS, HOSTS, isOurs, SKILL_ROOTS, type HostId, type HostSpec, type Launcher, type SkillTarget } from "./specs.ts";
 
 /**
@@ -12,8 +12,8 @@ import { HOST_IDS, HOSTS, isOurs, SKILL_ROOTS, type HostId, type HostSpec, type 
  * Per host: the MCP server entries (`harnesskit serve --stdio` for the harness,
  * `harnesskit engine mcp` for code context and memory) in its project config, the pre-tool hook (`harnesskit hook pre-tool --host <id>`), and its
  * skills. Shared: a managed block in AGENTS.md, and for Claude Code an
- * `@AGENTS.md` import in CLAUDE.md and the subagents that work the harnesses'
- * smaller-model phases (delegates.ts). Merges keep every other key; re-running
+ * `@AGENTS.md` import in CLAUDE.md; for Claude Code and Antigravity the subagents
+ * that work the harnesses' smaller-model phases (delegates.ts). Merges keep every other key; re-running
  * changes nothing; --remove takes out only HarnessKit's entries, and keeps
  * shared files that another configured host still uses.
  */
@@ -122,19 +122,15 @@ export function planInit(opts: InitOptions): InitPlan {
   if (remove) {
     // Shared files go only with the last host that uses them; otherwise they stay as they are.
     if (!remaining.length) fs.set("AGENTS.md", mdRemoveBlock(fs.get("AGENTS.md")));
-    if (!remaining.includes("claude-code")) {
-      fs.set("CLAUDE.md", mdRemoveBlock(fs.get("CLAUDE.md")));
-      syncDelegates(fs, {});
-    }
+    if (!remaining.includes("claude-code")) fs.set("CLAUDE.md", mdRemoveBlock(fs.get("CLAUDE.md")));
+    for (const host of DELEGATE_HOSTS) if (!remaining.includes(host)) syncDelegates(fs, {}, host);
     for (const target of ["agents", "claude-code"] as const) if (!targets.has(target)) syncSkills(fs, SKILL_ROOTS[target], new Map());
     return { changes: fs.changes(), notes };
   }
 
   fs.set("AGENTS.md", mdUpsertBlock(fs.get("AGENTS.md"), agentsBlock(opts.harnesses)));
-  if (hosts.includes("claude-code")) {
-    planClaudeMd(fs, opts.claudeVersion);
-    notes.push(...syncDelegates(fs, opts.delegates ?? configuredDelegates(root)));
-  }
+  if (hosts.includes("claude-code")) planClaudeMd(fs, opts.claudeVersion);
+  for (const host of DELEGATE_HOSTS) if (hosts.includes(host)) notes.push(...syncDelegates(fs, opts.delegates ?? configuredDelegates(root), host));
   for (const target of targets) {
     const files = installer.files(opts.harnesses, target);
     if (files.size) syncSkills(fs, SKILL_ROOTS[target], files);
@@ -217,14 +213,19 @@ function planClaudeMd(fs: Overlay, version: string | undefined): void {
  * Make `.claude/agents/harnesskit-<role>.md` exist for exactly the roles in `models` that name a
  * Claude model. Files we did not write (no HarnessKit frontmatter) are left alone.
  */
-function syncDelegates(fs: Overlay, models: DelegateModels): string[] {
+function syncDelegates(fs: Overlay, models: DelegateModels, host: DelegateHost): string[] {
   const notes: string[] = [];
   for (const role of DELEGATE_ROLES) {
-    const path = delegatePath(role);
+    const path = delegatePath(role, host);
     const existing = fs.get(path);
     const ref = models[role];
-    const model = ref ? claudeModel(ref) : null;
-    if (ref && !model) notes.push(`Claude Code subagents run Claude models only: ${role} model ${ref} is not one, so ${role} phases stay on the main model.`);
+    const model = ref ? hostModel(ref, host) : null;
+    if (ref && !model)
+      notes.push(
+        host === "antigravity"
+          ? `Antigravity subagents take a tier (flash, pro, inherit): ${role} model ${ref} has no smaller tier, so ${role} phases stay on the main model there.`
+          : `Claude Code subagents run Claude models only: ${role} model ${ref} is not one, so ${role} phases stay on the main model.`,
+      );
     if (existing !== null && !isDelegateFile(existing, role)) {
       if (model) notes.push(`${path} exists and is not HarnessKit's; left as it is.`);
       continue;
