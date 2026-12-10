@@ -5,6 +5,7 @@ import { EVALS_DIR, repoRel } from "../paths.ts";
 import { gitInfo } from "../provenance.ts";
 import { sha256 } from "../components/types.ts";
 import { ABLATIONS, agentModels, EFFORTS, LOCKED_FIELDS, type AgentSpec, type Experiment } from "./types.ts";
+import { claudeModel } from "../../hosts/delegates.ts";
 
 /**
  * Pre-registration. The experiment file declares hypotheses, the primary
@@ -42,7 +43,8 @@ export function validateExperiment(e: Experiment): string[] {
   for (const a of e.agents ?? []) {
     if (a.kind === "cli" && !a.cli) p.push(`agent ${a.id}: kind cli needs cli (codex | claude | agy)`);
     if (a.kind === "embedded" && !a.recipe) p.push(`agent ${a.id}: kind embedded needs recipe`);
-    if (!a.conditions?.includes("bare")) p.push(`agent ${a.id}: every agent needs a bare condition (lift is measured against it)`);
+    // An agent without bare (e.g. a routed harness whose bare arm would repeat another agent's) can only be compared through arms.
+    if (!a.conditions?.includes("bare") && (e.hypotheses ?? []).some((h) => !h.arms && h.agent === a.id)) p.push(`agent ${a.id}: has no bare condition, so its hypotheses must compare arms (lift is measured against a bare arm)`);
     for (const c of a.conditions ?? []) if (c !== "bare" && c !== "harnessed" && !(c.startsWith("ablation:") && ABLATIONS.includes(c.slice(9) as never))) p.push(`agent ${a.id}: unknown condition ${c}`);
     if (a.models) {
       if (!a.models.length) p.push(`agent ${a.id}: models, when given, must name at least one model`);
@@ -51,6 +53,7 @@ export function validateExperiment(e: Experiment): string[] {
     p.push(...mixProblems(a));
   }
   if (new Set((e.agents ?? []).map((a) => a.id)).size !== (e.agents ?? []).length) p.push("agent ids must be unique");
+  if ((e.agents ?? []).length && !(e.agents ?? []).some((a) => a.conditions?.includes("bare"))) p.push("at least one agent needs a bare condition (lift is measured against it)");
   if (!e.models?.length) p.push("at least one model is required");
   if (!Number.isInteger(e.trials) || e.trials < 1) p.push("trials must be a positive integer");
   if (!Array.isArray(e.seeds) || e.seeds.length !== e.trials) p.push("seeds must list one seed per trial");
@@ -133,7 +136,12 @@ function mixProblems(a: AgentSpec): string[] {
   const p: string[] = [];
   if (a.kind !== "cli" || a.cli !== "claude") p.push(`agent ${a.id}: mix is supported for kind cli, cli claude only`);
   if (m.effort !== undefined && !EFFORTS.includes(m.effort)) p.push(`agent ${a.id}: mix.effort must be one of ${EFFORTS.join(", ")}`);
-  if (!m.workers && !m.advisor && !m.effort && !m.policy) p.push(`agent ${a.id}: mix is empty`);
+  if (!m.workers && !m.advisor && !m.effort && !m.policy && !m.route) p.push(`agent ${a.id}: mix is empty`);
+  for (const [role, model] of Object.entries(m.route ?? {})) {
+    if (role !== "worker" && role !== "reviewer") p.push(`agent ${a.id}: mix.route has unknown role ${role} (worker | reviewer)`);
+    else if (!model || !claudeModel(model)) p.push(`agent ${a.id}: mix.route.${role} must be a Claude model (Claude Code subagents run Claude only)`);
+  }
+  if (m.route && !a.conditions.includes("harnessed")) p.push(`agent ${a.id}: mix.route applies to the harnessed condition, which this agent does not run`);
   for (const [name, w] of Object.entries(m.workers ?? {})) {
     if (!/^[a-z][a-z0-9-]*$/.test(name)) p.push(`agent ${a.id}: worker name ${name} must be kebab-case`);
     if (!w.model || !w.description || !w.prompt) p.push(`agent ${a.id}: worker ${name} needs model, description and prompt`);

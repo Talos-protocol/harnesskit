@@ -218,7 +218,7 @@ export function analyze(e: Experiment, records: TrialRecord[], expectedTasks: nu
       conditions[key] = {};
       for (const c of ag.conditions) conditions[key]![c] = summarizeCondition(records.filter((r) => r.agent === ag.id && r.model === model && r.condition === c), c);
       const pairs = new Set<string>();
-      if (ag.conditions.includes("harnessed")) pairs.add("bare|harnessed");
+      if (ag.conditions.includes("harnessed") && ag.conditions.includes("bare")) pairs.add("bare|harnessed");
       for (const c of ag.conditions) if (c.startsWith("ablation:")) pairs.add(`${c}|harnessed`);
       for (const h of e.hypotheses.filter((x) => !x.arms && x.agent === ag.id && x.compare)) pairs.add(`${h.compare![0]}|${h.compare![1]}`);
       for (const p of pairs) {

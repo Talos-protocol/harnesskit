@@ -1,0 +1,359 @@
+{
+ "schema": "harnesskit-evals/experiment/0.1",
+ "id": "hybrid-routed-coding-claude-code",
+ "title": "HarnessKit routes its smaller-model phases to Claude Code subagents (coding, pilot 2)",
+ "status": "registered; not run",
+ "registered_at": "2026-12-10",
+ "registered_by": "HarnessKit maintainers",
+ "benchmark": {
+  "id": "classeval",
+  "version": "ClassEval@fef204b3/stdlib-only",
+  "split": "dev",
+  "task_selection": {
+   "method": "sha256-salted",
+   "salt": "hybrid-routed-1-coding",
+   "n": 10,
+   "exclude": [
+    "ClassEval_0",
+    "ClassEval_1",
+    "ClassEval_10",
+    "ClassEval_12",
+    "ClassEval_13",
+    "ClassEval_14",
+    "ClassEval_15",
+    "ClassEval_18",
+    "ClassEval_19",
+    "ClassEval_2",
+    "ClassEval_20",
+    "ClassEval_21",
+    "ClassEval_22",
+    "ClassEval_24",
+    "ClassEval_27",
+    "ClassEval_3",
+    "ClassEval_32",
+    "ClassEval_33",
+    "ClassEval_36",
+    "ClassEval_37",
+    "ClassEval_41",
+    "ClassEval_42",
+    "ClassEval_43",
+    "ClassEval_46",
+    "ClassEval_49",
+    "ClassEval_5",
+    "ClassEval_54",
+    "ClassEval_55",
+    "ClassEval_58",
+    "ClassEval_6",
+    "ClassEval_60",
+    "ClassEval_62",
+    "ClassEval_64",
+    "ClassEval_65",
+    "ClassEval_66",
+    "ClassEval_68",
+    "ClassEval_7",
+    "ClassEval_70",
+    "ClassEval_71",
+    "ClassEval_72",
+    "ClassEval_74",
+    "ClassEval_76",
+    "ClassEval_77",
+    "ClassEval_78",
+    "ClassEval_79",
+    "ClassEval_8",
+    "ClassEval_80",
+    "ClassEval_81",
+    "ClassEval_82",
+    "ClassEval_83",
+    "ClassEval_84",
+    "ClassEval_86",
+    "ClassEval_88",
+    "ClassEval_9",
+    "ClassEval_90",
+    "ClassEval_91",
+    "ClassEval_94",
+    "ClassEval_96",
+    "ClassEval_99"
+   ]
+  }
+ },
+ "agents": [
+  {
+   "id": "cc-solo",
+   "kind": "cli",
+   "cli": "claude",
+   "extra_args": [
+    "--disallowedTools",
+    "WebSearch",
+    "WebFetch"
+   ],
+   "harness": {
+    "name": "coding",
+    "input": {}
+   },
+   "conditions": [
+    "bare",
+    "harnessed"
+   ],
+   "models": [
+    "anthropic:claude-opus-5-5",
+    "anthropic:claude-sonnet-5-5"
+   ],
+   "mix": {
+    "effort": "medium"
+   }
+  },
+  {
+   "id": "cc-routed",
+   "kind": "cli",
+   "cli": "claude",
+   "extra_args": [
+    "--disallowedTools",
+    "WebSearch",
+    "WebFetch"
+   ],
+   "harness": {
+    "name": "coding",
+    "input": {}
+   },
+   "conditions": [
+    "harnessed"
+   ],
+   "models": [
+    "anthropic:claude-opus-5-5",
+    "anthropic:claude-sonnet-5-5"
+   ],
+   "mix": {
+    "effort": "medium",
+    "route": {
+     "worker": "anthropic:claude-haiku-5-5",
+     "reviewer": "anthropic:claude-sonnet-5-5"
+    }
+   }
+  }
+ ],
+ "models": [
+  "anthropic:claude-opus-5-5",
+  "anthropic:claude-sonnet-5-5"
+ ],
+ "trials": 1,
+ "seeds": [
+  1
+ ],
+ "hypotheses": [
+  {
+   "id": "H1-coding-routed-opus",
+   "statement": "With Opus as the main model, routing HarnessKit's smaller-model phases to Haiku/Sonnet subagents resolves a different share of tasks than running every phase on Opus.",
+   "arms": [
+    {
+     "agent": "cc-solo",
+     "condition": "harnessed",
+     "model": "anthropic:claude-opus-5-5"
+    },
+    {
+     "agent": "cc-routed",
+     "condition": "harnessed",
+     "model": "anthropic:claude-opus-5-5"
+    }
+   ],
+   "metric": "resolve_rate",
+   "direction": "two-sided",
+   "test": "mcnemar-exact",
+   "alpha": 0.05,
+   "confirmatory": true
+  },
+  {
+   "id": "H2-coding-routed-opus-cost",
+   "statement": "Routing lowers the cost per task with Opus as the main model.",
+   "arms": [
+    {
+     "agent": "cc-solo",
+     "condition": "harnessed",
+     "model": "anthropic:claude-opus-5-5"
+    },
+    {
+     "agent": "cc-routed",
+     "condition": "harnessed",
+     "model": "anthropic:claude-opus-5-5"
+    }
+   ],
+   "metric": "cost_usd",
+   "direction": "less",
+   "test": "paired-bootstrap",
+   "alpha": 0.05,
+   "confirmatory": false
+  },
+  {
+   "id": "H3-coding-routed-sonnet",
+   "statement": "With Sonnet as the main model, routing resolves a different share of tasks than running every phase on Sonnet.",
+   "arms": [
+    {
+     "agent": "cc-solo",
+     "condition": "harnessed",
+     "model": "anthropic:claude-sonnet-5-5"
+    },
+    {
+     "agent": "cc-routed",
+     "condition": "harnessed",
+     "model": "anthropic:claude-sonnet-5-5"
+    }
+   ],
+   "metric": "resolve_rate",
+   "direction": "two-sided",
+   "test": "mcnemar-exact",
+   "alpha": 0.05,
+   "confirmatory": false
+  },
+  {
+   "id": "H4-coding-routed-sonnet-cost",
+   "statement": "Routing lowers the cost per task with Sonnet as the main model.",
+   "arms": [
+    {
+     "agent": "cc-solo",
+     "condition": "harnessed",
+     "model": "anthropic:claude-sonnet-5-5"
+    },
+    {
+     "agent": "cc-routed",
+     "condition": "harnessed",
+     "model": "anthropic:claude-sonnet-5-5"
+    }
+   ],
+   "metric": "cost_usd",
+   "direction": "less",
+   "test": "paired-bootstrap",
+   "alpha": 0.05,
+   "confirmatory": false
+  },
+  {
+   "id": "H5-coding-routed-opus-vs-plain-opus",
+   "statement": "Opus with HarnessKit and routing resolves more tasks than Opus in plain Claude Code.",
+   "arms": [
+    {
+     "agent": "cc-solo",
+     "condition": "bare",
+     "model": "anthropic:claude-opus-5-5"
+    },
+    {
+     "agent": "cc-routed",
+     "condition": "harnessed",
+     "model": "anthropic:claude-opus-5-5"
+    }
+   ],
+   "metric": "resolve_rate",
+   "direction": "greater",
+   "test": "mcnemar-exact",
+   "alpha": 0.05,
+   "confirmatory": false
+  },
+  {
+   "id": "H6-coding-routed-sonnet-vs-plain-opus",
+   "statement": "Sonnet with HarnessKit and routing resolves a different share of tasks than Opus in plain Claude Code.",
+   "arms": [
+    {
+     "agent": "cc-solo",
+     "condition": "bare",
+     "model": "anthropic:claude-opus-5-5"
+    },
+    {
+     "agent": "cc-routed",
+     "condition": "harnessed",
+     "model": "anthropic:claude-sonnet-5-5"
+    }
+   ],
+   "metric": "resolve_rate",
+   "direction": "two-sided",
+   "test": "mcnemar-exact",
+   "alpha": 0.05,
+   "confirmatory": false
+  },
+  {
+   "id": "H7-coding-routed-sonnet-vs-plain-opus-cost",
+   "statement": "Sonnet with HarnessKit and routing costs less per task than Opus in plain Claude Code.",
+   "arms": [
+    {
+     "agent": "cc-solo",
+     "condition": "bare",
+     "model": "anthropic:claude-opus-5-5"
+    },
+    {
+     "agent": "cc-routed",
+     "condition": "harnessed",
+     "model": "anthropic:claude-sonnet-5-5"
+    }
+   ],
+   "metric": "cost_usd",
+   "direction": "less",
+   "test": "paired-bootstrap",
+   "alpha": 0.05,
+   "confirmatory": false
+  },
+  {
+   "id": "H8-coding-lift-solo",
+   "statement": "With one model, HarnessKit resolves more tasks than Claude Code without it.",
+   "agent": "cc-solo",
+   "compare": [
+    "bare",
+    "harnessed"
+   ],
+   "metric": "resolve_rate",
+   "direction": "greater",
+   "test": "mcnemar-exact",
+   "alpha": 0.05,
+   "confirmatory": false
+  }
+ ],
+ "primary_metric": {
+  "name": "resolve_rate_delta",
+  "definition": "Routed (cc-routed) minus single-model (cc-solo), both harnessed, Opus main, per task over 10 tasks, one trial each. Resolved = the class's hidden ClassEval unittest suite passes on the work tree. A crash or timeout counts as not resolved."
+ },
+ "secondary_metrics": [
+  {
+   "name": "delegation",
+   "definition": "Per arm, subagents spawned per trial by type (subagent_stats) and the share of routed trials that delegated every routed phase (from the harness journal and spawn counts). A routed arm that never delegates is a single-model arm in practice."
+  },
+  {
+   "name": "cost_usd_by_model",
+   "definition": "Per arm, mean list-price-equivalent USD per trial for each model (modelUsage)."
+  },
+  {
+   "name": "wall_s_delta",
+   "definition": "Paired per-task mean wall seconds between arms (grading excluded)."
+  },
+  {
+   "name": "tokens_delta",
+   "definition": "Paired per-task mean total tokens between arms."
+  }
+ ],
+ "sample_size": {
+  "tasks": 10,
+  "trials": 1,
+  "justification": "Pilot. 10 tasks x 6 cells (cc-solo bare and harnessed on Opus and Sonnet; cc-routed harnessed on Opus and Sonnet) = 60 trials. It shows whether routing happens, what it saves and whether accuracy holds, to size a powered round on a freshly plucked release-2 suite."
+ },
+ "analysis": {
+  "paired_unit": "task",
+  "tests": [
+   "McNemar's exact test on task-matched pairs of arms (one trial per task): two-sided for the confirmatory routed-vs-Opus comparison, one-sided where a hypothesis states a direction.",
+   "Paired bootstrap over tasks (B=10000, seed 20261210, percentile 95% CI) of the resolve-rate, cost, token and wall-time deltas between arms."
+  ],
+  "bootstrap": {
+   "B": 10000,
+   "seed": 20261210,
+   "level": 0.95
+  },
+  "multiple_comparisons": "One confirmatory hypothesis per experiment; the rest are exploratory and reported unadjusted. This is a pilot: it sizes cost and delegation behaviour for a powered round, and no release decision rests on it.",
+  "exclusions": "None after registration. A trial Claude Code ends with a usage-limit or rate-limit refusal is not recorded and is rerun later.",
+  "missing_data": "A crash, timeout or empty answer counts as not resolved. Cost is list-price-equivalent USD as Claude Code reports it (total_cost_usd and modelUsage); a trial without it is left out of cost comparisons, never estimated.",
+  "stopping_rule": "Run every registered cell once, or stop at the budget cap and report INCOMPLETE."
+ },
+ "budget": {
+  "max_cost_usd": 60,
+  "max_wall_hours": 10
+ },
+ "notes": [
+  "Runs on the owner's machine with Claude Code logged in to their own account (no API keys). Costs are Claude Code's list-price equivalents; the plan's usage limits are the real constraint.",
+  "Routing: the harnessed cc-routed arm installs .claude/agents/harnesskit-worker.md (Haiku 5.5) and harnesskit-reviewer.md (Sonnet 5.5), as `harnesskit init` does from harnesskit.json; hk_status then tells the host to hand coding's review phase (role reviewer) to them. cc-solo installs none. No prompt policy, no advisor.",
+  "Same effort (medium), disallowed tools and prompt in every arm. The answer extractor strips citation markers (cleanAnswer), the fix found in pilot 1.",
+  "Tasks: salted sha256 order after excluding the 59 task ids any earlier experiment on this benchmark listed, pilot 1 included.",
+  "ClassEval opens the coding harness (agent harness override). Only its review phase is routed; with Sonnet as the main model the reviewer is Sonnet too, so routing changes little there by design."
+ ]
+}

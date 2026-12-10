@@ -77,10 +77,14 @@ export function harnessPrompt(prompt: string, h: HarnessHint): string {
   return `${prompt}\n\nUse HarnessKit for this task: call hk_open with {"harness":${JSON.stringify(h.name)},"input":${JSON.stringify(h.input)}}, then follow hk_status and the harness's skills until the run succeeds.`;
 }
 
-/** Install HarnessKit for `cli` in the workspace, as `harnesskit init --agent` does for a user. */
-function installHarness(workspace: string, cli: CliName, h: HarnessHint): void {
+/**
+ * Install HarnessKit for `cli` in the workspace, as `harnesskit init --agent` does for a user.
+ * Claude Code gets subagents for HarnessKit's smaller-model phases only when the mix routes them
+ * (`mix.route`); otherwise none, so a single-model arm stays single-model.
+ */
+function installHarness(workspace: string, cli: CliName, h: HarnessHint, route: ModelMix["route"]): void {
   const host = cli === "claude" ? "claude-code" : cli === "agy" ? "antigravity" : "codex";
-  const plan = planInit({ root: workspace, hosts: [host], harnesses: [h.name], launcher: { command: process.execPath, args: [HARNESSKIT_CLI] } });
+  const plan = planInit({ root: workspace, hosts: [host], harnesses: [h.name], launcher: { command: process.execPath, args: [HARNESSKIT_CLI] }, delegates: { ...(route ?? {}) } });
   applyChanges(workspace, plan.changes);
 }
 
@@ -281,7 +285,7 @@ export class CliAgent implements AgentRunner {
     if (this.mix) args.splice(args.indexOf(prompt), 0, ...this.spec.mixArgs!(this.mix));
     if (harnessed) {
       const extra = this.spec.harnessArgs({ workspace: opts.workspace, runDir: opts.runDir });
-      installHarness(opts.workspace, this.spec.name, opts.harness!);
+      installHarness(opts.workspace, this.spec.name, opts.harness!, this.mix?.route);
       if (this.spec.insertHarness) args.splice(0, args.length, ...this.spec.insertHarness(args, extra, prompt));
       // Default: options go before the prompt, which is the last argument.
       else args.splice(args.lastIndexOf(prompt), 0, ...extra);

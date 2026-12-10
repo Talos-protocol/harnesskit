@@ -60,7 +60,8 @@
     "coding-harness",
     "triage-harness",
     "research-harness",
-    "multi-agent-harness"
+    "multi-agent-harness",
+    "hosts"
   ],
   "docs": "docs/design/14-agent-agnostic.md"
 }

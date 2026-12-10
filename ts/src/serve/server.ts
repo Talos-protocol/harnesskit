@@ -99,7 +99,7 @@ async function dispatch(m: SessionManager, name: string, a: Record<string, unkno
   switch (name) {
     case "hk_open": {
       const { session, resumed, notes } = await m.start(need(a, "harness"), a["input"] ?? {}, opt(a, "run_id"));
-      return result({ ...fullView(session), resumed, ...(notes.length ? { notes } : {}) });
+      return result({ ...fullView(session, m.delegates()), resumed, ...(notes.length ? { notes } : {}) });
     }
     case "hk_status": {
       const detail = a["detail"] === "full" ? "full" : "compact";
@@ -113,7 +113,7 @@ async function dispatch(m: SessionManager, name: string, a: Record<string, unkno
       const runId = id();
       const r = await m.submit(runId, a["payload"], need(a, "request_id"));
       if (r.status === "accepted") {
-        const next = r.next !== null ? fullView(await m.get(runId)) : undefined;
+        const next = r.next !== null ? fullView(await m.get(runId), m.delegates()) : undefined;
         return result({ ...r, ...(next ? { next } : {}) });
       }
       const why = r.status === "failed" ? `The run failed: ${r.reason}` : `${r.status === "rejected" ? "Not accepted" : `Gate failed; attempt ${r.attempt} has started`}: ${r.feedback}`;

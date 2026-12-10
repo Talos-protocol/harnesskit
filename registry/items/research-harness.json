@@ -21,6 +21,10 @@
     {
       "path": "recipes/research/web.ts",
       "target": "research/web.ts"
+    },
+    {
+      "path": "recipes/research/evidence.ts",
+      "target": "research/evidence.ts"
     }
   ],
   "dependencies": [],
@@ -36,7 +40,8 @@
     "orchestrate",
     "verify",
     "tools",
-    "recipe-defaults"
+    "recipe-defaults",
+    "engine"
   ],
   "docs": "docs/design/05-harnesses/deep-research.md"
 }

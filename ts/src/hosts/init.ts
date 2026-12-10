@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, rmdirSync, rmSync, st
 import { dirname, join, resolve, sep } from "node:path";
 import { InitError, mdHasBlock, mdRemoveBlock, mdUpsertBlock, parseJson, renderJson, tomlHasTable, tomlRemoveTable, tomlString, tomlUpsertTable } from "./edit.ts";
 import { CompiledSkillInstaller, type SkillInstaller } from "./skills.ts";
+import { claudeModel, configuredDelegates, DELEGATE_ROLES, delegateFile, delegatePath, isDelegateFile, type DelegateModels } from "./delegates.ts";
 import { HOST_IDS, HOSTS, isOurs, SKILL_ROOTS, type HostId, type HostSpec, type Launcher, type SkillTarget } from "./specs.ts";
 
 /**
@@ -11,7 +12,8 @@ import { HOST_IDS, HOSTS, isOurs, SKILL_ROOTS, type HostId, type HostSpec, type 
  * Per host: the MCP server entries (`harnesskit serve --stdio` for the harness,
  * `harnesskit engine mcp` for code context and memory) in its project config, the pre-tool hook (`harnesskit hook pre-tool --host <id>`), and its
  * skills. Shared: a managed block in AGENTS.md, and for Claude Code an
- * `@AGENTS.md` import in CLAUDE.md. Merges keep every other key; re-running
+ * `@AGENTS.md` import in CLAUDE.md and the subagents that work the harnesses'
+ * smaller-model phases (delegates.ts). Merges keep every other key; re-running
  * changes nothing; --remove takes out only HarnessKit's entries, and keeps
  * shared files that another configured host still uses.
  */
@@ -28,6 +30,12 @@ export type InitOptions = {
   installer?: SkillInstaller;
   /** `claude --version`, when known: from 2.1.277 Claude Code reads AGENTS.md itself when there is no CLAUDE.md. */
   claudeVersion?: string;
+  /**
+   * Claude Code subagents for smaller-model phases, as model refs per role. Default: the
+   * `worker` and `reviewer` models in harnesskit.json (else HarnessKit's defaults, Haiku and
+   * Sonnet). An explicit object installs exactly the roles it names: `{}` installs none.
+   */
+  delegates?: DelegateModels;
 };
 
 export type InitPlan = { changes: FileChange[]; notes: string[] };
@@ -114,13 +122,19 @@ export function planInit(opts: InitOptions): InitPlan {
   if (remove) {
     // Shared files go only with the last host that uses them; otherwise they stay as they are.
     if (!remaining.length) fs.set("AGENTS.md", mdRemoveBlock(fs.get("AGENTS.md")));
-    if (!remaining.includes("claude-code")) fs.set("CLAUDE.md", mdRemoveBlock(fs.get("CLAUDE.md")));
+    if (!remaining.includes("claude-code")) {
+      fs.set("CLAUDE.md", mdRemoveBlock(fs.get("CLAUDE.md")));
+      syncDelegates(fs, {});
+    }
     for (const target of ["agents", "claude-code"] as const) if (!targets.has(target)) syncSkills(fs, SKILL_ROOTS[target], new Map());
     return { changes: fs.changes(), notes };
   }
 
   fs.set("AGENTS.md", mdUpsertBlock(fs.get("AGENTS.md"), agentsBlock(opts.harnesses)));
-  if (hosts.includes("claude-code")) planClaudeMd(fs, opts.claudeVersion);
+  if (hosts.includes("claude-code")) {
+    planClaudeMd(fs, opts.claudeVersion);
+    notes.push(...syncDelegates(fs, opts.delegates ?? configuredDelegates(root)));
+  }
   for (const target of targets) {
     const files = installer.files(opts.harnesses, target);
     if (files.size) syncSkills(fs, SKILL_ROOTS[target], files);
@@ -197,6 +211,27 @@ function planClaudeMd(fs: Overlay, version: string | undefined): void {
   }
   if (!mdHasBlock(text) && /(^|\s)@AGENTS\.md\b/.test(text)) return;
   fs.set("CLAUDE.md", mdUpsertBlock(text, "@AGENTS.md"));
+}
+
+/**
+ * Make `.claude/agents/harnesskit-<role>.md` exist for exactly the roles in `models` that name a
+ * Claude model. Files we did not write (no HarnessKit frontmatter) are left alone.
+ */
+function syncDelegates(fs: Overlay, models: DelegateModels): string[] {
+  const notes: string[] = [];
+  for (const role of DELEGATE_ROLES) {
+    const path = delegatePath(role);
+    const existing = fs.get(path);
+    const ref = models[role];
+    const model = ref ? claudeModel(ref) : null;
+    if (ref && !model) notes.push(`Claude Code subagents run Claude models only: ${role} model ${ref} is not one, so ${role} phases stay on the main model.`);
+    if (existing !== null && !isDelegateFile(existing, role)) {
+      if (model) notes.push(`${path} exists and is not HarnessKit's; left as it is.`);
+      continue;
+    }
+    fs.set(path, model ? delegateFile(role, model) : null);
+  }
+  return notes;
 }
 
 /** Make `<root>/harnesskit-*` hold exactly `files`. */
