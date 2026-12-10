@@ -115,6 +115,8 @@ export function renderComponents(c: ComponentsRun): string {
   return out.join("\n");
 }
 
+/** A hypothesis estimate in its metric's unit: points for rates, dollars for cost, seconds for wall time, tokens. */
+const estimate = (metric: string, x: number) => (metric === "cost_usd" ? signed(x, 4, 1, " USD") : metric === "wall_s" ? signed(x, 0, 1, " s") : metric === "tokens" ? signed(x, 0, 1, " tokens") : signed(x));
 const signed = (x: number | null | undefined, d = 1, scale = 100, unit = " pts") => (x === null || x === undefined ? "n/a" : `${x >= 0 ? "+" : ""}${(x * scale).toFixed(d)}${unit}`);
 
 /** A harness-lift experiment's results: per-condition rates, paired comparisons, hypotheses. */
@@ -159,7 +161,7 @@ export function renderLift(r: LiftResults): string {
     }
   }
   out.push("", "Hypotheses (as registered):");
-  for (const h of a.hypotheses) out.push(`  ${h.id}${h.confirmatory ? " [confirmatory]" : " [exploratory]"}: ${h.verdict.toUpperCase()} — ${h.statement} (${h.test}${h.p_value !== null ? `, p=${h.p_value}` : ""}${h.p_adjusted !== null ? `, Holm p=${h.p_adjusted}` : ""}${h.estimate !== null ? `, estimate ${signed(h.estimate)}` : ""})`);
+  for (const h of a.hypotheses) out.push(`  ${h.id}${h.confirmatory ? " [confirmatory]" : " [exploratory]"}: ${h.verdict.toUpperCase()} — ${h.statement} (${h.test}${h.p_value !== null ? `, p=${h.p_value}` : ""}${h.p_adjusted !== null ? `, Holm p=${h.p_adjusted}` : ""}${h.estimate !== null ? `, estimate ${estimate(h.metric, h.estimate)}` : ""})`);
   out.push("", `trials: ${r.trials_file} · grades: ${r.grades_file} · reproduce: ${r.provenance.command}`);
   return out.join("\n");
 }
