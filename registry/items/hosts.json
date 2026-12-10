@@ -11,6 +11,10 @@
       "target": "hosts/index.ts"
     },
     {
+      "path": "hosts/delegates.ts",
+      "target": "hosts/delegates.ts"
+    },
+    {
       "path": "hosts/detect.ts",
       "target": "hosts/detect.ts"
     },

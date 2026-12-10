@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { CliAgent, claudeMixArgs, claudeUsage } from "../src/evals/lift/agents/cli.ts";
 import { loadExperiment, validateExperiment } from "../src/evals/lift/preregistration.ts";
 import { runExperiment } from "../src/evals/lift/runner.ts";
-import { NotBuiltError, type AgentRunner, type Benchmark, type BenchTask, type Experiment, type ModelMix } from "../src/evals/lift/types.ts";
+import { NotBuiltError, type AgentRunner, type ArmRef, type Benchmark, type BenchTask, type ConditionId, type Experiment, type ModelMix } from "../src/evals/lift/types.ts";
 import { EVALS_DIR } from "../src/evals/paths.ts";
 
 const PILOT = join(EVALS_DIR, "experiments", "lift-swtbench-lite-pilot.json");
@@ -218,4 +218,48 @@ test("harnessHint: an agent's own harness wins over the benchmark's default", as
   assert.deepEqual(harnessHint({ id: "a", kind: "cli", cli: "claude", conditions: ["bare"] }, bench, task), { harness: { name: "multi", input: { goal: "g" } } });
   assert.deepEqual(harnessHint({ id: "a", kind: "cli", cli: "claude", conditions: ["bare"], harness: { name: "coding", input: {} } }, bench, task), { harness: { name: "coding", input: {} } });
   assert.deepEqual(harnessHint({ id: "a", kind: "cli", cli: "claude", conditions: ["bare"] }, {}, task), {});
+});
+
+test("harnessed with mix.route: HarnessKit's worker/reviewer subagents are installed on the routed models; without it, none", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "hk-route-"));
+  const bin = fakeClaude(dir);
+  const run = async (id: string, mix: ModelMix) => {
+    const ws = join(dir, id);
+    mkdirSync(ws);
+    const a = new CliAgent({ id, cli: "claude", bin, mix });
+    await a.run({ task: { id: "t", prompt: "q", meta: {} }, workspace: ws, condition: "harnessed", model: SONNET, seed: 1, runDir: join(dir, `${id}-run`), timeoutMs: 30_000, harness: { name: "research", input: { question: "q" } } });
+    return ws;
+  };
+  const routed = await run("routed", { effort: "medium", route: { worker: "anthropic:claude-haiku-5-5" } });
+  assert.match(readFileSync(join(routed, ".claude/agents/harnesskit-worker.md"), "utf8"), /model: claude-haiku-5-5/);
+  assert.equal(existsSync(join(routed, ".claude/agents/harnesskit-reviewer.md")), false, "only the routed roles");
+  const solo = await run("solo", { effort: "medium" });
+  assert.equal(existsSync(join(solo, ".claude/agents/harnesskit-worker.md")), false, "a single-model arm stays single-model");
+  rmSync(dir, { recursive: true, force: true });
+});
+
+test("validateExperiment: mix.route needs Claude models, known roles and a harnessed condition", () => {
+  const e = loadExperiment(PILOT);
+  const agent = (mix: ModelMix, conditions: Experiment["agents"][number]["conditions"] = ["bare", "harnessed"]) => ({ ...e, models: [SONNET], agents: [{ id: "r", kind: "cli" as const, cli: "claude" as const, conditions, mix }], hypotheses: [{ id: "H", statement: "s", agent: "r", compare: ["bare", "harnessed"] as ["bare", "harnessed"], metric: "resolve_rate", direction: "greater" as const, test: "mcnemar-exact" as const, alpha: 0.05, confirmatory: true }] });
+  assert.deepEqual(validateExperiment(agent({ route: { worker: "anthropic:claude-haiku-5-5", reviewer: "sonnet" } })), []);
+  assert.ok(validateExperiment(agent({ route: { worker: "openai:gpt-5.6-mini" } })).some((p) => p.includes("Claude model")));
+  assert.ok(validateExperiment(agent({ route: { planner: "haiku" } as never })).some((p) => p.includes("unknown role")));
+});
+
+test("validateExperiment: an agent may skip bare when only arms hypotheses use it and another agent runs bare", () => {
+  const e = loadExperiment(PILOT);
+  const arms: [ArmRef, ArmRef] = [{ agent: "solo", condition: "harnessed", model: SONNET }, { agent: "routed", condition: "harnessed", model: SONNET }];
+  const x: Experiment = {
+    ...e,
+    models: [SONNET],
+    agents: [
+      { id: "solo", kind: "cli", cli: "claude", conditions: ["bare", "harnessed"] },
+      { id: "routed", kind: "cli", cli: "claude", conditions: ["harnessed"], mix: { route: { worker: "haiku" } } },
+    ],
+    hypotheses: [{ id: "H", statement: "s", arms, metric: "resolve_rate", direction: "two-sided", test: "mcnemar-exact", alpha: 0.05, confirmatory: true }],
+  };
+  assert.deepEqual(validateExperiment(x), []);
+  const lift = { id: "L", statement: "s", agent: "routed", compare: ["bare", "harnessed"] as [ConditionId, ConditionId], metric: "resolve_rate", direction: "greater" as const, test: "mcnemar-exact" as const, alpha: 0.05, confirmatory: false };
+  assert.ok(validateExperiment({ ...x, hypotheses: [...x.hypotheses, lift] }).some((p) => p.includes("must compare arms")));
+  assert.ok(validateExperiment({ ...x, agents: [{ ...x.agents[0]!, conditions: ["harnessed"] }, x.agents[1]!] }).some((p) => p.includes("at least one agent needs a bare")));
 });

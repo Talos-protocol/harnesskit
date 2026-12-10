@@ -54,6 +54,11 @@ export type AgentSpec = {
  *   effort   the session's effort level (claude --effort)
  *   policy   one paragraph appended to the system prompt saying when to
  *            delegate or consult (claude --append-system-prompt)
+ *   route    harnessed condition only: HarnessKit's own smaller-model phases
+ *            (role "worker", "reviewer") go to Claude Code subagents on these
+ *            models (.claude/agents/harnesskit-<role>.md, as `harnesskit init`
+ *            writes them). Without it the harnessed condition installs none,
+ *            so every phase runs on the main model.
  *
  * Models are written as in `models` ("anthropic:claude-haiku-5-5") or as Claude
  * Code aliases ("haiku"). Each model's tokens and cost come back separately in
@@ -64,6 +69,7 @@ export type ModelMix = {
   workers?: Record<string, WorkerSpec>;
   advisor?: string;
   policy?: string;
+  route?: { worker?: string; reviewer?: string };
 };
 
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";

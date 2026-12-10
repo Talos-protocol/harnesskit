@@ -43,11 +43,16 @@ TESTER = {
 }
 
 
-def seen_ids(prefix):
-    """Every task id an earlier experiment on this benchmark family listed or excluded."""
+def seen_ids(prefix, skip=None):
+    """Every task id an earlier experiment on this benchmark family listed or excluded.
+
+    skip=None reproduces pilot 1's registered list (written before any hybrid-* file but its own
+    existed); otherwise only the experiment `skip` itself is left out.
+    """
     ids = set()
     for f in glob.glob(os.path.join(EXP, "*.json")):
-        if os.path.basename(f).startswith("hybrid-pilot-"):
+        name = os.path.basename(f)
+        if (skip is None and name.startswith(("hybrid-pilot-", "hybrid-routed-"))) or name == f"{skip}.json":
             continue
         e = json.load(open(f))
         b = e.get("benchmark", {})
@@ -56,7 +61,18 @@ def seen_ids(prefix):
         ts = b.get("task_selection", {})
         ids.update(ts.get("ids", []))
         ids.update(ts.get("exclude", []))
+        if skip is not None and ts.get("method") == "sha256-salted":
+            # Salted selections name no ids: ask the runner which tasks the experiment selects.
+            ids.update(planned_tasks(f))
     return sorted(ids)
+
+
+def planned_tasks(path):
+    import subprocess
+
+    root = os.path.dirname(os.path.dirname(EXP))
+    out = subprocess.run(["node", os.path.join(root, "ts", "src", "evals", "cli.ts"), "lift", "plan", path, "--json"], cwd=root, capture_output=True, text=True, check=True)
+    return json.loads(out.stdout)["tasks"]
 
 
 def agents(workers, extra, harness=None):

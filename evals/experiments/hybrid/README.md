@@ -105,3 +105,47 @@ What we learned:
 
 Trajectories stay local, in `results/shards-hybrid-research/` (not
 committed; the merged trials, grades and results are).
+
+## Routing: HarnessKit hands its smaller-model phases to subagents (pilot 2)
+
+Pilot 1 showed that a model offered helpers by a prompt policy doesn't use
+them. HarnessKit now routes the phases itself:
+
+- **The phases.** Recipes already mark some phases with a role besides
+  `main`:
+  - research's per-sub-question researcher: `worker`;
+  - triage's investigation: `worker`;
+  - coding's review: `reviewer`.
+- **Install.** For Claude Code, `harnesskit init` writes
+  `.claude/agents/harnesskit-worker.md` and `harnesskit-reviewer.md`. Their
+  models come from `harnesskit.json` (`models.worker`, `models.reviewer`);
+  the defaults are Haiku 5.5 and Sonnet 5.5. A non-Claude model gets no
+  subagent, and a note says so (see `ts/src/hosts/delegates.ts`).
+- **Hand-off.** When the current phase has one of those roles and its
+  subagent is installed, `hk_status`, `hk_open` and `hk_submit` return
+  `delegate: {role, subagent}`. Their `next` tells the host to call the
+  Agent tool with that subagent. The subagent reads the same status, works
+  the phase through `hk_call_tool` and submits it. The gates are unchanged.
+- **In evals.** `mix.route` installs the subagents in the harnessed
+  condition. Arms without it install none, so they stay single-model.
+
+Smoke run (2026-12-10, one MuSiQue question, Sonnet main, worker routed to
+Haiku):
+- Sonnet delegated the researcher phase once, and Haiku did it.
+- Every gate passed and the answer was correct.
+- It cost $0.132 in total, of which Haiku was $0.008.
+
+`make_routed.py` registers `hybrid-routed-{research,coding}-claude-code`:
+
+| | Research (MuSiQue) | Coding (ClassEval) |
+|---|---|---|
+| Fresh tasks (pilot 1's excluded too) | 20 | 10 |
+| Trials | 120 | 60 |
+| Budget cap | $35 | $60 |
+
+Arms (cells per task: 6):
+- Opus and Sonnet alone, each with and without HarnessKit;
+- Opus and Sonnet main with HarnessKit and routing.
+
+The confirmatory test is routed Opus vs single-model Opus, both under
+HarnessKit. Both pilots are registered and not run.

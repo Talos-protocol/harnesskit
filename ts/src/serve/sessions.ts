@@ -6,7 +6,8 @@ import { createRedactor, identityRedactor, redactDeep, type Redactor } from "../
 import { clearActive, writeActive } from "./active.ts";
 import { loadServeConfig, type ServeConfig } from "./config.ts";
 import { harnesses as defaultHarnesses, type HarnessEntry, type HarnessLookup, type PreparedRun } from "./harnesses.ts";
-import { compactStatus, fullView, type CompactStatus, type FullView } from "./views.ts";
+import { compactStatus, fullView, type CompactStatus, type Delegates, type FullView } from "./views.ts";
+import { DELEGATE_ROLES, delegateName, delegatePath } from "../hosts/delegates.ts";
 
 /** A tool execution error for the host model: the message says what to do next. */
 export class ToolError extends Error {
@@ -134,7 +135,18 @@ export class SessionManager {
 
   async status(runId: string, detail: "compact" | "full" = "compact"): Promise<CompactStatus | FullView> {
     const s = await this.get(runId);
-    return detail === "full" ? fullView(s) : compactStatus(s);
+    return detail === "full" ? fullView(s, this.delegates()) : compactStatus(s, this.delegates());
+  }
+
+  /**
+   * The host subagents installed for smaller-model phases: role → subagent name, for each
+   * `.claude/agents/harnesskit-<role>.md` in the root (written by `harnesskit init`). Read on each
+   * call, so installing or removing one takes effect without restarting the server.
+   */
+  delegates(): Delegates {
+    const out: Delegates = {};
+    for (const role of DELEGATE_ROLES) if (existsSync(join(this.root, delegatePath(role)))) out[role] = delegateName(role);
+    return out;
   }
 
   async callTool(runId: string, tool: string, args: unknown, requestId: string): Promise<{ content: string; is_error: boolean }> {

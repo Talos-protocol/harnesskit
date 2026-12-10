@@ -15,4 +15,4 @@ export { HOOK_HOSTS, evaluatePreTool, normalizeHostCall, preToolHook, renderDeci
 export { createMcpServer, SERVER_NAME, TOOL_NAMES } from "./server.ts";
 export { SessionManager, ToolError, type SessionManagerOptions } from "./sessions.ts";
 export { serveHttp, serveStdio, TOKEN_ENV, type HttpHandle, type HttpServeOptions, type ServeOptions } from "./transports.ts";
-export { compactStatus, fullView, STATUS_BUDGET_CHARS, type CompactStatus, type FullView } from "./views.ts";
+export { compactStatus, delegateNext, fullView, STATUS_BUDGET_CHARS, type CompactStatus, type Delegates, type FullView } from "./views.ts";

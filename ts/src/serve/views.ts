@@ -37,8 +37,17 @@ export type CompactStatus = {
   gates: string[];
   /** The case file, each field cut to a short JSON preview. */
   case: Record<string, string>;
+  /**
+   * Set when this phase belongs to a smaller model and the host has a subagent for it
+   * (`.claude/agents/harnesskit-<role>.md`, installed by `harnesskit init`): the host hands
+   * the phase to that subagent instead of working it on its main model.
+   */
+  delegate?: { role: string; subagent: string };
   next: string;
 };
+
+/** Phase role (a driver role such as "worker" or "reviewer") → the host subagent that works it. */
+export type Delegates = Record<string, string>;
 
 export type FullView = Omit<CompactStatus, "brief" | "tools" | "case"> & {
   instructions?: string;
@@ -51,23 +60,23 @@ export type FullView = Omit<CompactStatus, "brief" | "tools" | "case"> & {
 /** About 1K tokens of JSON. */
 export const STATUS_BUDGET_CHARS = 3600;
 
-export function compactStatus(s: HarnessSession): CompactStatus {
+export function compactStatus(s: HarnessSession, delegates: Delegates = {}): CompactStatus {
   for (const [brief, feedback, field, gates] of [
     [1200, 600, 160, 8],
     [700, 400, 100, 6],
     [400, 250, 60, 4],
     [200, 150, 30, 2],
   ] as const) {
-    const out = build(s, { brief, feedback, field, gates });
+    const out = build(s, { brief, feedback, field, gates }, delegates);
     if (JSON.stringify(out, null, 2).length <= STATUS_BUDGET_CHARS) return out;
   }
-  const out = build(s, { brief: 120, feedback: 100, field: 0, gates: 1 });
+  const out = build(s, { brief: 120, feedback: 100, field: 0, gates: 1 }, delegates);
   out.case = {};
   return out;
 }
 
-export function fullView(s: HarnessSession): FullView {
-  const { tools: _names, ...base } = build(s, { brief: Infinity, feedback: Infinity, field: 160, gates: 8 });
+export function fullView(s: HarnessSession, delegates: Delegates = {}): FullView {
+  const { tools: _names, ...base } = build(s, { brief: Infinity, feedback: Infinity, field: 160, gates: 8 }, delegates);
   const view = s.currentPhase();
   if (!view) return base;
   return {
@@ -81,7 +90,20 @@ export function fullView(s: HarnessSession): FullView {
 
 type Limits = { brief: number; feedback: number; field: number; gates: number };
 
-function build(s: HarnessSession, lim: Limits): CompactStatus {
+/**
+ * What the host does with a delegated phase. The subagent reads this same status, so the text also
+ * tells it to work the phase itself rather than hand it on.
+ */
+export function delegateNext(runId: string, label: string, subagent: string, retry: boolean): string {
+  return (
+    `${retry ? "The last attempt failed its gates (last_feedback). " : ""}This phase runs on a smaller model: call the Agent tool with subagent_type "${subagent}" and the prompt ` +
+    `"Work the ${label} phase of HarnessKit run ${runId}${retry ? ", fixing what its last_feedback reports," : ""} and submit it with hk_submit; reply with what you submitted and the gate results." ` +
+    `Do not work this phase on your own model. When the subagent returns, call hk_status and continue. ` +
+    `(If you are ${subagent}: work the phase yourself. Call hk_status with detail "full", use this phase's tools through hk_call_tool, then call hk_submit; stop once the phase is accepted.)`
+  );
+}
+
+function build(s: HarnessSession, lim: Limits, delegates: Delegates = {}): CompactStatus {
   const st = s.status();
   const view = s.currentPhase();
   const out: CompactStatus = {
@@ -111,8 +133,11 @@ function build(s: HarnessSession, lim: Limits): CompactStatus {
       gates: phase && phase.kind !== "code" ? (phase.gates ?? []).map((g) => g.id) : [],
     };
     if (view.feedback !== undefined) out.last_feedback = cut(view.feedback, lim.feedback);
-    out.next =
-      view.feedback !== undefined
+    const subagent = view.role !== "main" ? delegates[view.role] : undefined;
+    if (subagent) out.delegate = { role: view.role, subagent };
+    out.next = subagent
+      ? delegateNext(st.runId, view.label, subagent, view.feedback !== undefined)
+      : view.feedback !== undefined
         ? `Attempt ${view.attempt}: fix what last_feedback reports, then call hk_submit again with a new request_id.`
         : `${skills.length ? `Follow the ${skills.join(", ")} skill${skills.length > 1 ? "s" : ""}. ` : ""}Work on the ${view.label} phase (hk_call_tool for this phase's tools, your own tools for edits), then call hk_submit. hk_status with detail "full" shows the instructions and schemas.`;
   } else {
