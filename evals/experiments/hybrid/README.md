@@ -149,3 +149,46 @@ Arms (cells per task: 6):
 
 The confirmatory test is routed Opus vs single-model Opus, both under
 HarnessKit. Both pilots are registered and not run.
+
+## Routed research pilot results
+
+Run on 2026-12-10. 120/120 trials, 0 errors, $21.83 list-price equivalent.
+20 fresh MuSiQue questions, one trial per cell.
+
+| Arm | Resolved | Cost per trial | Haiku's share | Wall |
+|---|---|---|---|---|
+| Opus, plain Claude Code | 13/20 | $0.151 | — | 14 s |
+| Opus + HarnessKit | **16/20** | $0.301 | — | 36 s |
+| Opus + HarnessKit, routed | 14/20 | $0.285 | $0.005 | 45 s |
+| Sonnet, plain Claude Code | 13/20 | $0.076 | — | 13 s |
+| Sonnet + HarnessKit | 14/20 | $0.135 | — | 27 s |
+| Sonnet + HarnessKit, routed | 12/20 | $0.143 | $0.005 | 41 s |
+
+What we learned:
+
+1. **Routing works mechanically.** The worker subagent ran in 20/20 routed
+   Opus trials and 18/20 routed Sonnet trials, where pilot 1's optional
+   policy got 0/40.
+2. **It saves almost nothing on this task.**
+   - Routed Opus costs 5% less, and routed Sonnet 6% more.
+   - Haiku's whole share is half a cent per question.
+   - On a 20-paragraph question, the researcher phase is a small part of
+     the work. The main model still pays for planning, writing, the status
+     round-trips and the hand-off itself.
+
+   Routing pays only where the routed phases dominate the tokens: long
+   documents, many sub-questions, broad code exploration.
+3. **Accuracy: routing lost 2 questions per main model and gained none.**
+   That is −10 pts (p = 0.5), so not significant. Of the 4 losses:
+   - 2 are `14` vs gold `fourteen`, which the official exact match rejects;
+   - 1 is a run that stopped to ask the user and never delegated;
+   - 1 is a genuine miss on a 4-hop question.
+4. **HarnessKit itself helped Opus:** +15 pts over plain Claude Code (3
+   questions won, 0 lost, p = 0.125, not significant at n = 20). It helped
+   Sonnet by +5 pts. This is the first positive direction for the research
+   harness in host mode, after the citation-marker fix. It costs about 2×.
+
+Next:
+- Test routing where the routed phase is heavy.
+- Look at a number-format tolerant answer check as a secondary metric; the
+  official EM stays primary.

@@ -2,7 +2,7 @@
  "schema": "harnesskit-evals/experiment/0.1",
  "id": "hybrid-routed-research-claude-code",
  "title": "HarnessKit routes its smaller-model phases to Claude Code subagents (research, pilot 2)",
- "status": "registered; not run",
+ "status": "complete (2026-12-10); see evals/experiments/hybrid/README.md#routed-research-pilot-results",
  "registered_at": "2026-12-10",
  "registered_by": "HarnessKit maintainers",
  "benchmark": {
@@ -556,6 +556,8 @@
   "Routing: the harnessed cc-routed arm installs .claude/agents/harnesskit-worker.md (Haiku 5.5) and harnesskit-reviewer.md (Sonnet 5.5), as `harnesskit init` does from harnesskit.json; hk_status then tells the host to hand research's per-sub-question researcher phases (role worker) to them. cc-solo installs none. No prompt policy, no advisor.",
   "Same effort (medium), disallowed tools and prompt in every arm. The answer extractor strips citation markers (cleanAnswer), the fix found in pilot 1.",
   "Tasks: salted sha256 order after excluding the 269 task ids any earlier experiment on this benchmark listed, pilot 1 included.",
-  "Host-mode research runs the pipeline strategy: plan (main), one researcher phase per sub-question (worker, routed), write (main). Smoke run 2026-12-10: Sonnet main delegated the researcher phase to Haiku, gates passed, answer correct, $0.132 (Haiku $0.008)."
+  "Host-mode research runs the pipeline strategy: plan (main), one researcher phase per sub-question (worker, routed), write (main). Smoke run 2026-12-10: Sonnet main delegated the researcher phase to Haiku, gates passed, answer correct, $0.132 (Haiku $0.008).",
+  "Run 2026-12-10 on the owner's Mac (Claude Code 2.1.332), 5 shards merged; 120/120 trials, 0 errors, $21.83 list-price equivalent.",
+  "Routing happened: the worker subagent ran in 20/20 routed Opus trials and 18/20 routed Sonnet trials. Of the 4 task-arm cells routing lost, 2 are '14' vs gold 'fourteen' (official EM), 1 is a routed-Sonnet run that stopped to ask the user and never delegated, 1 is a genuine miss on a 4-hop question."
  ]
 }

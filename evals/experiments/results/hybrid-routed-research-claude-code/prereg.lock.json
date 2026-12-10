@@ -1,0 +1,7 @@
+{
+  "experiment": "hybrid-routed-research-claude-code",
+  "prereg_sha256": "13eeab6736faa26d36ffd386ce592e2f281dbbce14c88ff6f2b7ccb29043ae21",
+  "locked_at": "2026-12-10T06:52:41.330Z",
+  "git_sha": "82d619f5f3c0e72aadf00c55e5c85ea75990e4a2",
+  "file": "evals/experiments/hybrid-routed-research-claude-code.json"
+}
