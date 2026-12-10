@@ -1,6 +1,0 @@
-- Make one tool call per step and wait for its result.
-- Tool arguments must be valid JSON matching the tool's schema exactly; no comments, no trailing text.
-- Use only the tools listed for this step.
-- Finish a phase only by calling its submit tool. A final message without that call is ignored.
-- Copy quotes, names, numbers and error messages exactly from what you read.
-- After each change, run the whole test file with one command. Never run tests one by one.

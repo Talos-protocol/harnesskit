@@ -12,3 +12,20 @@ __pycache__/
 .DS_Store
 # local agent worktrees
 /.claude/
+# engine builds placed into the language packages (python/scripts/build_native.py, ts/scripts/build-native.ts)
+python/src/hk_harness_native*.so
+python/src/hk_harness_native*.pyd
+python/src/harnesskit/hk_harness_native*
+ts/src/harness/native/*.node
+
+# Built into the packages by the release workflow
+python/src/harnesskit/bin/
+ts/dist/
+
+# Raw eval run state (per-trial shards, conductor experience stores); each round's results.json,
+# trials, grades and prereg lock are kept
+evals/experiments/results/shards-*/
+evals/experiments/results/experience/
+# In a worktree ts/node_modules is a symlink, which node_modules/ does not match
+ts/node_modules
+ts/*.tgz

@@ -1,26 +1,39 @@
 {
-  "name": "@harnesskit/ts",
+  "name": "harnesskit",
   "version": "0.1.0",
-  "private": true,
+  "description": "HarnessKit: one harness engine (Rust) for every agent, script and model in a project. The harnesskit command, and the TypeScript client.",
+  "license": "UNLICENSED",
   "type": "module",
-  "description": "HarnessKit TypeScript reference implementation",
   "engines": {
     "node": ">=22.18"
   },
+  "bin": {
+    "harnesskit": "bin/harnesskit.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/harness/index.d.ts",
+      "default": "./dist/harness/index.js"
+    },
+    "./engine": {
+      "types": "./dist/engine/index.d.ts",
+      "default": "./dist/engine/index.js"
+    }
+  },
+  "files": [
+    "bin",
+    "dist",
+    "README.md"
+  ],
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "node --test --test-reporter=spec 'test/**/*.test.ts'",
-    "conformance": "node src/conformance/cli.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "prepack": "tsc -p tsconfig.build.json",
     "evals": "node src/evals/cli.ts"
   },
   "devDependencies": {
     "@types/node": "^24.19.4",
     "typescript": "5.9.3"
-  },
-  "dependencies": {
-    "@anthropic-ai/sdk": "^1.17.0",
-    "@google/genai": "3.6.1",
-    "@modelcontextprotocol/sdk": "1.32.2",
-    "openai": "7.63.0"
   }
 }

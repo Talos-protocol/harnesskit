@@ -1,38 +1,36 @@
-.PHONY: test test-ts test-py test-rs test-cli conformance golden registry evals verify-site engine
+.PHONY: test test-rs test-ts test-py build native package lint verify-site
 
-test: test-ts test-py test-rs test-cli
+test: test-rs test-ts test-py
 
-test-ts:
-	cd ts && pnpm -s typecheck && pnpm -s test
-
-test-py:
-	cd python && uv run -q pytest -q
-
+# The engine: kernel, harnesses, skills, hooks, shared memory, installers, team, the harnesskit command.
 test-rs:
 	cd rust && cargo test -q --workspace
 
-# The engine binary the TypeScript and Python clients use (they also build it on demand).
-engine:
-	cd rust && cargo build -q --release -p hk-engine
+lint:
+	cd rust && cargo fmt --check && cargo clippy -q --workspace --all-targets -- -D warnings
 
-test-cli:
-	cd cli && pnpm -s typecheck && pnpm -s test
-	node cli/scripts/build-registry.ts --check
+# The TypeScript client and the eval tooling (they use the binary built here).
+test-ts: build native
+	cd ts && pnpm -s typecheck && HK_ENGINE_AUTOBUILD=0 pnpm -s test
 
-conformance:
-	cargo build -q --manifest-path rust/Cargo.toml
-	cd python && uv sync -q
-	python3 conformance/run.py
+# The Python client.
+test-py: build native
+	cd python && HK_ENGINE_AUTOBUILD=0 uv run -q pytest -q
 
-golden:
-	cd ts && node src/conformance/cli.ts golden
+# The harnesskit binary and hk-engine.
+build:
+	cd rust && cargo build -q --release -p hk-harness -p hk-engine
 
-registry:
-	node cli/scripts/build-registry.ts
+# The engine in process for Python (PyO3) and Node (N-API).
+native:
+	python3 python/scripts/build_native.py
+	node ts/scripts/build-native.ts
 
-evals:
-	node ts/src/evals/cli.ts components
-	node ts/src/evals/cli.ts export
+# The npm package (command + TypeScript client) and a Python wheel for this machine.
+package: build native
+	cd ts && pnpm -s build && npm pack --silent
+	mkdir -p python/src/harnesskit/bin && cp rust/target/release/harnesskit python/src/harnesskit/bin/
+	cd python && uv build --wheel -q
 
 verify-site:
-	cd site && pnpm -s verify
+	cd site && pnpm -s lint && pnpm -s build

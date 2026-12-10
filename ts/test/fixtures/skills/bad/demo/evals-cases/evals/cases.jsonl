@@ -1,3 +1,0 @@
-{"id":"c1","kind":"golden","prompt":"Run it.","expect":{}}
-{"id":"c2","kind":"fuzzy","prompt":"Run it again.","expect":{}}
-{not json

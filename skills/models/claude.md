@@ -1,3 +1,0 @@
-- Independent tool calls can go in one step (several reads or searches at once).
-- Do the task as stated. Do not add features, refactors or files beyond what it asks.
-- Before submitting, re-read the task once and check each stated requirement against what you produced.
