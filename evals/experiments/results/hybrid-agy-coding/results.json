@@ -1,0 +1,1160 @@
+{
+  "schema": "harnesskit-evals/lift-results/0.1",
+  "kind": "lift",
+  "experiment": "hybrid-agy-coding",
+  "title": "Antigravity with Gemini 4: one model vs HarnessKit routing its review lenses to the flash tier (coding, pilot)",
+  "file": "evals/experiments/hybrid-agy-coding.json",
+  "prereg_sha256": "59dca467da5568a46a291e2953c6f780ae4ce10a1d92d4dfb2f7d1e0b6524b52",
+  "lock": {
+    "experiment": "hybrid-agy-coding",
+    "prereg_sha256": "59dca467da5568a46a291e2953c6f780ae4ce10a1d92d4dfb2f7d1e0b6524b52",
+    "locked_at": "2026-12-10T07:51:02.939Z",
+    "git_sha": "ee1f8fc59b3366e447995e3793463aa5ad793d73",
+    "file": "evals/experiments/hybrid-agy-coding.json"
+  },
+  "status": "running",
+  "provenance": {
+    "git_sha": "ee1f8fc59b3366e447995e3793463aa5ad793d73",
+    "git_dirty": true,
+    "spec_version": "harnesskit/0.1",
+    "harness": {
+      "coding_recipe": "0.4.0"
+    },
+    "agents": {
+      "agy-solo": "1.5.28",
+      "agy-routed": "1.5.28"
+    },
+    "models": [
+      "antigravity:gemini-4-neon-medium",
+      "antigravity:gemini-4-hydrogen-medium"
+    ],
+    "benchmark": {
+      "id": "classeval",
+      "version": "ClassEval@fef204b3/stdlib-only",
+      "split": "dev"
+    },
+    "hardware": {
+      "platform": "darwin",
+      "arch": "arm64",
+      "cpu": "Apple M4",
+      "cpus": 10,
+      "mem_gb": 16
+    },
+    "node_version": "v24.10.0",
+    "docker_version": null,
+    "date": "2026-12-10T07:51:03.263Z",
+    "command": "node ts/src/evals/cli.ts lift merge evals/experiments/hybrid-agy-coding.json"
+  },
+  "tasks": [
+    "ClassEval_25",
+    "ClassEval_26",
+    "ClassEval_4",
+    "ClassEval_47",
+    "ClassEval_61",
+    "ClassEval_63",
+    "ClassEval_89",
+    "ClassEval_98"
+  ],
+  "trials_file": "evals/experiments/results/hybrid-agy-coding/trials.jsonl",
+  "grades_file": "evals/experiments/results/hybrid-agy-coding/grades.jsonl",
+  "analysis": {
+    "complete": false,
+    "expected_trials": 50,
+    "recorded_trials": 33,
+    "graded_trials": 33,
+    "conditions": {
+      "agy-solo@antigravity:gemini-4-neon-medium": {
+        "bare": {
+          "condition": "bare",
+          "trials": 8,
+          "graded": 8,
+          "passed": 5,
+          "resolve_rate": 0.625,
+          "resolve_rate_ci95": [
+            0.3057,
+            0.8632
+          ],
+          "errors": 0,
+          "mean_cost_usd": null,
+          "mean_tokens": 78256.125,
+          "mean_wall_s": 67.872625,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          },
+          "cost_by_model": {
+            "gemini-4-neon-medium": 0
+          },
+          "tokens_by_model": {
+            "gemini-4-neon-medium": 78256
+          },
+          "delegation": {
+            "trials_reported": 8,
+            "trials_with_subagents": 0,
+            "mean_spawned": 0,
+            "by_type": {}
+          }
+        },
+        "harnessed": {
+          "condition": "harnessed",
+          "trials": 7,
+          "graded": 7,
+          "passed": 4,
+          "resolve_rate": 0.5714,
+          "resolve_rate_ci95": [
+            0.2505,
+            0.8418
+          ],
+          "errors": 0,
+          "mean_cost_usd": null,
+          "mean_tokens": 1037493.857143,
+          "mean_wall_s": 223.773571,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          },
+          "cost_by_model": {
+            "gemini-4-neon-medium": 0
+          },
+          "tokens_by_model": {
+            "gemini-4-neon-medium": 1037494
+          },
+          "delegation": {
+            "trials_reported": 7,
+            "trials_with_subagents": 0,
+            "mean_spawned": 0,
+            "by_type": {}
+          }
+        }
+      },
+      "agy-solo@antigravity:gemini-4-hydrogen-medium": {
+        "bare": {
+          "condition": "bare",
+          "trials": 7,
+          "graded": 7,
+          "passed": 3,
+          "resolve_rate": 0.4286,
+          "resolve_rate_ci95": [
+            0.1582,
+            0.7495
+          ],
+          "errors": 0,
+          "mean_cost_usd": null,
+          "mean_tokens": 66012,
+          "mean_wall_s": 36.534143,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          },
+          "cost_by_model": {
+            "gemini-4-hydrogen-medium": 0
+          },
+          "tokens_by_model": {
+            "gemini-4-hydrogen-medium": 66012
+          },
+          "delegation": {
+            "trials_reported": 7,
+            "trials_with_subagents": 0,
+            "mean_spawned": 0,
+            "by_type": {}
+          }
+        },
+        "harnessed": {
+          "condition": "harnessed",
+          "trials": 7,
+          "graded": 7,
+          "passed": 3,
+          "resolve_rate": 0.4286,
+          "resolve_rate_ci95": [
+            0.1582,
+            0.7495
+          ],
+          "errors": 0,
+          "mean_cost_usd": null,
+          "mean_tokens": 891700,
+          "mean_wall_s": 137.444143,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          },
+          "cost_by_model": {
+            "gemini-4-hydrogen-medium": 0
+          },
+          "tokens_by_model": {
+            "gemini-4-hydrogen-medium": 891700
+          },
+          "delegation": {
+            "trials_reported": 7,
+            "trials_with_subagents": 0,
+            "mean_spawned": 0,
+            "by_type": {}
+          }
+        }
+      },
+      "agy-routed@antigravity:gemini-4-neon-medium": {
+        "harnessed": {
+          "condition": "harnessed",
+          "trials": 4,
+          "graded": 4,
+          "passed": 2,
+          "resolve_rate": 0.5,
+          "resolve_rate_ci95": [
+            0.15,
+            0.85
+          ],
+          "errors": 0,
+          "mean_cost_usd": null,
+          "mean_tokens": 1985120,
+          "mean_wall_s": 412.00175,
+          "violations": {
+            "trials_with_any": 0,
+            "rate": 0,
+            "by_kind": {}
+          },
+          "gates": {
+            "trials_with_block": 0,
+            "blocks": 0,
+            "blocked_then_passed": 0,
+            "blocked_then_failed": 0,
+            "false_blocks": null,
+            "false_block_note": "A false block is a gate rejection of a candidate the official grader would accept. Classifying one needs the blocked candidate graded on its own; trial records keep the gate events, the candidate snapshots are not graded yet, so this is null rather than guessed."
+          },
+          "cost_by_model": {
+            "gemini-4-neon-medium": 0,
+            "gemini-4-hydrogen-tiered-high": 0
+          },
+          "tokens_by_model": {
+            "gemini-4-neon-medium": 1435184,
+            "gemini-4-hydrogen-tiered-high": 549936
+          },
+          "delegation": {
+            "trials_reported": 4,
+            "trials_with_subagents": 4,
+            "mean_spawned": 2.5,
+            "by_type": {
+              "harnesskit-reviewer": 10
+            }
+          }
+        }
+      }
+    },
+    "comparisons": [
+      {
+        "agent": "agy-solo",
+        "model": "antigravity:gemini-4-neon-medium",
+        "a": "bare",
+        "b": "harnessed",
+        "tasks_paired": 7,
+        "excluded_tasks": [
+          "ClassEval_26"
+        ],
+        "table": {
+          "both": 4,
+          "only_a": 0,
+          "only_b": 0,
+          "neither": 3
+        },
+        "mcnemar": {
+          "b": 0,
+          "c": 0,
+          "discordant": 0,
+          "p_value": 1,
+          "mid_p_value": 1
+        },
+        "resolve_rate_delta": {
+          "n": 7,
+          "mean": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": null,
+          "mean_b": null,
+          "unknown_tasks": 7
+        },
+        "tokens_delta": {
+          "n": 7,
+          "mean": 962009.142857,
+          "ci": [
+            921054.285714,
+            1009455.721429
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 75484.714286,
+          "mean_b": 1037493.857143,
+          "unknown_tasks": 0
+        },
+        "main_tokens_delta": {
+          "n": 7,
+          "mean": 962009.142857,
+          "ci": [
+            921054.285714,
+            1009455.721429
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 75484.714286,
+          "mean_b": 1037493.857143,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 7,
+          "mean": 157.740571,
+          "ci": [
+            145.906,
+            172.528479
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 66.033,
+          "mean_b": 223.773571,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": null,
+          "latency_ratio": 3.3888,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        }
+      },
+      {
+        "agent": "agy-solo",
+        "model": "antigravity:gemini-4-hydrogen-medium",
+        "a": "bare",
+        "b": "harnessed",
+        "tasks_paired": 7,
+        "excluded_tasks": [],
+        "table": {
+          "both": 3,
+          "only_a": 0,
+          "only_b": 0,
+          "neither": 4
+        },
+        "mcnemar": {
+          "b": 0,
+          "c": 0,
+          "discordant": 0,
+          "p_value": 1,
+          "mid_p_value": 1
+        },
+        "resolve_rate_delta": {
+          "n": 7,
+          "mean": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": null,
+          "mean_b": null,
+          "unknown_tasks": 7
+        },
+        "tokens_delta": {
+          "n": 7,
+          "mean": 825688,
+          "ci": [
+            757129.857143,
+            897409.314286
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 66012,
+          "mean_b": 891700,
+          "unknown_tasks": 0
+        },
+        "main_tokens_delta": {
+          "n": 7,
+          "mean": 825688,
+          "ci": [
+            757129.857143,
+            897409.314286
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 66012,
+          "mean_b": 891700,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 7,
+          "mean": 100.91,
+          "ci": [
+            92.242721,
+            110.876071
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 36.534143,
+          "mean_b": 137.444143,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": null,
+          "latency_ratio": 3.7621,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        }
+      }
+    ],
+    "arm_comparisons": [
+      {
+        "hypothesis": "H1-coding-routed",
+        "a": {
+          "agent": "agy-solo",
+          "condition": "harnessed",
+          "model": "antigravity:gemini-4-neon-medium"
+        },
+        "b": {
+          "agent": "agy-routed",
+          "condition": "harnessed",
+          "model": "antigravity:gemini-4-neon-medium"
+        },
+        "tasks_paired": 4,
+        "excluded_tasks": [
+          "ClassEval_4",
+          "ClassEval_47",
+          "ClassEval_89"
+        ],
+        "table": {
+          "both": 2,
+          "only_a": 0,
+          "only_b": 0,
+          "neither": 2
+        },
+        "mcnemar": {
+          "b": 0,
+          "c": 0,
+          "discordant": 0,
+          "p_value": 1,
+          "mid_p_value": 1
+        },
+        "resolve_rate_delta": {
+          "n": 4,
+          "mean": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": null,
+          "mean_b": null,
+          "unknown_tasks": 4
+        },
+        "tokens_delta": {
+          "n": 4,
+          "mean": 940410,
+          "ci": [
+            456466.75,
+            1867135.75
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 1044710,
+          "mean_b": 1985120,
+          "unknown_tasks": 0
+        },
+        "main_tokens_delta": {
+          "n": 4,
+          "mean": 390474,
+          "ci": [
+            10658.5,
+            1103696
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 1044710,
+          "mean_b": 1435184,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 4,
+          "mean": 178.54875,
+          "ci": [
+            83.888,
+            325.10975
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 233.453,
+          "mean_b": 412.00175,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": null,
+          "latency_ratio": 1.7648,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        },
+        "by_model": {
+          "a": {
+            "gemini-4-neon-medium": 0
+          },
+          "b": {
+            "gemini-4-neon-medium": 0,
+            "gemini-4-hydrogen-tiered-high": 0
+          }
+        }
+      },
+      {
+        "hypothesis": "H2-coding-routed-main-tokens",
+        "a": {
+          "agent": "agy-solo",
+          "condition": "harnessed",
+          "model": "antigravity:gemini-4-neon-medium"
+        },
+        "b": {
+          "agent": "agy-routed",
+          "condition": "harnessed",
+          "model": "antigravity:gemini-4-neon-medium"
+        },
+        "tasks_paired": 4,
+        "excluded_tasks": [
+          "ClassEval_4",
+          "ClassEval_47",
+          "ClassEval_89"
+        ],
+        "table": {
+          "both": 2,
+          "only_a": 0,
+          "only_b": 0,
+          "neither": 2
+        },
+        "mcnemar": {
+          "b": 0,
+          "c": 0,
+          "discordant": 0,
+          "p_value": 1,
+          "mid_p_value": 1
+        },
+        "resolve_rate_delta": {
+          "n": 4,
+          "mean": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": null,
+          "mean_b": null,
+          "unknown_tasks": 4
+        },
+        "tokens_delta": {
+          "n": 4,
+          "mean": 940410,
+          "ci": [
+            456466.75,
+            1867135.75
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 1044710,
+          "mean_b": 1985120,
+          "unknown_tasks": 0
+        },
+        "main_tokens_delta": {
+          "n": 4,
+          "mean": 390474,
+          "ci": [
+            10658.5,
+            1103696
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 1044710,
+          "mean_b": 1435184,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 4,
+          "mean": 178.54875,
+          "ci": [
+            83.888,
+            325.10975
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 233.453,
+          "mean_b": 412.00175,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": null,
+          "latency_ratio": 1.7648,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        },
+        "by_model": {
+          "a": {
+            "gemini-4-neon-medium": 0
+          },
+          "b": {
+            "gemini-4-neon-medium": 0,
+            "gemini-4-hydrogen-tiered-high": 0
+          }
+        }
+      },
+      {
+        "hypothesis": "H3-coding-routed-total-tokens",
+        "a": {
+          "agent": "agy-solo",
+          "condition": "harnessed",
+          "model": "antigravity:gemini-4-neon-medium"
+        },
+        "b": {
+          "agent": "agy-routed",
+          "condition": "harnessed",
+          "model": "antigravity:gemini-4-neon-medium"
+        },
+        "tasks_paired": 4,
+        "excluded_tasks": [
+          "ClassEval_4",
+          "ClassEval_47",
+          "ClassEval_89"
+        ],
+        "table": {
+          "both": 2,
+          "only_a": 0,
+          "only_b": 0,
+          "neither": 2
+        },
+        "mcnemar": {
+          "b": 0,
+          "c": 0,
+          "discordant": 0,
+          "p_value": 1,
+          "mid_p_value": 1
+        },
+        "resolve_rate_delta": {
+          "n": 4,
+          "mean": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": null,
+          "mean_b": null,
+          "unknown_tasks": 4
+        },
+        "tokens_delta": {
+          "n": 4,
+          "mean": 940410,
+          "ci": [
+            456466.75,
+            1867135.75
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 1044710,
+          "mean_b": 1985120,
+          "unknown_tasks": 0
+        },
+        "main_tokens_delta": {
+          "n": 4,
+          "mean": 390474,
+          "ci": [
+            10658.5,
+            1103696
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 1044710,
+          "mean_b": 1435184,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 4,
+          "mean": 178.54875,
+          "ci": [
+            83.888,
+            325.10975
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 233.453,
+          "mean_b": 412.00175,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": null,
+          "latency_ratio": 1.7648,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        },
+        "by_model": {
+          "a": {
+            "gemini-4-neon-medium": 0
+          },
+          "b": {
+            "gemini-4-neon-medium": 0,
+            "gemini-4-hydrogen-tiered-high": 0
+          }
+        }
+      },
+      {
+        "hypothesis": "H4-coding-routed-vs-plain-neon",
+        "a": {
+          "agent": "agy-solo",
+          "condition": "bare",
+          "model": "antigravity:gemini-4-neon-medium"
+        },
+        "b": {
+          "agent": "agy-routed",
+          "condition": "harnessed",
+          "model": "antigravity:gemini-4-neon-medium"
+        },
+        "tasks_paired": 4,
+        "excluded_tasks": [
+          "ClassEval_26",
+          "ClassEval_4",
+          "ClassEval_47",
+          "ClassEval_89"
+        ],
+        "table": {
+          "both": 2,
+          "only_a": 0,
+          "only_b": 0,
+          "neither": 2
+        },
+        "mcnemar": {
+          "b": 0,
+          "c": 0,
+          "discordant": 0,
+          "p_value": 1,
+          "mid_p_value": 1
+        },
+        "resolve_rate_delta": {
+          "n": 4,
+          "mean": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": null,
+          "mean_b": null,
+          "unknown_tasks": 4
+        },
+        "tokens_delta": {
+          "n": 4,
+          "mean": 1906281,
+          "ci": [
+            1405272.5,
+            2770233
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 78839,
+          "mean_b": 1985120,
+          "unknown_tasks": 0
+        },
+        "main_tokens_delta": {
+          "n": 4,
+          "mean": 1356345,
+          "ci": [
+            972820.5,
+            2012856
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 78839,
+          "mean_b": 1435184,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 4,
+          "mean": 338.95325,
+          "ci": [
+            267.7475,
+            465.116
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 73.0485,
+          "mean_b": 412.00175,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": null,
+          "latency_ratio": 5.6401,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        },
+        "by_model": {
+          "a": {
+            "gemini-4-neon-medium": 0
+          },
+          "b": {
+            "gemini-4-neon-medium": 0,
+            "gemini-4-hydrogen-tiered-high": 0
+          }
+        }
+      },
+      {
+        "hypothesis": "H5-coding-routed-vs-small",
+        "a": {
+          "agent": "agy-solo",
+          "condition": "harnessed",
+          "model": "antigravity:gemini-4-hydrogen-medium"
+        },
+        "b": {
+          "agent": "agy-routed",
+          "condition": "harnessed",
+          "model": "antigravity:gemini-4-neon-medium"
+        },
+        "tasks_paired": 4,
+        "excluded_tasks": [
+          "ClassEval_4",
+          "ClassEval_47",
+          "ClassEval_89"
+        ],
+        "table": {
+          "both": 2,
+          "only_a": 0,
+          "only_b": 0,
+          "neither": 2
+        },
+        "mcnemar": {
+          "b": 0,
+          "c": 0,
+          "discordant": 0,
+          "p_value": 1,
+          "mid_p_value": 1
+        },
+        "resolve_rate_delta": {
+          "n": 4,
+          "mean": 0,
+          "ci": [
+            0,
+            0
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95
+        },
+        "cost_usd_delta": {
+          "n": 0,
+          "mean": null,
+          "ci": null,
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": null,
+          "mean_b": null,
+          "unknown_tasks": 4
+        },
+        "tokens_delta": {
+          "n": 4,
+          "mean": 1102514.75,
+          "ci": [
+            603478.5,
+            2063259.75
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 882605.25,
+          "mean_b": 1985120,
+          "unknown_tasks": 0
+        },
+        "main_tokens_delta": {
+          "n": 4,
+          "mean": 552578.75,
+          "ci": [
+            175097,
+            1294146.25
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 882605.25,
+          "mean_b": 1435184,
+          "unknown_tasks": 0
+        },
+        "wall_s_delta": {
+          "n": 4,
+          "mean": 270.54725,
+          "ci": [
+            189.565,
+            405.958
+          ],
+          "B": 10000,
+          "seed": 20261210,
+          "level": 0.95,
+          "mean_a": 141.4545,
+          "mean_b": 412.00175,
+          "unknown_tasks": 0
+        },
+        "overhead": {
+          "cost_ratio": null,
+          "latency_ratio": 2.9126,
+          "cost_per_extra_resolve_usd": null
+        },
+        "violations_delta": {
+          "a_rate": 0,
+          "b_rate": 0
+        },
+        "by_model": {
+          "a": {
+            "gemini-4-hydrogen-medium": 0
+          },
+          "b": {
+            "gemini-4-neon-medium": 0,
+            "gemini-4-hydrogen-tiered-high": 0
+          }
+        }
+      }
+    ],
+    "hypotheses": [
+      {
+        "id": "H1-coding-routed",
+        "statement": "With Neon as the main model, handing HarnessKit's review lenses to a flash-tier subagent resolves a different share of tasks than running every phase on Neon.",
+        "confirmatory": true,
+        "metric": "resolve_rate",
+        "test": "mcnemar-exact",
+        "p_adjusted": 1,
+        "alpha": 0.05,
+        "verdict": "not supported",
+        "p_value": 1,
+        "ci": [
+          0,
+          0
+        ],
+        "estimate": 0
+      },
+      {
+        "id": "H2-coding-routed-main-tokens",
+        "statement": "Routing lowers the tokens spent on the main (Neon) model per task.",
+        "confirmatory": false,
+        "metric": "main_tokens",
+        "test": "paired-bootstrap",
+        "p_adjusted": null,
+        "alpha": 0.05,
+        "verdict": "not supported",
+        "p_value": null,
+        "ci": [
+          10658.5,
+          1103696
+        ],
+        "estimate": 390474
+      },
+      {
+        "id": "H3-coding-routed-total-tokens",
+        "statement": "Routing changes total tokens per task (both models).",
+        "confirmatory": false,
+        "metric": "tokens",
+        "test": "paired-bootstrap",
+        "p_adjusted": null,
+        "alpha": 0.05,
+        "verdict": "supported",
+        "p_value": null,
+        "ci": [
+          456466.75,
+          1867135.75
+        ],
+        "estimate": 940410
+      },
+      {
+        "id": "H4-coding-routed-vs-plain-neon",
+        "statement": "Neon with HarnessKit and routing resolves more tasks than Neon in plain Antigravity.",
+        "confirmatory": false,
+        "metric": "resolve_rate",
+        "test": "mcnemar-exact",
+        "p_adjusted": null,
+        "alpha": 0.05,
+        "verdict": "not supported",
+        "p_value": 1,
+        "ci": [
+          0,
+          0
+        ],
+        "estimate": 0
+      },
+      {
+        "id": "H5-coding-routed-vs-small",
+        "statement": "Neon with routing resolves more tasks than Hydrogen alone, both under HarnessKit.",
+        "confirmatory": false,
+        "metric": "resolve_rate",
+        "test": "mcnemar-exact",
+        "p_adjusted": null,
+        "alpha": 0.05,
+        "verdict": "not supported",
+        "p_value": 1,
+        "ci": [
+          0,
+          0
+        ],
+        "estimate": 0
+      },
+      {
+        "id": "H6-coding-lift-solo@antigravity:gemini-4-neon-medium",
+        "statement": "With one model (Neon, and Hydrogen), HarnessKit resolves more tasks than plain Antigravity.",
+        "confirmatory": false,
+        "metric": "resolve_rate",
+        "test": "mcnemar-exact",
+        "p_adjusted": null,
+        "alpha": 0.05,
+        "verdict": "not supported",
+        "p_value": 1,
+        "ci": [
+          0,
+          0
+        ],
+        "estimate": 0
+      },
+      {
+        "id": "H6-coding-lift-solo@antigravity:gemini-4-hydrogen-medium",
+        "statement": "With one model (Neon, and Hydrogen), HarnessKit resolves more tasks than plain Antigravity.",
+        "confirmatory": false,
+        "metric": "resolve_rate",
+        "test": "mcnemar-exact",
+        "p_adjusted": null,
+        "alpha": 0.05,
+        "verdict": "not supported",
+        "p_value": 1,
+        "ci": [
+          0,
+          0
+        ],
+        "estimate": 0
+      }
+    ],
+    "notes": [
+      "INCOMPLETE: 33/50 pre-registered trials recorded; verdicts are not final."
+    ]
+  }
+}

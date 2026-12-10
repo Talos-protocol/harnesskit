@@ -2,7 +2,7 @@
  "schema": "harnesskit-evals/experiment/0.1",
  "id": "hybrid-agy-triage",
  "title": "Antigravity with Gemini 4: one model vs HarnessKit routing its reproduce phase to the flash tier (triage, pilot)",
- "status": "registered; not run",
+ "status": "running: 27/50 recorded; paused by the Antigravity quota (2026-12-10)",
  "registered_at": "2026-12-10",
  "registered_by": "HarnessKit maintainers",
  "benchmark": {
@@ -352,6 +352,7 @@
   "Model roles measured 2026-12-10: a flash-tier subagent ran gemini-4-hydrogen; Neon is taken as the larger model (Antigravity names its models by codename).",
   "Routing: agy-routed's harnessed workspace gets .agents/agents/harnesskit-worker.md and harnesskit-reviewer.md (model: flash), as `harnesskit init` writes them; hk_status tells the host to invoke_subagent them for reproduce phase. agy-solo gets none.",
   "Tasks: salted sha256 order after excluding the 127 task ids any earlier experiment on this benchmark listed or selected.",
-  "Triage's reproduce phase became a worker phase on 2026-12-10 (it writes and runs a failing repro script under gates that check it fails and matches the symptom). Smoke run: Neon handed reproduce to Hydrogen; Neon 0.68M tokens, Hydrogen 3.3M; all gates passed; Acc@1."
+  "Triage's reproduce phase became a worker phase on 2026-12-10 (it writes and runs a failing repro script under gates that check it fails and matches the symptom). Smoke run: Neon handed reproduce to Hydrogen; Neon 0.68M tokens, Hydrogen 3.3M; all gates passed; Acc@1.",
+  "Partial (27/50): stopped by the Antigravity plan's quota ('Individual quota reached', resets ~4h after 2026-12-10 08:40 IST); refused trials were not recorded. Resume with the same shard commands, then merge again. Post hoc: every plain-Antigravity trial found the gold file at rank 1 (Neon 8/8, Hydrogen 5/5): SWE-bench Lite localization is at ceiling for Gemini 4 (likely contamination), so this benchmark cannot separate the arms."
  ]
 }
