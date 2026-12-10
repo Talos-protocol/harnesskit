@@ -1,0 +1,7 @@
+{
+  "experiment": "hybrid-agy-triage",
+  "prereg_sha256": "8b82849717459e5bdf12878900526eed3a07819d455b47e2b479b1d9053a6fff",
+  "locked_at": "2026-12-10T07:51:01.892Z",
+  "git_sha": "ee1f8fc59b3366e447995e3793463aa5ad793d73",
+  "file": "evals/experiments/hybrid-agy-triage.json"
+}

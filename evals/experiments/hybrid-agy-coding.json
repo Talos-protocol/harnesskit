@@ -2,7 +2,7 @@
  "schema": "harnesskit-evals/experiment/0.1",
  "id": "hybrid-agy-coding",
  "title": "Antigravity with Gemini 4: one model vs HarnessKit routing its review lenses to the flash tier (coding, pilot)",
- "status": "registered; not run",
+ "status": "running: 33/50 recorded; paused by the Antigravity quota (2026-12-10)",
  "registered_at": "2026-12-10",
  "registered_by": "HarnessKit maintainers",
  "benchmark": {
@@ -302,6 +302,7 @@
   "Model roles measured 2026-12-10: a flash-tier subagent ran gemini-4-hydrogen; Neon is taken as the larger model (Antigravity names its models by codename).",
   "Routing: agy-routed's harnessed workspace gets .agents/agents/harnesskit-worker.md and harnesskit-reviewer.md (model: flash), as `harnesskit init` writes them; hk_status tells the host to invoke_subagent them for review lenses. agy-solo gets none.",
   "Tasks: salted sha256 order after excluding the 69 task ids any earlier experiment on this benchmark listed or selected.",
-  "ClassEval opens the coding harness (agent harness override); only its review lenses (role reviewer) are routed."
+  "ClassEval opens the coding harness (agent harness override); only its review lenses (role reviewer) are routed.",
+  "Partial (33/50): stopped by the Antigravity plan's quota, as triage. Routed trials spawned 2.5 reviewer subagents each."
  ]
 }

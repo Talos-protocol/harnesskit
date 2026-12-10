@@ -1,0 +1,7 @@
+{
+  "experiment": "hybrid-agy-coding",
+  "prereg_sha256": "59dca467da5568a46a291e2953c6f780ae4ce10a1d92d4dfb2f7d1e0b6524b52",
+  "locked_at": "2026-12-10T07:51:02.939Z",
+  "git_sha": "ee1f8fc59b3366e447995e3793463aa5ad793d73",
+  "file": "evals/experiments/hybrid-agy-coding.json"
+}

@@ -192,3 +192,41 @@ Next:
 - Test routing where the routed phase is heavy.
 - Look at a number-format tolerant answer check as a secondary metric; the
   official EM stays primary.
+
+## Antigravity pilots (partial, paused by quota)
+
+The Antigravity CLI is `agy` 1.5.27, signed in to the owner's Google
+account. Gemini 4 Neon is the main model and Hydrogen the small one (the
+`flash` tier). Both pilots stopped when the plan's quota ran out
+("Individual quota reached", reset in about 4 h). Refused trials were not
+recorded. To resume: rerun the shard commands, then `lift merge` again.
+
+| Arm (HarnessKit unless "plain") | Triage Acc@5 (27/50 recorded) | Triage tokens per trial | Coding pass (33/50 recorded) | Coding tokens per trial |
+|---|---|---|---|---|
+| Neon, plain | 8/8 | 0.36M | 5/8 | 0.08M |
+| Hydrogen, plain | 5/5 | 0.11M | 3/7 | 0.07M |
+| Neon | 5/6 | 0.95M | 4/7 | 1.04M |
+| Hydrogen | 4/4 | 0.94M | 3/7 | 0.89M |
+| Neon, routed | 4/4 | 0.77M Neon + 2.59M Hydrogen | 2/4 | 1.44M Neon + 0.55M Hydrogen |
+
+What the partial data already shows:
+
+1. **Triage on SWE-bench Lite is at ceiling for Gemini 4.** Plain
+   Antigravity found the gold file at rank 1 in every trial (13/13). The
+   benchmark (2023) is very likely in training data, so it cannot separate
+   arms. Triage needs a fresh, uncontaminated set.
+2. **Routing's hand-off costs more than it saves.**
+   - Triage: on the paired tasks, Neon's tokens fell (1.25M → 0.77M), but the
+     Hydrogen subagent used 2.6M doing reproduce. Total tokens rose about
+     2.7×, and runs were 2.4× slower.
+   - Coding: routing the review lenses *raised* Neon's tokens (1.04M →
+     1.44M) and added 0.55M Hydrogen, with 2.5 reviewer spawns per trial.
+
+   Each subagent starts cold. It re-reads the phase (`hk_status` full, the
+   skills and the MCP tool list) and redoes context the main model already
+   had. Routing pays only when the routed work dwarfs that cold start, or
+   when the hand-off carries a compact context pack instead of a cold start.
+3. **HarnessKit's own overhead dominates.** On Antigravity it uses 10–13×
+   the tokens of a plain run (coding: 0.08M → 1.04M on Neon), with no
+   accuracy gain so far. Cutting the harness's fixed context (tool schemas,
+   skills, status round-trips) matters more than model routing.
