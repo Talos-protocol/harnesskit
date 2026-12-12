@@ -534,7 +534,7 @@ fn init(root: &Path, cwd: &Path, a: InitArgs) -> Result<ExitCode, String> {
         },
     )?;
     println!("HarnessKit in {}", target.display());
-    report_changes(&changes, "Already set up; nothing changed.");
+    let _ = report_changes(&changes, "Already set up; nothing changed.");
     let cfg = Config::load(&target)?;
     if !cfg.agents.installed.is_empty() {
         println!();
@@ -854,7 +854,7 @@ fn run_dirs(root: &Path) -> Vec<(std::time::SystemTime, PathBuf)> {
             )
         })
         .collect();
-    v.sort_by(|a, b| b.0.cmp(&a.0));
+    v.sort_by_key(|a| std::cmp::Reverse(a.0));
     v
 }
 
