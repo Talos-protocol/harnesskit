@@ -29,3 +29,4 @@ evals/experiments/results/experience/
 # In a worktree ts/node_modules is a symlink, which node_modules/ does not match
 ts/node_modules
 ts/*.tgz
+out/

@@ -45,7 +45,7 @@ class NativeDriver:
     def __init__(self, spec: dict[str, Any]) -> None:
         native = _native_module()
         if native is None:
-            raise HarnessError("the in-process engine is not installed (pip install harnesskit-harness-native, or run python/scripts/build_native.py)")
+            raise HarnessError("the in-process engine is not in this install: reinstall harnesskit-cli from a wheel for your platform, or in a checkout run python/scripts/build_native.py")
         self._s = native.NativeSession(json.dumps(spec))
 
     def next(self, reply: Any = None, first: bool = False) -> dict[str, Any]:

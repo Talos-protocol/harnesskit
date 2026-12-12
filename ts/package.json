@@ -1,8 +1,25 @@
 {
-  "name": "harnesskit",
+  "name": "@harnesskit/cli",
   "version": "0.1.0",
   "description": "HarnessKit: one harness engine (Rust) for every agent, script and model in a project. The harnesskit command, and the TypeScript client.",
-  "license": "UNLICENSED",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Talos-protocol/harnesskit.git",
+    "directory": "ts"
+  },
+  "homepage": "https://github.com/Talos-protocol/harnesskit#readme",
+  "bugs": "https://github.com/Talos-protocol/harnesskit/issues",
+  "keywords": [
+    "agents",
+    "harness",
+    "llm",
+    "mcp",
+    "claude-code",
+    "codex",
+    "coding-agent",
+    "developer-tools"
+  ],
   "type": "module",
   "engines": {
     "node": ">=22.18"
@@ -23,7 +40,8 @@
   "files": [
     "bin",
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit",
@@ -35,5 +53,8 @@
   "devDependencies": {
     "@types/node": "^24.19.4",
     "typescript": "5.9.3"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

@@ -351,8 +351,58 @@ enum SkillsCmd {
     Compile,
 }
 
+/// Panics: a closed stdout (`harnesskit runs | head`) ends the command quietly, as other Unix
+/// tools do; anything else is a bug, said once with the version, instead of a bare Rust panic.
+fn install_panic_hook() {
+    std::panic::set_hook(Box::new(|info| {
+        let msg = info
+            .payload()
+            .downcast_ref::<&str>()
+            .map(|s| s.to_string())
+            .or_else(|| info.payload().downcast_ref::<String>().cloned())
+            .unwrap_or_default();
+        if msg.contains("Broken pipe")
+            || msg.contains("os error 32")
+            || msg.contains("os error 232")
+        {
+            std::process::exit(0);
+        }
+        let at = info
+            .location()
+            .map(|l| format!(" at {}:{}", l.file(), l.line()))
+            .unwrap_or_default();
+        let _ = writeln!(
+            io::stderr(),
+            "harnesskit {}: internal error{at}: {msg}\nThis is a bug in harnesskit. Rerun with RUST_BACKTRACE=1 and report the output.",
+            env!("CARGO_PKG_VERSION")
+        );
+        if std::env::var_os("RUST_BACKTRACE").is_some() {
+            let _ = writeln!(
+                io::stderr(),
+                "{}",
+                std::backtrace::Backtrace::force_capture()
+            );
+        }
+    }));
+}
+
+/// The project's state folder (`.harness/memory`), when something has created it. Read-only
+/// commands look before they open it, so running them in any folder leaves nothing behind.
+fn state_dir(root: &Path) -> Result<Option<PathBuf>, String> {
+    let (cfg, project) = project_config(root, None)?;
+    let dir = cfg.memory_dir(&project);
+    Ok(dir.is_dir().then_some(dir))
+}
+
 pub fn main() -> ExitCode {
+    install_panic_hook();
     let cli = Cli::parse();
+    if let Some(r) = &cli.root {
+        if !r.is_dir() {
+            eprintln!("harnesskit: --project {}: not a folder", r.display());
+            return ExitCode::from(2);
+        }
+    }
     let explicit_project = cli.root.clone();
     let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."));
     let root = cli
@@ -1019,6 +1069,14 @@ fn show_hit(h: &hk_memory::Hit) {
 }
 
 fn memory_cmd(root: &Path, what: MemoryCmd) -> Result<ExitCode, String> {
+    let read_only = matches!(
+        what,
+        MemoryCmd::Review | MemoryCmd::Search { .. } | MemoryCmd::List { .. } | MemoryCmd::Stats
+    );
+    if read_only && state_dir(root)?.is_none() {
+        println!("No shared memory in this project yet: agents' runs add to it.");
+        return Ok(ExitCode::SUCCESS);
+    }
     let (mut m, _) = open_memory(root)?;
     let now = now_ms();
     match what {
@@ -1043,11 +1101,12 @@ fn memory_cmd(root: &Path, what: MemoryCmd) -> Result<ExitCode, String> {
         }
         MemoryCmd::List { status, limit } => {
             let statuses = match status.as_deref() {
-                Some(s) => vec![serde_json::from_value::<Status>(json!(s))
-                    .map_err(|_| format!("unknown status {s}"))?],
+                Some(s) => vec![serde_json::from_value::<Status>(json!(s)).map_err(|_| {
+                    format!("unknown status {s} (active, proposed, quarantined or retired)")
+                })?],
                 None => vec![],
             };
-            for h in m
+            let items = m
                 .list(
                     &ListQuery {
                         statuses,
@@ -1056,9 +1115,12 @@ fn memory_cmd(root: &Path, what: MemoryCmd) -> Result<ExitCode, String> {
                     },
                     None,
                 )
-                .map_err(|e| e.to_string())?
-            {
-                show_hit(&h);
+                .map_err(|e| e.to_string())?;
+            if items.is_empty() {
+                println!("No items.");
+            }
+            for h in &items {
+                show_hit(h);
             }
         }
         MemoryCmd::Accept { ids } | MemoryCmd::Reject { ids } if ids.is_empty() => {
@@ -1215,6 +1277,10 @@ fn models_cmd(
     harness: Option<String>,
     json_out: bool,
 ) -> Result<ExitCode, String> {
+    if what.is_none() && state_dir(root)?.is_none() {
+        println!("No ladder has run in this project yet: `harnesskit run --agent claude-code --task \"…\"`.");
+        return Ok(ExitCode::SUCCESS);
+    }
     let (cfg, project) = project_config(root, None)?;
     let b = Board::open(&cfg.memory_dir(&project))?;
     if let Some(ModelsCmd::Truth { ladder, file }) = &what {
@@ -1340,6 +1406,10 @@ fn models_cmd(
 }
 
 fn board_cmd(root: &Path, what: Option<BoardCmd>) -> Result<ExitCode, String> {
+    if what.is_none() && state_dir(root)?.is_none() {
+        println!("No board in this project yet: agents' runs create it.");
+        return Ok(ExitCode::SUCCESS);
+    }
     let (cfg, project) = project_config(root, None)?;
     let b = Board::open(&cfg.memory_dir(&project))?;
     let now = now_ms();
@@ -1419,9 +1489,14 @@ fn skills_cmd(root: &Path, what: SkillsCmd) -> Result<ExitCode, String> {
     let (cfg, project) = project_config(root, None)?;
     let dirs = cfg.skill_dirs(&project);
     let (list, problems) = skills::load(&dirs);
-    let stats = Board::open(&cfg.memory_dir(&project))
-        .and_then(|b| b.skill_stats())
-        .unwrap_or_default();
+    let dir = cfg.memory_dir(&project);
+    let stats = if dir.is_dir() {
+        Board::open(&dir)
+            .and_then(|b| b.skill_stats())
+            .unwrap_or_default()
+    } else {
+        Default::default()
+    };
     match what {
         SkillsCmd::List => {
             if list.is_empty() {
@@ -1615,7 +1690,16 @@ fn doctor(root: &Path) -> Result<ExitCode, String> {
             }
         }
     }
-    if cfg.memory.mode == "shared" {
+    if cfg.memory.mode == "shared" && !cfg.memory_dir(root).is_dir() {
+        line(
+            None,
+            "shared memory",
+            format!(
+                "{} (not created yet; the first run creates it)",
+                cfg.memory_dir(root).display()
+            ),
+        );
+    } else if cfg.memory.mode == "shared" {
         let dir = cfg.memory_dir(root);
         match Board::open(&dir) {
             Ok(_) => line(
