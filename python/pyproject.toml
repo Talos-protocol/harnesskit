@@ -1,9 +1,30 @@
 [project]
-name = "harnesskit"
+# The distribution is harnesskit-cli (`harnesskit` on PyPI is an unrelated project); the import
+# name and the command are `harnesskit`.
+name = "harnesskit-cli"
 version = "0.1.0"
-description = "HarnessKit: one harness engine (Rust) for every agent, script and model in a project"
+description = "HarnessKit: one harness engine (Rust) for every agent, script and model in a project. The harnesskit command and the Python client."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 dependencies = []
+keywords = ["agents", "harness", "llm", "mcp", "claude-code", "codex", "coding-agent", "developer-tools"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "Operating System :: MacOS",
+  "Operating System :: POSIX :: Linux",
+  "Operating System :: Microsoft :: Windows",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Rust",
+  "Topic :: Software Development",
+]
+
+[project.urls]
+Homepage = "https://github.com/Talos-protocol/harnesskit"
+Issues = "https://github.com/Talos-protocol/harnesskit/issues"
 
 [project.scripts]
 harnesskit = "harnesskit._cli:main"

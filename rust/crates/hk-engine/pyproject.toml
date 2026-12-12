@@ -9,7 +9,7 @@ build-backend = "maturin"
 name = "harnesskit-engine"
 description = "HarnessKit engine binary (code context and project memory); used by the harnesskit package"
 requires-python = ">=3.11"
-license = { text = "UNLICENSED" }
+license = { text = "Apache-2.0" }
 dynamic = ["version"]
 
 [tool.maturin]

@@ -88,21 +88,30 @@
 
 ## Quickstart
 
-> [!NOTE]
-> The npm and PyPI packages are built by CI but not published yet. Until they are, build from source.
-
 ```bash
-git clone https://github.com/Talos-protocol/harnesskit && cd harnesskit
-make package        # builds the engine, the npm package (ts/harnesskit-*.tgz) and a wheel (python/dist/)
-```
-
-Then, in your project:
-
-```bash
-npm i -D /path/to/harnesskit/ts/harnesskit-0.1.0.tgz   # once published: npm i -D harnesskit
+npm i -D @harnesskit/cli                 # Node 22.18+; or, for a Python project: uv add --dev harnesskit-cli
 npx harnesskit init --agent claude-code --agent codex
 npx harnesskit doctor
 ```
+
+The engine comes prebuilt for macOS (arm64, x64), Linux (x64, arm64; glibc 2.28+) and Windows (x64). The packages named `harnesskit` on npm and PyPI are unrelated projects: ours are **`@harnesskit/cli`** and **`harnesskit-cli`**, and both give you the `harnesskit` command. To run it without installing, use `npx @harnesskit/cli <command>` or `uvx --from harnesskit-cli harnesskit <command>`.
+
+<details>
+<summary><b>From source</b></summary>
+
+```bash
+git clone https://github.com/Talos-protocol/harnesskit && cd harnesskit
+make package        # the engine, the npm package (ts/harnesskit-cli-*.tgz) and a wheel (python/dist/)
+```
+
+Or the full release set for this machine, installed and checked in fresh projects:
+
+```bash
+scripts/release/build-platform.sh aarch64-apple-darwin darwin-arm64 macosx_11_0_arm64 python3.11
+scripts/release/pack.sh && scripts/release/verify.sh python3.11
+```
+
+</details>
 
 Open your agent in the project and give it a task. It calls `hk_start` and gets back:
 - the code or data the task needs;
@@ -219,7 +228,7 @@ print(h.run("What is the total amount of paid orders?")["landed"])
 ```
 
 ```ts
-import { Harness } from "harnesskit";
+import { Harness } from "@harnesskit/cli";
 
 const h = new Harness("solve", { root: ".", model: "openai-compatible:ollama/qwen3-coder" })
   .hook("before_tool", ({ input }) => (String(input.command).includes("kubectl") ? { deny: "Deploys go through CI." } : undefined), { tools: ["shell"] });
@@ -301,7 +310,7 @@ make package    # the npm package and a wheel for this machine
 | Shared memory and board in host mode | Done. Tested with several concurrent `harnesskit mcp` servers and native hooks. |
 | Team | Done. Tested with scripted models on a git repository (worktrees, merge queue, check). |
 | Web search, GitHub issues | Brave, Tavily, Exa and SearXNG; `gh` or the REST API. Tested offline, not yet against the live services. |
-| Packages | npm (`harnesskit` plus per-platform engine packages) and PyPI (per-platform wheels), built by `.github/workflows/engine-release.yml`. Not published yet. |
+| Packages | npm `@harnesskit/cli` (plus per-platform engine packages) and PyPI `harnesskit-cli` (per-platform wheels), built, install-tested on every platform and published by `.github/workflows/engine-release.yml` on a version tag. |
 
 ## Documentation
 
@@ -313,3 +322,7 @@ make package    # the npm package and a wheel for this machine
 | [28 · The conductor](docs/design/28-conductor.md) | A model ladder that learns from the project's record |
 | [29 · Roadmap](docs/design/29-roadmap.md) | A general harness that improves itself |
 | [All design docs](docs/design) | From the spec and runtime onward |
+
+## License
+
+[Apache-2.0](LICENSE)

@@ -1,15 +1,20 @@
-name: engine-release
+name: release
 
 # HarnessKit for every platform, so TypeScript and Python projects never need Rust.
 #
-# On a tag `v<version>` (or by hand) this builds the engine for five platforms and:
-# - attaches the binaries to a GitHub release;
-# - builds one npm package per platform, `@harnesskit/engine-<platform>-<arch>` (os/cpu-gated:
-#   the `harnesskit` binary, the in-process Node module and hk-engine), and the main `harnesskit`
-#   package (the command and the TypeScript client) that depends on them optionally;
-# - builds a `harnesskit` wheel per platform (the command, the Python client, the in-process
-#   module), so `pip install harnesskit` or `uv add --dev harnesskit` gives a project the command.
-# Packages are published only when the NPM_TOKEN and PYPI_TOKEN secrets exist.
+# On a tag `v<version>` (or by hand, to check a release without publishing):
+# 1. check: the tag and the versions in rust/crates/hk-harness, ts/package.json and
+#    python/pyproject.toml agree.
+# 2. build (5 platforms): scripts/release/build-platform.sh builds the engine and lays out
+#    `@harnesskit/engine-<platform>-<arch>` (os/cpu-gated: the harnesskit binary, the in-process
+#    Node module, hk-engine) and the `harnesskit-cli` wheel. Linux builds run in the manylinux_2_28
+#    images, so the binaries need glibc 2.28, not the runner's.
+# 3. pack: every npm package, and `@harnesskit/cli` (the command and the TypeScript client) with the
+#    platform packages as optional dependencies.
+# 4. verify (5 platforms, older Linux included): scripts/release/verify.sh installs the packages
+#    in fresh projects the way a user would and uses them.
+# 5. publish (tags only): a GitHub release, npm (NPM_TOKEN) and PyPI (PYPI_TOKEN). A version
+#    already on a registry is skipped, so a failed publish can be rerun.
 
 on:
   push:
@@ -17,121 +22,194 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  build:
-    name: ${{ matrix.npm }}
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        run: |
+          RS=$(grep -m1 '^version' rust/crates/hk-harness/Cargo.toml | cut -d'"' -f2)
+          TS=$(node -p 'require("./ts/package.json").version')
+          PY=$(grep -m1 '^version' python/pyproject.toml | cut -d'"' -f2)
+          echo "hk-harness $RS, @harnesskit/cli $TS, harnesskit-cli $PY"
+          [ "$RS" = "$TS" ] && [ "$TS" = "$PY" ] || { echo "::error::versions differ"; exit 1; }
+          if [[ "$GITHUB_REF" == refs/tags/v* ]] && [ "${GITHUB_REF_NAME#v}" != "$RS" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match version $RS"; exit 1
+          fi
+          echo "version=$RS" >> "$GITHUB_OUTPUT"
+
+  build-linux:
+    name: build ${{ matrix.platform }}
+    needs: check
+    runs-on: ${{ matrix.os }}
+    container: quay.io/pypa/manylinux_2_28_${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, arch: x86_64, target: x86_64-unknown-linux-gnu, platform: linux-x64, wheel: manylinux_2_28_x86_64 }
+          - { os: ubuntu-24.04-arm, arch: aarch64, target: aarch64-unknown-linux-gnu, platform: linux-arm64, wheel: manylinux_2_28_aarch64 }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust
+        run: |
+          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: rust
+          key: ${{ matrix.target }}
+      - run: scripts/release/build-platform.sh ${{ matrix.target }} ${{ matrix.platform }} ${{ matrix.wheel }} /opt/python/cp311-cp311/bin/python
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build-${{ matrix.platform }}
+          path: out/
+          if-no-files-found: error
+
+  build-other:
+    name: build ${{ matrix.platform }}
+    needs: check
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-gnu, npm: linux-x64, ext: "", wheel: manylinux_2_28_x86_64 }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, npm: linux-arm64, ext: "", wheel: manylinux_2_28_aarch64 }
-          - { os: macos-13, target: x86_64-apple-darwin, npm: darwin-x64, ext: "", wheel: macosx_10_12_x86_64 }
-          - { os: macos-14, target: aarch64-apple-darwin, npm: darwin-arm64, ext: "", wheel: macosx_11_0_arm64 }
-          - { os: windows-latest, target: x86_64-pc-windows-msvc, npm: win32-x64, ext: ".exe", wheel: win_amd64 }
+          - { os: macos-14, target: aarch64-apple-darwin, platform: darwin-arm64, wheel: macosx_11_0_arm64 }
+          - { os: macos-15-intel, target: x86_64-apple-darwin, platform: darwin-x64, wheel: macosx_10_12_x86_64 }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc, platform: win32-x64, wheel: win_amd64 }
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
       - uses: actions/setup-python@v5
+        id: py
         with:
           python-version: "3.11"
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust
-      - name: Build
-        working-directory: rust
-        env:
-          PYO3_PYTHON: python
-        run: cargo build --locked --release -p hk-engine -p hk-harness -p hk-node -p hk-py --target ${{ matrix.target }}
-      - name: Smoke test
-        shell: bash
-        run: |
-          REL=rust/target/${{ matrix.target }}/release
-          "$REL/harnesskit${{ matrix.ext }}" --version
-          "$REL/harnesskit${{ matrix.ext }}" harnesses > /dev/null
-          echo '{"jsonrpc":"2.0","id":1,"method":"initialize"}' | "$REL/harnesskit${{ matrix.ext }}" serve | grep -q '"hk-harness/1"'
-          "$REL/hk-engine${{ matrix.ext }}" --version
-      - name: npm platform package
-        shell: bash
-        run: |
-          VERSION=$(grep -m1 '^version' rust/crates/hk-harness/Cargo.toml | cut -d'"' -f2)
-          OS=${{ matrix.npm }}; PLATFORM=${OS%-*}; ARCH=${OS#*-}
-          DIR=npm/engine-${{ matrix.npm }}
-          REL=rust/target/${{ matrix.target }}/release
-          mkdir -p $DIR/bin
-          cp $REL/harnesskit${{ matrix.ext }} $REL/hk-engine${{ matrix.ext }} $DIR/bin/
-          case "$PLATFORM" in darwin) NODE_LIB=libhk_node.dylib ;; win32) NODE_LIB=hk_node.dll ;; *) NODE_LIB=libhk_node.so ;; esac
-          cp $REL/$NODE_LIB $DIR/bin/harnesskit.node
-          cat > $DIR/package.json <<JSON
-          {
-            "name": "@harnesskit/engine-${{ matrix.npm }}",
-            "version": "$VERSION",
-            "description": "HarnessKit for ${{ matrix.npm }}: the harnesskit binary, its in-process Node module and hk-engine",
-            "license": "UNLICENSED",
-            "os": ["$PLATFORM"],
-            "cpu": ["$ARCH"],
-            "files": ["bin"]
-          }
-          JSON
-          (cd $DIR && npm pack --silent)
-      - name: Wheel
-        shell: bash
-        run: |
-          REL=rust/target/${{ matrix.target }}/release
-          mkdir -p python/src/harnesskit/bin
-          cp $REL/harnesskit${{ matrix.ext }} python/src/harnesskit/bin/
-          case "${{ matrix.npm }}" in darwin-*) PY_LIB=libhk_harness_native.dylib; PY_OUT=hk_harness_native.abi3.so ;; win32-*) PY_LIB=hk_harness_native.dll; PY_OUT=hk_harness_native.pyd ;; *) PY_LIB=libhk_harness_native.so; PY_OUT=hk_harness_native.abi3.so ;; esac
-          cp $REL/$PY_LIB python/src/harnesskit/$PY_OUT
-          python -m pip install -q build wheel
-          (cd python && python -m build --wheel --outdir ../wheels)
-          python -m wheel tags --remove --python-tag cp311 --abi-tag abi3 --platform-tag ${{ matrix.wheel }} wheels/*.whl
+          key: ${{ matrix.target }}
+      - run: scripts/release/build-platform.sh ${{ matrix.target }} ${{ matrix.platform }} ${{ matrix.wheel }} "${{ steps.py.outputs.python-path }}"
       - uses: actions/upload-artifact@v4
         with:
-          name: engine-${{ matrix.npm }}
-          path: |
-            rust/target/${{ matrix.target }}/release/harnesskit${{ matrix.ext }}
-            npm/engine-${{ matrix.npm }}/*.tgz
-            wheels/*.whl
+          name: build-${{ matrix.platform }}
+          path: out/
+          if-no-files-found: error
 
-  publish:
-    needs: build
+  pack:
+    needs: [check, build-linux, build-other]
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/v')
-    env:
-      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-      PYPI_TOKEN: ${{ secrets.PYPI_TOKEN }}
     steps:
       - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: ts/pnpm-lock.yaml
+      - run: cd ts && pnpm install --frozen-lockfile
       - uses: actions/download-artifact@v4
         with:
-          path: dist
+          pattern: build-*
+          path: out
+          merge-multiple: true
+      - run: scripts/release/pack.sh
+      - name: Every platform is there
+        run: |
+          V=${{ needs.check.outputs.version }}
+          for p in darwin-arm64 darwin-x64 linux-x64 linux-arm64 win32-x64; do test -f out/packages/harnesskit-engine-$p-$V.tgz; done
+          test -f out/packages/harnesskit-cli-$V.tgz
+          test "$(ls out/packages/harnesskit_cli-$V-*.whl | wc -l)" -eq 5
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages
+          path: out/packages/
+          if-no-files-found: error
+
+  verify:
+    name: verify ${{ matrix.os }}
+    needs: pack
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # Linux on older images too: the binaries must not need the build runner's glibc.
+        os: [ubuntu-22.04, ubuntu-22.04-arm, macos-14, macos-15-intel, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        id: py
+        with:
+          python-version: "3.11"
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: out/packages
+      - run: scripts/release/verify.sh "${{ steps.py.outputs.python-path }}"
+
+  publish:
+    needs: [check, verify]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      V: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages
+          path: packages
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
-      - name: The main npm package (the command and the TypeScript client)
-        run: |
-          cd ts
-          # The platform packages of this version, installed by npm for the user's platform only.
-          node -e 'const fs=require("fs");const p=JSON.parse(fs.readFileSync("package.json"));p.optionalDependencies=Object.fromEntries(["darwin-arm64","darwin-x64","linux-x64","linux-arm64","win32-x64"].map(x=>["@harnesskit/engine-"+x,p.version]));fs.writeFileSync("package.json",JSON.stringify(p,null,2)+"\n")'
-          npm install --no-audit --no-fund --ignore-scripts typescript@5.9.3 @types/node
-          npm pack --silent && mv harnesskit-*.tgz ../dist/
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${GITHUB_REF_NAME}" --repo "${GITHUB_REPOSITORY}" --generate-notes dist/engine-*/npm/*/*.tgz dist/harnesskit-*.tgz dist/engine-*/wheels/*.whl
-      - name: Publish npm packages
-        if: env.NPM_TOKEN != ''
+        run: |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --generate-notes --prerelease
+          gh release upload "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --clobber packages/*
+      - name: npm (platform packages first, then @harnesskit/cli)
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
-          for t in dist/engine-*/npm/*/*.tgz; do npm publish "$t" --access public; done
-          npm publish dist/harnesskit-*.tgz --access public
-      - name: Publish wheels
-        if: env.PYPI_TOKEN != ''
-        run: pipx run twine upload --non-interactive -u __token__ -p "$PYPI_TOKEN" dist/engine-*/wheels/*.whl
+          [ -n "$NODE_AUTH_TOKEN" ] || { echo "::error::the NPM_TOKEN secret is not set"; exit 1; }
+          publish() {
+            local name=$1 file=$2
+            if npm view "$name@$V" version > /dev/null 2>&1; then echo "$name@$V is already on npm"; return; fi
+            npm publish "$file" --access public
+          }
+          for p in darwin-arm64 darwin-x64 linux-x64 linux-arm64 win32-x64; do
+            publish "@harnesskit/engine-$p" "packages/harnesskit-engine-$p-$V.tgz"
+          done
+          publish "@harnesskit/cli" "packages/harnesskit-cli-$V.tgz"
+      - name: PyPI
+        env:
+          TWINE_USERNAME: __token__
+          TWINE_PASSWORD: ${{ secrets.PYPI_TOKEN }}
+        run: |
+          [ -n "$TWINE_PASSWORD" ] || { echo "::error::the PYPI_TOKEN secret is not set"; exit 1; }
+          pipx run twine upload --non-interactive --skip-existing packages/harnesskit_cli-*.whl

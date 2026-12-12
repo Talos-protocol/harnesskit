@@ -53,7 +53,7 @@ impl Launcher {
 
 /// How the agents start `harnesskit` in this project: the way the project installed it.
 /// `HARNESSKIT_LAUNCHER` (set by the npm and Python wrappers) wins; then a dev dependency in
-/// package.json (`npx --no-install harnesskit`), then a Python project (`uv run` with a uv lock,
+/// package.json on `@harnesskit/cli` (`npx --no-install harnesskit`, the package's command), then a Python project (`uv run` with a uv lock,
 /// else `.venv/bin/harnesskit`), else this binary's own path.
 pub fn detect_launcher(root: &Path) -> Launcher {
     if let Ok(l) = std::env::var("HARNESSKIT_LAUNCHER") {
@@ -67,8 +67,9 @@ pub fn detect_launcher(root: &Path) -> Launcher {
     }
     if let Ok(t) = fs::read_to_string(root.join("package.json")) {
         if let Ok(pkg) = serde_json::from_str::<Value>(&t) {
-            if pkg.pointer("/devDependencies/harnesskit").is_some()
-                || pkg.pointer("/dependencies/harnesskit").is_some()
+            // `harnesskit` on npm is an unrelated package; ours is @harnesskit/cli.
+            if pkg.pointer("/devDependencies/@harnesskit~1cli").is_some()
+                || pkg.pointer("/dependencies/@harnesskit~1cli").is_some()
             {
                 return Launcher {
                     command: "npx".into(),
@@ -930,7 +931,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fs::write(
             dir.path().join("package.json"),
-            r#"{"devDependencies": {"harnesskit": "^0.2.0"}}"#,
+            r#"{"devDependencies": {"@harnesskit/cli": "^0.2.0"}}"#,
         )
         .unwrap();
         assert_eq!(
