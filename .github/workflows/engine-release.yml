@@ -13,7 +13,7 @@ name: release
 #    platform packages as optional dependencies.
 # 4. verify (5 platforms, older Linux included): scripts/release/verify.sh installs the packages
 #    in fresh projects the way a user would and uses them.
-# 5. publish (tags only): a GitHub release, npm (NPM_TOKEN) and PyPI (PYPI_TOKEN). A version
+# 5. publish (tags only): a GitHub release, npm (NPM_TOKEN) and, when PYPI_TOKEN is set, PyPI. A version
 #    already on a registry is skipped, so a failed publish can be rerun.
 
 on:
@@ -211,5 +211,6 @@ jobs:
           TWINE_USERNAME: __token__
           TWINE_PASSWORD: ${{ secrets.PYPI_TOKEN }}
         run: |
-          [ -n "$TWINE_PASSWORD" ] || { echo "::error::the PYPI_TOKEN secret is not set"; exit 1; }
+          # Optional: without the secret the wheels are only attached to the GitHub release.
+          [ -n "$TWINE_PASSWORD" ] || { echo "::notice::PYPI_TOKEN is not set; skipping PyPI (the wheels are on the GitHub release)"; exit 0; }
           pipx run twine upload --non-interactive --skip-existing packages/harnesskit_cli-*.whl
