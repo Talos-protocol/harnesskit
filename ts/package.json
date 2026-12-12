@@ -1,5 +1,5 @@
 {
-  "name": "@harnesskit/cli",
+  "name": "@hkkit/cli",
   "version": "0.1.0",
   "description": "HarnessKit: one harness engine (Rust) for every agent, script and model in a project. The harnesskit command, and the TypeScript client.",
   "license": "Apache-2.0",

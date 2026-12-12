@@ -4,7 +4,7 @@
 #
 #   scripts/release/verify.sh [python]
 #
-# npm: a new project installs @harnesskit/cli and this platform's engine from the tarballs; the
+# npm: a new project installs @hkkit/cli and this platform's engine from the tarballs; the
 # command, `init`, `doctor` and the TypeScript client (on both transports) must work.
 # Python: a new virtualenv installs this platform's wheel; the command and the client must work.
 set -euo pipefail
@@ -24,7 +24,7 @@ P=$WORK/npm-project
 mkdir -p "$P" && cd "$P"
 git init -q && git config user.email ci@harnesskit.invalid && git config user.name ci
 echo '{ "name": "verify", "version": "1.0.0", "private": true, "type": "module" }' > package.json
-npm install --no-audit --no-fund --save-dev "$PKGS/harnesskit-engine-$PLATFORM-$VERSION.tgz" "$PKGS/harnesskit-cli-$VERSION.tgz"
+npm install --no-audit --no-fund --save-dev "$PKGS/hkkit-engine-$PLATFORM-$VERSION.tgz" "$PKGS/hkkit-cli-$VERSION.tgz"
 npx --no-install harnesskit --version | grep -qx "harnesskit $VERSION" || fail "npx harnesskit --version"
 npx --no-install harnesskit init --agent claude-code --agent codex
 grep -q '"npx"' .mcp.json || fail ".mcp.json does not start harnesskit with npx"
@@ -33,7 +33,7 @@ npx --no-install harnesskit doctor
 npx --no-install harnesskit runs | head -1 > /dev/null
 echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | npx --no-install harnesskit mcp | grep -q '"serverInfo"' || fail "mcp initialize"
 cat > client.mjs <<'JS'
-import * as hk from "@harnesskit/cli";
+import * as hk from "@hkkit/cli";
 if (typeof hk.Harness !== "function") throw new Error("no Harness export");
 console.log("client exports:", Object.keys(hk).sort().join(", "));
 JS

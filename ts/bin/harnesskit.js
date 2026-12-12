@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// The `harnesskit` command from npm (@harnesskit/cli): runs the engine binary for this platform
-// (from the @harnesskit/engine-<platform>-<arch> package), and tells it how this project starts
+// The `harnesskit` command from npm (@hkkit/cli): runs the engine binary for this platform
+// (from the @hkkit/engine-<platform>-<arch> package), and tells it how this project starts
 // it, so `harnesskit init --agent …` writes agent configs that work from this project only.
 import { spawn } from "node:child_process";
 import { chmodSync, existsSync, statSync } from "node:fs";
@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const exe = process.platform === "win32" ? "harnesskit.exe" : "harnesskit";
 const here = dirname(fileURLToPath(import.meta.url));
-const platformPkg = `@harnesskit/engine-${process.platform}-${process.arch}`;
+const platformPkg = `@hkkit/engine-${process.platform}-${process.arch}`;
 const SUPPORTED = ["darwin-arm64", "darwin-x64", "linux-x64", "linux-arm64", "win32-x64"];
 
 function binary() {
@@ -41,7 +41,7 @@ if (!bin) {
   const key = `${process.platform}-${process.arch}`;
   fail(
     SUPPORTED.includes(key)
-      ? `the engine for ${key} is not installed. Reinstall without skipping optional dependencies (npm i -D @harnesskit/cli; not --omit=optional or --no-optional), so ${platformPkg} is installed, or set HARNESSKIT_BIN.`
+      ? `the engine for ${key} is not installed. Reinstall without skipping optional dependencies (npm i -D @hkkit/cli; not --omit=optional or --no-optional), so ${platformPkg} is installed, or set HARNESSKIT_BIN.`
       : `there is no prebuilt engine for ${key} (prebuilt: ${SUPPORTED.join(", ")}). Build it from source (cargo build --release -p hk-harness) and set HARNESSKIT_BIN to it.`,
   );
 }

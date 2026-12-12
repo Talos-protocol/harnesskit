@@ -89,19 +89,19 @@
 ## Quickstart
 
 ```bash
-npm i -D @harnesskit/cli                 # Node 22.18+; or, for a Python project: uv add --dev harnesskit-cli
+npm i -D @hkkit/cli                 # Node 22.18+; or, for a Python project: uv add --dev harnesskit-cli
 npx harnesskit init --agent claude-code --agent codex
 npx harnesskit doctor
 ```
 
-The engine comes prebuilt for macOS (arm64, x64), Linux (x64, arm64; glibc 2.28+) and Windows (x64). The packages named `harnesskit` on npm and PyPI are unrelated projects: ours are **`@harnesskit/cli`** and **`harnesskit-cli`**, and both give you the `harnesskit` command. To run it without installing, use `npx @harnesskit/cli <command>` or `uvx --from harnesskit-cli harnesskit <command>`.
+The engine comes prebuilt for macOS (arm64, x64), Linux (x64, arm64; glibc 2.28+) and Windows (x64). The packages named `harnesskit` on npm and PyPI are unrelated projects: ours are **`@hkkit/cli`** and **`harnesskit-cli`**, and both give you the `harnesskit` command. To run it without installing, use `npx @hkkit/cli <command>` or `uvx --from harnesskit-cli harnesskit <command>`.
 
 <details>
 <summary><b>From source</b></summary>
 
 ```bash
 git clone https://github.com/Talos-protocol/harnesskit && cd harnesskit
-make package        # the engine, the npm package (ts/harnesskit-cli-*.tgz) and a wheel (python/dist/)
+make package        # the engine, the npm package (ts/hkkit-cli-*.tgz) and a wheel (python/dist/)
 ```
 
 Or the full release set for this machine, installed and checked in fresh projects:
@@ -228,7 +228,7 @@ print(h.run("What is the total amount of paid orders?")["landed"])
 ```
 
 ```ts
-import { Harness } from "@harnesskit/cli";
+import { Harness } from "@hkkit/cli";
 
 const h = new Harness("solve", { root: ".", model: "openai-compatible:ollama/qwen3-coder" })
   .hook("before_tool", ({ input }) => (String(input.command).includes("kubectl") ? { deny: "Deploys go through CI." } : undefined), { tools: ["shell"] });
@@ -310,7 +310,7 @@ make package    # the npm package and a wheel for this machine
 | Shared memory and board in host mode | Done. Tested with several concurrent `harnesskit mcp` servers and native hooks. |
 | Team | Done. Tested with scripted models on a git repository (worktrees, merge queue, check). |
 | Web search, GitHub issues | Brave, Tavily, Exa and SearXNG; `gh` or the REST API. Tested offline, not yet against the live services. |
-| Packages | npm `@harnesskit/cli` (plus per-platform engine packages) and PyPI `harnesskit-cli` (per-platform wheels), built, install-tested on every platform and published by `.github/workflows/engine-release.yml` on a version tag. |
+| Packages | npm `@hkkit/cli` (plus per-platform engine packages) and PyPI `harnesskit-cli` (per-platform wheels), built, install-tested on every platform and published by `.github/workflows/engine-release.yml` on a version tag. |
 
 ## Documentation
 
