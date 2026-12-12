@@ -174,7 +174,7 @@ with open_workspace(root, run_id="run-42") as ws:
 ```
 
 - **The binary finds itself**: `HK_ENGINE_BIN`, then the prebuilt platform package (npm
-  `@harnesskit/engine-<platform>-<arch>`; PyPI `harnesskit-engine`, which puts it on PATH), then,
+  `@hkkit/engine-<platform>-<arch>`; PyPI `harnesskit-engine`, which puts it on PATH), then,
   inside this repository, `rust/target/release/hk-engine`, rebuilt automatically when missing or
   older than the Rust sources (`HK_ENGINE_AUTOBUILD=0` turns that off), then `PATH`. A missing
   binary is one typed error that says how to get it.

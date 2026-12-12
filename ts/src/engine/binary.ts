@@ -3,7 +3,7 @@
  *
  * Order:
  * 1. `HK_ENGINE_BIN`, when set (an explicit path always wins);
- * 2. the prebuilt binary of the platform package `@harnesskit/engine-<platform>-<arch>`
+ * 2. the prebuilt binary of the platform package `@hkkit/engine-<platform>-<arch>`
  *    (installed as an optional dependency, the way esbuild and Biome ship theirs);
  * 3. inside the HarnessKit repository, `rust/target/{release,debug}/hk-engine`, rebuilt with
  *    `cargo build --release -p hk-engine` when missing or older than the Rust sources (set
@@ -21,7 +21,7 @@ const EXE = process.platform === "win32" ? "hk-engine.exe" : "hk-engine";
 
 /** Name of the platform package that carries the prebuilt binary for this machine. */
 export function platformPackage(platform = process.platform, arch = process.arch): string {
-  return `@harnesskit/engine-${platform}-${arch}`;
+  return `@hkkit/engine-${platform}-${arch}`;
 }
 
 function fromPlatformPackage(): string | undefined {

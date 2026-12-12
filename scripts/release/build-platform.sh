@@ -6,7 +6,7 @@
 #
 # <platform> is Node's `${process.platform}-${process.arch}` (darwin-arm64, linux-x64, win32-x64…).
 # Writes, under out/:
-#   npm/engine-<platform>/   the @harnesskit/engine-<platform> package, not packed: the
+#   npm/engine-<platform>/   the @hkkit/engine-<platform> package, not packed: the
 #                            harnesskit binary, hk-engine and the in-process Node module
 #   wheels/                  the harnesskit-cli wheel for this platform (binary + in-process module)
 # Used by .github/workflows/engine-release.yml on every platform, and by hand to check a release.
@@ -40,7 +40,7 @@ case "$OS" in
   *) NODE_LIB=libhk_node.so PY_LIB=libhk_harness_native.so PY_OUT=hk_harness_native.abi3.so ;;
 esac
 
-echo "== npm package @harnesskit/engine-$PLATFORM"
+echo "== npm package @hkkit/engine-$PLATFORM"
 DIR=$OUT/npm/engine-$PLATFORM
 rm -rf "$DIR" && mkdir -p "$DIR/bin"
 cp "$REL/harnesskit$EXT" "$REL/hk-engine$EXT" "$DIR/bin/"
@@ -48,9 +48,9 @@ cp "$REL/$NODE_LIB" "$DIR/bin/harnesskit.node"
 cp LICENSE "$DIR/"
 cat > "$DIR/package.json" <<JSON
 {
-  "name": "@harnesskit/engine-$PLATFORM",
+  "name": "@hkkit/engine-$PLATFORM",
   "version": "$VERSION",
-  "description": "HarnessKit for $PLATFORM: the harnesskit binary, its in-process Node module and hk-engine. Installed by @harnesskit/cli.",
+  "description": "HarnessKit for $PLATFORM: the harnesskit binary, its in-process Node module and hk-engine. Installed by @hkkit/cli.",
   "license": "Apache-2.0",
   "repository": { "type": "git", "url": "git+https://github.com/Talos-protocol/harnesskit.git" },
   "os": ["$OS"],
@@ -60,9 +60,9 @@ cat > "$DIR/package.json" <<JSON
 }
 JSON
 cat > "$DIR/README.md" <<MD
-# @harnesskit/engine-$PLATFORM
+# @hkkit/engine-$PLATFORM
 
-The HarnessKit engine for $PLATFORM. Install [\`@harnesskit/cli\`](https://www.npmjs.com/package/@harnesskit/cli) instead; it depends on this package for your platform.
+The HarnessKit engine for $PLATFORM. Install [\`@hkkit/cli\`](https://www.npmjs.com/package/@hkkit/cli) instead; it depends on this package for your platform.
 MD
 
 echo "== wheel harnesskit-cli ($WHEEL_TAG)"

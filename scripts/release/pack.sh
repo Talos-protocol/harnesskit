@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pack the npm packages laid out by build-platform.sh, and the main @harnesskit/cli package that
+# Pack the npm packages laid out by build-platform.sh, and the main @hkkit/cli package that
 # depends on them (run from the repository root, with Node and pnpm or npm).
 #
 #   scripts/release/pack.sh            # every out/npm/engine-* folder → out/packages/*.tgz
@@ -26,7 +26,7 @@ cp -R ts/bin ts/dist ts/package.json ts/README.md ts/LICENSE "$STAGE/"
 node -e '
 const fs = require("fs"), f = process.argv[1], v = process.argv[2];
 const p = JSON.parse(fs.readFileSync(f));
-p.optionalDependencies = Object.fromEntries(process.argv[3].split(" ").map((x) => ["@harnesskit/engine-" + x, v]));
+p.optionalDependencies = Object.fromEntries(process.argv[3].split(" ").map((x) => ["@hkkit/engine-" + x, v]));
 delete p.devDependencies; delete p.scripts;
 fs.writeFileSync(f, JSON.stringify(p, null, 2) + "\n");
 ' "$STAGE/package.json" "$VERSION" "$ALL"

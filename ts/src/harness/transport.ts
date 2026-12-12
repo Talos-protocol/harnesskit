@@ -35,10 +35,10 @@ export interface Driver {
 const EXE = process.platform === "win32" ? "harnesskit.exe" : "harnesskit";
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-/** A file in the released platform package (`@harnesskit/engine-<platform>-<arch>/bin/`), when installed. */
+/** A file in the released platform package (`@hkkit/engine-<platform>-<arch>/bin/`), when installed. */
 function fromPlatformPackage(file: string): string | undefined {
   try {
-    return createRequire(import.meta.url).resolve(`@harnesskit/engine-${process.platform}-${process.arch}/bin/${file}`);
+    return createRequire(import.meta.url).resolve(`@hkkit/engine-${process.platform}-${process.arch}/bin/${file}`);
   } catch {
     return undefined;
   }

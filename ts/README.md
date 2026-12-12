@@ -1,4 +1,4 @@
-# @harnesskit/cli
+# @hkkit/cli
 
 HarnessKit: the agent harness that gets Opus-level results from a suite of cheaper models.
 
@@ -15,14 +15,14 @@ that npm installs for your platform only.
 ## Install
 
 ```bash
-npm i -D @harnesskit/cli          # or: pnpm add -D @harnesskit/cli
+npm i -D @hkkit/cli          # or: pnpm add -D @hkkit/cli
 npx harnesskit init --agent claude-code --agent codex
 npx harnesskit doctor
 ```
 
 Node 22.18 or newer. The npm package called `harnesskit` is an unrelated project; this one is
-`@harnesskit/cli`, and its command is `harnesskit`. Without installing it first, run it as
-`npx @harnesskit/cli <command>`.
+`@hkkit/cli`, and its command is `harnesskit`. Without installing it first, run it as
+`npx @hkkit/cli <command>`.
 
 `init` connects the agents to the project: a `harnesskit.toml`, the MCP server, native hooks and
 compiled skills (Claude Code, Codex, Cursor, Copilot, Antigravity, Devin). Open your agent in the
@@ -42,7 +42,7 @@ npx harnesskit memory review   # notes agents proposed, for a person to accept o
 ## From TypeScript
 
 ```ts
-import { Harness } from "@harnesskit/cli";
+import { Harness } from "@hkkit/cli";
 
 const h = new Harness("solve", { root: ".", model: "anthropic:claude-haiku-5-5" })
   .hook("before_tool", ({ input }) => (String(input.command).includes("kubectl") ? { deny: "Deploys go through CI." } : undefined), { tools: ["shell"] });

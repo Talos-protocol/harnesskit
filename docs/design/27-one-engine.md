@@ -189,7 +189,7 @@ on the project's board as the task's owner.
 called, so it either reproduces the result from the journal or says the run diverged.
 
 Packages: npm `harnesskit` (a launcher and the compiled TypeScript client) with
-`@harnesskit/engine-<platform>-<arch>` optional dependencies (the binary and the N-API module);
+`@hkkit/engine-<platform>-<arch>` optional dependencies (the binary and the N-API module);
 PyPI `harnesskit` per-platform wheels (the binary in `harnesskit/bin`, the PyO3 module, and a
 `harnesskit` console script that execs the binary). Both launchers tell the binary how the
 project starts it (`HARNESSKIT_LAUNCHER`), so `init` writes agent configs that work from the
