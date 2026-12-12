@@ -123,7 +123,7 @@ impl ArtifactStore {
                 }
             }
         }
-        hits.sort_by(|a, b| b.0.cmp(&a.0));
+        hits.sort_by_key(|a| std::cmp::Reverse(a.0));
         hits.into_iter().take(limit).map(|(_, l)| l).collect()
     }
 }
