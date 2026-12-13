@@ -83,7 +83,7 @@ pub struct ModelsSection {
     /// What a minute of waiting is worth to you, in dollars (0: time is free). The conductor
     /// counts it as cost, so a live conversation moves up or hands off sooner than a batch job.
     pub minute: f64,
-    /// The model the `consult` tool asks (default: the tier above the session's own).
+    /// The model the `consult` tool asks (default: the ladder's top tier).
     pub consult: String,
     /// Consults a run may make.
     pub consults: usize,

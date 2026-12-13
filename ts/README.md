@@ -28,11 +28,27 @@ Node 22.18 or newer. The npm package called `harnesskit` is an unrelated project
 compiled skills (Claude Code, Codex, Cursor, Copilot, Antigravity, Devin). Open your agent in the
 project and give it a task; it calls `hk_start`. `harnesskit uninstall` removes what `init` wrote.
 
+## The user guide
+
+Everything, step by step: **[the HarnessKit user guide](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/README.md)**.
+
+| | |
+|---|---|
+| [Quickstart](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/02-quickstart.md) | A bug fixed under the harness in five minutes |
+| [Agents](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/03-agents.md) | Claude Code, Codex, Cursor, Copilot, Antigravity, Devin: what each gets |
+| [The kits](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/04-kits.md) | `solve`, `locate`, `answer`, `analyze`, `plan`, `bare`: when to use each |
+| [Models and the ladder](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/05-models.md) | Every provider; cheap models first, stronger ones only when needed |
+| [Teams](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/06-teams.md) | A big change split across agents, merged safely |
+| [Skills](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/07-skills.md), [Memory](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/08-memory-and-board.md), [Hooks and policy](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/09-hooks-and-policy.md) | Teach, share and guard every agent in the project |
+| [Your own kit](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/10-custom-kits.md) | Support replies, data jobs, games: a JSON spec |
+| [From code](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/11-from-code.md) | The Python and TypeScript clients |
+| [Configuration](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/12-configuration.md), [Commands](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/13-commands.md), [Troubleshooting](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/15-troubleshooting.md) | Reference |
+
 ## Without an agent app
 
 ```bash
 npx harnesskit run --agent claude-code --task "total() ignores the quantity; fix it"
-npx harnesskit run --issue acme/shop#12
+npx harnesskit run --agent claude-code --issue acme/shop#12
 npx harnesskit team --agent claude-code --task "store money as integer cents"
 npx harnesskit runs            # recorded runs; `runs replay <id>` re-runs one without a model
 npx harnesskit models          # what the conductor has learned, per kind of task
@@ -59,6 +75,7 @@ The engine runs in process (N-API) when its module loads, and as a child process
 - **Another platform**: build the engine (`cargo build --release -p hk-harness` in the repository's
   `rust/`) and set `HARNESSKIT_BIN` to the binary.
 - `harnesskit doctor` checks the config, agents, launcher, sandbox, models, memory and skills.
+- More: [Troubleshooting](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/15-troubleshooting.md).
 
 ## License
 

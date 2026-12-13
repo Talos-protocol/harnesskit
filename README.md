@@ -24,6 +24,7 @@
 <p align="center">
   <a href="#results">Results</a> ·
   <a href="#quickstart">Quickstart</a> ·
+  <a href="docs/guide/README.md"><b>User guide</b></a> ·
   <a href="#how-it-works">How it works</a> ·
   <a href="#features">Features</a> ·
   <a href="#use-it-from-code">From code</a> ·
@@ -113,6 +114,8 @@ scripts/release/pack.sh && scripts/release/verify.sh python3.11
 
 </details>
 
+New here? **[The user guide](docs/guide/README.md)** walks through everything: [a five-minute quickstart](docs/guide/02-quickstart.md), [each agent](docs/guide/03-agents.md), [the kits](docs/guide/04-kits.md), [models](docs/guide/05-models.md), [teams](docs/guide/06-teams.md), [skills](docs/guide/07-skills.md), [memory](docs/guide/08-memory-and-board.md), [hooks](docs/guide/09-hooks-and-policy.md), [your own kit](docs/guide/10-custom-kits.md), [code](docs/guide/11-from-code.md), and [every setting](docs/guide/12-configuration.md) and [command](docs/guide/13-commands.md).
+
 Open your agent in the project and give it a task. It calls `hk_start` and gets back:
 - the code or data the task needs;
 - the project skills that fit the task;
@@ -143,7 +146,7 @@ harnesskit.toml            one config: default harness, models, skills, policy, 
 npx harnesskit run --agent claude-code --task "total() ignores the quantity; fix it"
 
 # A GitHub issue as the task
-npx harnesskit run --issue acme/shop#12
+npx harnesskit run --agent claude-code --issue acme/shop#12
 
 # A team: a plan, git worktrees and a merge queue
 npx harnesskit team --agent claude-code --task "store money as integer cents"
@@ -193,7 +196,7 @@ Details: [the conductor (doc 28)](docs/design/28-conductor.md).
 
 | | |
 |---|---|
-| **Harnesses** | Presets: `solve` (code), `locate` (triage), `answer` (questions over documents), `analyze` (CSV and SQLite), `plan` (the team planner) and `bare`. Or a JSON spec whose tools, checks and landing step are commands in any language. |
+| **Harnesses** ([guide](docs/guide/04-kits.md)) | Presets: `solve` (code), `locate` (triage), `answer` (questions over documents), `analyze` (CSV and SQLite), `plan` (the team planner) and `bare`. Or a JSON spec whose tools, checks and landing step are commands in any language. |
 | **Two ways to drive it** | *Embedded*: the engine runs the loop with any model (`anthropic:…`, any OpenAI-compatible endpoint, or a function you write). *Host mode*: an agent with its own loop drives it through `harnesskit mcp`. |
 | **Conductor** | Learned start tier, checks and escalation; agreement checks and reviews; audits; lessons; retry with advice; `consult` (a cheap session asks the strongest model and keeps the task); shadow mode; decision replay. |
 | **Checks** | Hard checks block only on objective evidence. Soft checks advise. Every result is labeled verified, partial, unverified or rejected, and a run never ends empty-handed when a result exists. |
@@ -316,6 +319,7 @@ make package    # the npm package and a wheel for this machine
 
 | Doc | Topic |
 |---|---|
+| **[User guide](docs/guide/README.md)** | **How to use everything: install, agents, kits, models, teams, skills, memory, hooks, custom kits, code, configuration, commands, troubleshooting** |
 | [25 · The harness engine](docs/design/25-harness-engine.md) | The engine and its loop |
 | [26 · Across languages](docs/design/26-engine-across-languages.md) | One engine for Rust, Python and TypeScript |
 | [27 · One engine](docs/design/27-one-engine.md) | Project config, skills, hooks, shared memory, team |
