@@ -1,25 +1,31 @@
-import { Blocks, FileCode2, FlaskConical } from "lucide-react";
+import { Layers, ScanSearch, Sparkles, Workflow } from "lucide-react";
 import { Reveal } from "@/components/ui/reveal";
 import { Section } from "@/components/ui/section";
 
 const PRINCIPLES = [
   {
-    icon: FileCode2,
-    title: "Your code. Your infrastructure.",
-    body: "Copy editable source directly into your repository. No hosted service, no proprietary execution layer.",
-    tag: "source-owned",
+    icon: Layers,
+    title: "A suite of models, not one.",
+    body: "Haiku does the work first. A task moves to Sonnet or Opus only when the evidence says the result is not good enough, and the stronger model continues from what was tried.",
+    tag: "model ladder",
   },
   {
-    icon: Blocks,
-    title: "Compose without constraints.",
-    body: "Combine independent components, tools and sandboxes. The protocol is provider-neutral; the Anthropic adapter is the one that exists today.",
-    tag: "provider-neutral",
+    icon: ScanSearch,
+    title: "Evidence decides.",
+    body: "Tests that failed before and pass after, a schema, a query that reconciles. Hard checks block only on objective evidence, and every result carries a support label.",
+    tag: "verified · partial · unverified",
   },
   {
-    icon: FlaskConical,
-    title: "Engineering over guesswork.",
-    body: "Component evals that publish their misses, graders proven by sanity runs, and crash tests at every journal position. Live-model scores stay pending until they are real.",
-    tag: "reproducible",
+    icon: Sparkles,
+    title: "It learns from your project.",
+    body: "Every attempt is recorded with what happened after it. The conductor uses that record to decide where to start, how to check and when to move up.",
+    tag: "conductor",
+  },
+  {
+    icon: Workflow,
+    title: "One engine everywhere.",
+    body: "The same policy, skills, hooks and shared memory in Claude Code, Codex, a Python script and CI: the command and both packages wrap one Rust binary.",
+    tag: "rust engine",
   },
 ];
 
@@ -27,11 +33,11 @@ export function Principles() {
   return (
     <Section labelledBy="principles-title">
       <h2 id="principles-title" className="sr-only">
-        Principles
+        Why HarnessKit
       </h2>
-      <ul className="grid divide-y divide-border md:grid-cols-3 md:divide-x md:divide-y-0">
+      <ul className="grid divide-y divide-border md:grid-cols-2 md:divide-x xl:grid-cols-4 xl:divide-y-0">
         {PRINCIPLES.map((p, i) => (
-          <Reveal as="li" key={p.title} delay={i * 0.06} className="flex flex-col px-4 py-10 sm:px-6 md:py-12 lg:px-10">
+          <Reveal as="li" key={p.title} delay={i * 0.06} className="flex flex-col px-4 py-10 sm:px-6 md:py-12 lg:px-8">
             <div className="flex items-center justify-between">
               <span className="inline-flex size-9 items-center justify-center border border-border-strong text-foreground">
                 <p.icon aria-hidden className="size-4" strokeWidth={1.5} />

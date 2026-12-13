@@ -10,6 +10,8 @@ interface Rule {
   pattern: string;
   flags?: string;
   message?: string;
+  /** Allowed inside an element with data-claim-source (then checked against that source). */
+  unlessSourced?: boolean;
 }
 export interface ClaimsFile {
   banned: Rule[];
@@ -118,6 +120,7 @@ export function claimsCheck(ctx: Context): Finding[] {
     const bannedRanges = new Map<TextBlock, [number, number][]>();
     for (const b of pageBlocks) {
       for (const rule of banned) {
+        if (rule.unlessSourced && b.claim) continue;
         for (const m of b.text.matchAll(rule.re)) {
           bannedRanges.set(b, [...(bannedRanges.get(b) ?? []), [m.index, m.index + m[0].length]]);
           findings.push({
@@ -248,6 +251,10 @@ function pendingCheck(ctx: Context, rules: ClaimsFile): Finding[] {
     return findings;
   }
 
+  if (ctx.config.evalsResults === null) {
+    findings.push({ level: "info", rule: "skip:pending", message: "config.json evalsResults is null: no pending-results file to mirror" });
+    return findings;
+  }
   const results = loadEvalResults(ctx.repoRoot);
   if (isMissing(results)) {
     findings.push({ level: "info", rule: "skip:pending-entries", message: `${results.missing}: every benchmark value must read as pending` });

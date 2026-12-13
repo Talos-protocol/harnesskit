@@ -242,6 +242,17 @@ Details:
 | `ignoreConsole`, `ignoreRequests` | Regexes for console messages or requests to ignore. Prefetch requests aborted by navigation are ignored. |
 | `axe` | `tags`, the `failImpacts` that fail the check, and `disableRules` |
 
+## Status (2026-12-13)
+
+The site was rebuilt for the current product: the docs are the user guide (`docs/guide/`), and the registry, harnesses and TypeScript-CLI pages are gone. All eight checks pass. What changed in the harness:
+
+- `config.json`: the new routes; `repoPathRoots` without the removed `cli/`, `registry/`, `spec/`, `conformance/` and `capabilities/`; `evalsResults: null`, because `evals/results/latest.json` is the retired pending matrix and results now come from the pre-registered rounds in the README.
+- `claims.json`: `percent-comparative` and `x-faster` are allowed inside an element with `data-claim-source` (then each number is checked against that source); `allow` backs two defaults quoted in the docs with the code that sets them.
+- `docs`: a glob or placeholder in a repo path (`ts/hkkit-cli-*.tgz`) is recognised and skipped.
+- Still skipped: the CLI sub-check (it reads the retired TypeScript CLI's `help --json`; the Rust `harnesskit` has no JSON help yet), the registry sub-check (no registry) and the features sub-check (the README has no "Not built yet" list).
+
+The sections below describe the earlier site and are kept as history.
+
 ## Status (2026-12-07)
 
 With the docs site in place, every check passes and none is skipped:

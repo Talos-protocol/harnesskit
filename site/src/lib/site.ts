@@ -19,16 +19,15 @@ export const site = {
   name: "HarnessKit",
   url: siteUrl(),
   description:
-    "Source-owned agent-harness components you copy into your repository: a durable runtime, four reference harnesses and the evals that check them. Early development.",
+    "The agent harness that gets Opus-level results from a suite of cheaper models: one engine for Claude Code, Codex, scripts and CI that briefs every agent, checks each result against real evidence and learns when a cheap model is enough. Apache-2.0, early development.",
   // NOTE: the repository is private today. It must be made public before
   // launch, or every GitHub and "Edit this page" link on the site will 404.
   github: "https://github.com/Talos-protocol/harnesskit",
   branch: "main",
   nav: [
-    { label: "Registry", href: "/registry" },
-    { label: "Harnesses", href: "/harnesses" },
-    { label: "Benchmarks", href: "/benchmarks" },
     { label: "Docs", href: "/docs" },
+    { label: "Kits", href: "/docs/kits" },
+    { label: "Benchmarks", href: "/benchmarks" },
     { label: "Pricing", href: "/pricing" },
   ],
 } as const;

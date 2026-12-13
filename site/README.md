@@ -1,6 +1,6 @@
 # HarnessKit — website
 
-The HarnessKit site: landing page, docs, guides, registry, harnesses, benchmarks and pricing. Next.js (App Router) + TypeScript + Tailwind CSS v4 + Motion + Lucide.
+The HarnessKit site: landing page, docs (the user guide), benchmarks and pricing. Next.js (App Router) + TypeScript + Tailwind CSS v4 + Motion + Lucide.
 
 ```bash
 pnpm install
@@ -13,29 +13,28 @@ pnpm verify       # build, crawl and check the site; see harness/README.md
 
 ## Data
 
-The site deploys with only `site/` as the project root, so pages never read `../` at build time. They import committed copies in `src/data/`, written by `scripts/sync-data.ts`:
+The site deploys with only `site/` as the project root, so pages never read `../` at build time. They import committed copies, written by `scripts/sync-data.ts`:
 
-| File | Source |
-|---|---|
-| `cli-help.json` | `node ../cli/src/index.ts help --json` |
-| `registry.json`, `registry-items.json` | `../registry/registry.json`, `../registry/items/*.json` |
-| `evals-latest.json` | `../evals/results/latest.json` |
-| `anthropic-capabilities.json` | `../capabilities/anthropic.json` |
+| Copy | Source | Used by |
+|---|---|---|
+| `src/data/guide.json` | `../docs/guide/*.md` | every `/docs` page |
+| `src/data/results.json` | the `## Results` section of `../README.md` | `/benchmarks` |
+| `public/results.svg` | `../docs/assets/results-dark.svg` | the results chart |
 
-Run `pnpm sync-data` after any of those change, and commit the result. `pnpm sync-data --check` and the harness's `docs` check fail when a copy is stale. `data-claim-source` attributes still name the repository paths (`evals/results/latest.json#/…`), because the harness runs inside the repository.
+Run `pnpm sync-data` after any of those change, and commit the result. `pnpm sync-data --check` and the harness's `docs` check fail when a copy is stale. Numbers on the home page and `/benchmarks` sit inside `data-claim-source="README.md"`, so `pnpm verify` checks each one against the README.
 
 ## Structure
 
-- `src/app/` — routes: `/`, `/docs/**`, `/registry`, `/harnesses`, `/benchmarks`, `/pricing`
-- `src/app/globals.css` — design tokens (dark default, light via `prefers-color-scheme`) and utilities
+- `src/app/` — routes: `/`, `/docs` and `/docs/[slug]` (one per guide page), `/benchmarks`, `/pricing`. Pages of the earlier product redirect to their replacements (`next.config.ts`).
+- `src/app/globals.css` — design tokens and utilities
 - `src/components/ui/` — shadcn-style primitives (button, copy command, section scaffolding, logo, crosshair)
-- `src/components/docs/` — docs layout (sidebar, "On this page", prev/next, edit link) and prose components (`CodeBlock`, `Planned`, `Claim`, …)
-- `src/components/evals/` — result tables rendered from `src/data/evals-latest.json`
-- `src/components/diagram/` — SVG diagram kit and the hero / harness diagrams
+- `src/components/docs/` — docs layout (sidebar, "On this page", prev/next, edit link), prose components, and `GuideDoc`
+- `src/components/diagram/` — SVG diagram kit and the hero diagram
 - `src/components/sections/` — landing page sections, header and footer
-- `src/lib/` — site config (`site.ts`), per-page metadata, docs navigation, and typed access to the synced data
+- `src/lib/markdown.tsx` — the Markdown renderer for the guide (the subset it uses, rendered with the prose components)
+- `src/lib/guide.ts`, `src/lib/docs-nav.ts` — guide pages, link mapping (`04-kits.md#…` → `/docs/kits#…`) and the sidebar order
 
-Docs pages are TSX. Each page passes its path, TOC and source file to `DocPage`; the sidebar order (and prev/next) comes from `src/lib/docs-nav.ts`.
+The docs are the user guide in `docs/guide/`: edit the Markdown there, then `pnpm sync-data`. A new guide page must also be added to a section in `src/lib/docs-nav.ts` (the build fails otherwise).
 
 ## Before launch
 

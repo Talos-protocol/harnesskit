@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { buttonVariants } from "@/components/ui/button";
@@ -21,7 +22,7 @@ export function Hero() {
         <Reveal>
           <p className="font-mono text-[11px] tracking-[0.18em] text-muted-foreground uppercase">
             <span aria-hidden className="text-subtle-foreground">[ </span>
-            Source-owned agent infrastructure
+            One harness for every agent and model
             <span aria-hidden className="text-subtle-foreground"> ]</span>
           </p>
         </Reveal>
@@ -31,35 +32,37 @@ export function Hero() {
             id="hero-title"
             className="mt-7 text-[2.75rem] leading-[1.02] font-semibold tracking-[-0.045em] text-balance sm:text-6xl md:text-[4.5rem]"
           >
-            The building blocks of reliable agents.
+            Opus-level results from a suite of cheaper models.
           </h1>
         </Reveal>
 
         <Reveal delay={0.12}>
           <p className="mx-auto mt-6 max-w-[34rem] text-[17px] leading-relaxed text-pretty text-muted-foreground">
-            Copy durable agent harnesses into your repository, run them, and measure them. A
-            provider-neutral protocol with an Anthropic adapter today, and every line yours to change.
+            HarnessKit gives every agent in your project the context it needs, checks each result
+            against real evidence, and learns from your project&apos;s record when a cheap model is enough
+            and when to bring in a stronger one. Claude Code, Codex, scripts and CI share one engine.
           </p>
         </Reveal>
 
         <Reveal delay={0.18} className="mt-9 flex w-full flex-col items-center gap-3 sm:w-auto sm:flex-row">
-          <a href="/registry" className={cn(buttonVariants({ size: "lg" }), "group w-full sm:w-auto")}>
-            Explore registry
+          <Link href="/docs/quickstart" className={cn(buttonVariants({ size: "lg" }), "group w-full sm:w-auto")}>
+            Get started
             <ArrowRight aria-hidden className="transition-transform duration-200 group-hover:translate-x-0.5" />
-          </a>
-          <a href="/docs" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "w-full sm:w-auto")}>
-            Read documentation
-          </a>
+          </Link>
+          <Link href="/benchmarks" className={cn(buttonVariants({ variant: "outline", size: "lg" }), "w-full sm:w-auto")}>
+            See the results
+          </Link>
         </Reveal>
 
         <Reveal delay={0.24} className="mt-5 flex w-full max-w-[21rem] flex-col items-center gap-2.5">
-          <CopyCommand command="harnesskit add coding-harness" className="w-full" />
+          <CopyCommand command="npm i -D @hkkit/cli" className="w-full" />
           <p className="font-mono text-[11px] leading-relaxed text-subtle-foreground">
-            Early development · not on npm yet
+            Python: <span className="text-muted-foreground">uv add --dev harnesskit-cli</span>
             <br />
-            <a href="/docs/installation" className="text-muted-foreground underline decoration-border-strong underline-offset-2 hover:text-foreground">
-              Install from a git checkout
-            </a>
+            Early development ·{" "}
+            <Link href="/docs/install" className="text-muted-foreground underline decoration-border-strong underline-offset-2 hover:text-foreground">
+              Install guide
+            </Link>
           </p>
         </Reveal>
       </div>
@@ -72,7 +75,7 @@ export function Hero() {
           <span>
             <span className="text-foreground">Fig. 01</span>
             <span aria-hidden> — </span>
-            <span className="max-sm:hidden">Anatomy of an </span>agent harness
+            <span className="max-sm:hidden">How </span>a task runs
           </span>
           <span className="flex items-center gap-4">
             <span className="flex items-center gap-2">

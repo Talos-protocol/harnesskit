@@ -1,65 +1,30 @@
-/** Docs sidebar, in reading order. Prev/next links follow this order. */
+/** Docs sidebar, in reading order: the user guide's pages. Prev/next links follow this order. */
+import { docHref, GUIDE } from "@/lib/guide";
+
 export type DocLink = { title: string; href: string };
 export type DocSection = { title: string; items: DocLink[] };
 
-export const DOCS_NAV: DocSection[] = [
-  {
-    title: "Getting started",
-    items: [
-      { title: "Introduction", href: "/docs" },
-      { title: "Installation", href: "/docs/installation" },
-      { title: "Quickstart", href: "/docs/quickstart" },
-      { title: "Status and roadmap", href: "/docs/status" },
-    ],
-  },
-  {
-    title: "Concepts",
-    items: [
-      { title: "Protocol", href: "/docs/concepts/protocol" },
-      { title: "Durable execution", href: "/docs/concepts/durable-execution" },
-      { title: "Sandbox and environments", href: "/docs/concepts/sandbox-and-environments" },
-      { title: "Tools, hooks and gates", href: "/docs/concepts/tools-hooks-and-gates" },
-      { title: "Models and adapters", href: "/docs/concepts/models-and-adapters" },
-      { title: "Memory", href: "/docs/concepts/memory" },
-    ],
-  },
-  {
-    title: "Agents",
-    items: [
-      { title: "Coding Agent", href: "/docs/agents/coding" },
-      { title: "Bug Triage", href: "/docs/agents/triage" },
-      { title: "Deep Research", href: "/docs/agents/research" },
-      { title: "Multi-Agent", href: "/docs/agents/multi-agent" },
-    ],
-  },
-  {
-    title: "Reference",
-    items: [
-      { title: "CLI", href: "/docs/cli" },
-      { title: "Registry", href: "/docs/registry" },
-      { title: "Evals", href: "/docs/evals" },
-    ],
-  },
-  {
-    title: "Guides",
-    items: [
-      { title: "All guides", href: "/docs/guides" },
-      { title: "Record and replay", href: "/docs/guides/record-and-replay" },
-      { title: "Crash and resume", href: "/docs/guides/crash-and-resume" },
-      { title: "Triage with observability", href: "/docs/guides/triage-with-observability" },
-      { title: "Customize a copied harness", href: "/docs/guides/customize-a-copied-harness" },
-      { title: "Write an eval task", href: "/docs/guides/write-an-eval-task" },
-      { title: "Run conformance", href: "/docs/guides/run-conformance" },
-    ],
-  },
-  {
-    title: "Project",
-    items: [
-      { title: "Contributing", href: "/docs/contributing" },
-      { title: "Security", href: "/docs/security" },
-    ],
-  },
+const SECTIONS: { title: string; slugs: string[] }[] = [
+  { title: "Getting started", slugs: ["", "install", "quickstart", "agents"] },
+  { title: "Using it", slugs: ["kits", "models", "teams", "skills", "memory-and-board", "hooks-and-policy"] },
+  { title: "Building on it", slugs: ["custom-kits", "from-code"] },
+  { title: "Reference", slugs: ["configuration", "commands", "runs", "troubleshooting"] },
 ];
+
+const titleOf = (slug: string) => {
+  const page = GUIDE.find((p) => p.slug === slug);
+  if (!page) throw new Error(`docs-nav: no guide page "${slug}" (run pnpm sync-data?)`);
+  return slug === "" ? "Introduction" : page.title;
+};
+
+export const DOCS_NAV: DocSection[] = SECTIONS.map((s) => ({
+  title: s.title,
+  items: s.slugs.map((slug) => ({ title: titleOf(slug), href: docHref(slug) })),
+}));
+
+const listed = new Set(SECTIONS.flatMap((s) => s.slugs));
+const missing = GUIDE.filter((p) => !listed.has(p.slug)).map((p) => p.file);
+if (missing.length) throw new Error(`docs-nav: guide pages not in the sidebar: ${missing.join(", ")}`);
 
 export const DOCS_FLAT: (DocLink & { section: string })[] = DOCS_NAV.flatMap((s) =>
   s.items.map((i) => ({ ...i, section: s.title })),

@@ -6,8 +6,8 @@ const GROUPS = [
   {
     title: "Product",
     links: [
-      ["Registry", "/registry"],
-      ["Harnesses", "/harnesses"],
+      ["The kits", "/docs/kits"],
+      ["Agents", "/docs/agents"],
       ["Benchmarks", "/benchmarks"],
       ["Pricing", "/pricing"],
     ],
@@ -16,17 +16,17 @@ const GROUPS = [
     title: "Resources",
     links: [
       ["Documentation", "/docs"],
-      ["Guides", "/docs/guides"],
-      ["CLI reference", "/docs/cli"],
-      ["Status and roadmap", "/docs/status"],
+      ["Quickstart", "/docs/quickstart"],
+      ["Command reference", "/docs/commands"],
+      ["Troubleshooting", "/docs/troubleshooting"],
     ],
   },
   {
     title: "Community",
     links: [
       ["GitHub", site.github],
-      ["Contributing", "/docs/contributing"],
-      ["Security", "/docs/security"],
+      ["Issues", `${site.github}/issues`],
+      ["License (Apache-2.0)", `${site.github}/blob/${site.branch}/LICENSE`],
     ],
   },
 ];
@@ -67,7 +67,7 @@ export function Footer() {
         <span>© 2026 HarnessKit</span>
         <span className="flex items-center gap-2">
           <span aria-hidden className="size-1.5 bg-terminal" />
-          Source-owned agent infrastructure
+          One harness for every agent and model
         </span>
       </div>
     </footer>

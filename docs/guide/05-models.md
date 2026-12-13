@@ -188,7 +188,7 @@ All of these are in `[models]` in `harnesskit.toml`. Most also have a flag on `h
 
 The costs HarnessKit prints are list-price equivalents of the tokens each session used, including reviews, second runs and consults. On a Claude Code subscription you aren't billed per token. The figures tell you which setup is cheaper.
 
-On 74 benchmark tasks, the conductor matched Opus alone (59.3 vs 60 solved) at 31% less cost. On coding alone, though, it reached 17.7 of 20 at Opus's price, where Opus alone solved all 20. The details are in the [README](../../README.md#results).
+On 74 benchmark tasks, the conductor matched Opus alone (59.3 vs 60 solved) at $0.103 a task against $0.149. On coding alone, though, it reached 17.7 of 20 at Opus's price, where Opus alone solved all 20. The details are in the [README](../../README.md#results).
 
 ### Ladders in teams and agent sessions
 
