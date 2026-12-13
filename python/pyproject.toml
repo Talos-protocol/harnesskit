@@ -37,10 +37,11 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-# The release workflow puts the engine binary into harnesskit/bin/ and the in-process module
-# next to the package before building each platform's wheel; neither is in git.
+# The release workflow puts the engine binary into harnesskit/bin/, the starter skills into
+# harnesskit/skills/ and the in-process module next to the package before building each
+# platform's wheel; none of them is in git.
 packages = ["src/harnesskit"]
-artifacts = ["src/harnesskit/bin/*", "src/harnesskit/hk_harness_native*"]
+artifacts = ["src/harnesskit/bin/*", "src/harnesskit/skills/**", "src/harnesskit/hk_harness_native*"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

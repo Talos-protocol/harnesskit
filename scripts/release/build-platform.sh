@@ -7,8 +7,11 @@
 # <platform> is Node's `${process.platform}-${process.arch}` (darwin-arm64, linux-x64, win32-x64…).
 # Writes, under out/:
 #   npm/engine-<platform>/   the @hkkit/engine-<platform> package, not packed: the
-#                            harnesskit binary, hk-engine and the in-process Node module
-#   wheels/                  the harnesskit-cli wheel for this platform (binary + in-process module)
+#                            harnesskit binary, hk-engine, the in-process Node module and the
+#                            starter skills
+#   wheels/                  the harnesskit-cli wheel for this platform (binary, in-process module
+#                            and starter skills)
+# The binary finds the starter skills (`init --starter-skills`) in a skills/ folder next to its bin/.
 # Used by .github/workflows/engine-release.yml on every platform, and by hand to check a release.
 set -euo pipefail
 
@@ -45,17 +48,18 @@ DIR=$OUT/npm/engine-$PLATFORM
 rm -rf "$DIR" && mkdir -p "$DIR/bin"
 cp "$REL/harnesskit$EXT" "$REL/hk-engine$EXT" "$DIR/bin/"
 cp "$REL/$NODE_LIB" "$DIR/bin/harnesskit.node"
+cp -R skills "$DIR/skills"
 cp LICENSE "$DIR/"
 cat > "$DIR/package.json" <<JSON
 {
   "name": "@hkkit/engine-$PLATFORM",
   "version": "$VERSION",
-  "description": "HarnessKit for $PLATFORM: the harnesskit binary, its in-process Node module and hk-engine. Installed by @hkkit/cli.",
+  "description": "HarnessKit for $PLATFORM: the harnesskit binary, its in-process Node module, hk-engine and the starter skills. Installed by @hkkit/cli.",
   "license": "Apache-2.0",
   "repository": { "type": "git", "url": "git+https://github.com/Talos-protocol/harnesskit.git" },
   "os": ["$OS"],
   "cpu": ["$ARCH"],
-  "files": ["bin", "LICENSE"],
+  "files": ["bin", "skills", "LICENSE"],
   "publishConfig": { "access": "public" }
 }
 JSON
@@ -66,14 +70,15 @@ The HarnessKit engine for $PLATFORM. Install [\`@hkkit/cli\`](https://www.npmjs.
 MD
 
 echo "== wheel harnesskit-cli ($WHEEL_TAG)"
-rm -rf python/src/harnesskit/bin python/dist
+rm -rf python/src/harnesskit/bin python/src/harnesskit/skills python/dist
 mkdir -p python/src/harnesskit/bin "$OUT/wheels"
 cp "$REL/harnesskit$EXT" python/src/harnesskit/bin/
+cp -R skills python/src/harnesskit/skills
 rm -f python/src/harnesskit/hk_harness_native*
 cp "$REL/$PY_LIB" "python/src/harnesskit/$PY_OUT"
 "$PYTHON" -m pip install -q build wheel
 (cd python && "$PYTHON" -m build --wheel --outdir dist)
 "$PYTHON" -m wheel tags --remove --python-tag cp311 --abi-tag abi3 --platform-tag "$WHEEL_TAG" python/dist/*.whl
 mv python/dist/*.whl "$OUT/wheels/"
-rm -rf python/src/harnesskit/bin python/dist
+rm -rf python/src/harnesskit/bin python/src/harnesskit/skills python/dist
 ls -l "$DIR/bin" "$OUT/wheels"

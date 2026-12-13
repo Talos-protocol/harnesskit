@@ -20,6 +20,7 @@ ts/src/harness/native/*.node
 
 # Built into the packages by the release workflow
 python/src/harnesskit/bin/
+python/src/harnesskit/skills/
 ts/dist/
 
 # Raw eval run state (per-trial shards, conductor experience stores); each round's results.json,

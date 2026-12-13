@@ -26,7 +26,9 @@ git init -q && git config user.email ci@harnesskit.invalid && git config user.na
 echo '{ "name": "verify", "version": "1.0.0", "private": true, "type": "module" }' > package.json
 npm install --no-audit --no-fund --save-dev "$PKGS/hkkit-engine-$PLATFORM-$VERSION.tgz" "$PKGS/hkkit-cli-$VERSION.tgz"
 npx --no-install harnesskit --version | grep -qx "harnesskit $VERSION" || fail "npx harnesskit --version"
-npx --no-install harnesskit init --agent claude-code --agent codex
+npx --no-install harnesskit init --agent claude-code --agent codex --starter-skills
+test -f .harness/skills/smallest-change/SKILL.md || fail "init --starter-skills did not copy the starter skills"
+npx --no-install harnesskit skills list | grep -q smallest-change || fail "skills list"
 grep -q '"npx"' .mcp.json || fail ".mcp.json does not start harnesskit with npx"
 grep -q 'harnesskit' .mcp.json || fail ".mcp.json has no harnesskit server"
 npx --no-install harnesskit doctor
@@ -51,7 +53,8 @@ mkdir -p "$Q" && cd "$Q"
 git init -q
 "$WORK/$VBIN/harnesskit" --version | grep -qx "harnesskit $VERSION" || fail "harnesskit --version from the wheel"
 "$WORK/$VPY" -m harnesskit --version | grep -qx "harnesskit $VERSION" || fail "python -m harnesskit"
-"$WORK/$VBIN/harnesskit" init --agent claude-code > /dev/null
+"$WORK/$VBIN/harnesskit" init --agent claude-code --starter-skills > /dev/null
+test -f .harness/skills/smallest-change/SKILL.md || fail "init --starter-skills did not copy the starter skills (wheel)"
 "$WORK/$VBIN/harnesskit" doctor
 "$WORK/$VPY" -c 'import harnesskit; assert harnesskit.native_available(), "the in-process module did not load"; print("python client: native", harnesskit.native_available())'
 echo "OK: npm and Python packages $VERSION install and run on $PLATFORM"
