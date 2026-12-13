@@ -27,6 +27,22 @@ the import name are `harnesskit`. To try it without adding it to a project: `uvx
 compiled skills (Claude Code, Codex, Cursor, Copilot, Antigravity, Devin). Open your agent in the
 project and give it a task; it calls `hk_start`. `harnesskit uninstall` removes what `init` wrote.
 
+## The user guide
+
+Everything, step by step: **[the HarnessKit user guide](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/README.md)**.
+
+| | |
+|---|---|
+| [Quickstart](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/02-quickstart.md) | A bug fixed under the harness in five minutes |
+| [Agents](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/03-agents.md) | Claude Code, Codex, Cursor, Copilot, Antigravity, Devin: what each gets |
+| [The kits](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/04-kits.md) | `solve`, `locate`, `answer`, `analyze`, `plan`, `bare`: when to use each |
+| [Models and the ladder](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/05-models.md) | Every provider; cheap models first, stronger ones only when needed |
+| [Teams](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/06-teams.md) | A big change split across agents, merged safely |
+| [Skills](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/07-skills.md), [Memory](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/08-memory-and-board.md), [Hooks and policy](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/09-hooks-and-policy.md) | Teach, share and guard every agent in the project |
+| [Your own kit](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/10-custom-kits.md) | Support replies, data jobs, games: a JSON spec |
+| [From code](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/11-from-code.md) | The Python and TypeScript clients |
+| [Configuration](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/12-configuration.md), [Commands](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/13-commands.md), [Troubleshooting](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/15-troubleshooting.md) | Reference |
+
 ## From Python
 
 ```python
@@ -48,7 +64,7 @@ The engine runs in process (PyO3) when its module loads, and as a child process 
 
 ```bash
 harnesskit run --agent claude-code --task "total() ignores the quantity; fix it"
-harnesskit run --issue acme/shop#12
+harnesskit run --agent claude-code --issue acme/shop#12
 harnesskit runs            # recorded runs; `runs replay <id>` re-runs one without a model
 harnesskit models          # what the conductor has learned, per kind of task
 harnesskit memory review   # notes agents proposed, for a person to accept or reject
