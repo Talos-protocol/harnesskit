@@ -65,9 +65,9 @@ export function Nav({ current }: { current?: string }) {
           >
             <GitHubIcon className="size-[18px]" />
           </a>
-          <a href="/docs/quickstart" className={cn(buttonVariants({ size: "sm" }), "hidden sm:inline-flex")}>
+          <Link href="/docs/quickstart" className={cn(buttonVariants({ size: "sm" }), "hidden sm:inline-flex")}>
             Get started
-          </a>
+          </Link>
           <button
             ref={toggleRef}
             type="button"
@@ -104,13 +104,13 @@ export function Nav({ current }: { current?: string }) {
             </li>
           ))}
           <li className="py-3 sm:hidden">
-            <a
+            <Link
               href="/docs/quickstart"
               onClick={() => setOpen(false)}
               className={cn(buttonVariants(), "w-full")}
             >
               Get started
-            </a>
+            </Link>
           </li>
         </ul>
       </div>

@@ -152,7 +152,8 @@ export function docsCheck(ctx: Context): Finding[] {
 
   // 2. Repo paths mentioned anywhere (text, code, GitHub links) must exist.
   const roots = ctx.config.repoPathRoots.map((r) => r.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
-  const pathRe = new RegExp(`(?<![\\w./@:~-])((?:${roots})/[\\w.\\-/]*[\\w-])`, "g");
+  // `*` and `<…>` are matched so a glob or a placeholder (`ts/hkkit-cli-*.tgz`) is recognised and skipped.
+  const pathRe = new RegExp(`(?<![\\w./@:~-])((?:${roots})/[\\w.\\-/*<>]*[\\w*>-])`, "g");
   const seenPath = new Set<string>();
   const reportPath = (rel: string, page: string, selector: string, context: string) => {
     const clean = rel.replace(/\/+$/, "");

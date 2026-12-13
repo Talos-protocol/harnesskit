@@ -130,5 +130,7 @@ jobs:
         with:
           node-version: 24
       - run: cd site && pnpm install --frozen-lockfile
+      # The docs are docs/guide and the results are the README's: the site's copies must be current.
+      - run: cd site && pnpm sync-data --check
       - run: cd site && pnpm lint
       - run: cd site && pnpm build

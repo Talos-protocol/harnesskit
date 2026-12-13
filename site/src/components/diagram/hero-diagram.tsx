@@ -8,12 +8,12 @@ type Box = { x: number; y: number; w: number; h: number };
 type ModuleId = "route" | "context" | "loop" | "memory" | "tool" | "verify";
 
 const MODULES: Record<ModuleId, { idx: string; label: string; file: string; led: number }> = {
-  route: { idx: "01", label: "Model adapter", file: "adapters/", led: 0.4 },
-  context: { idx: "02", label: "Phase + case file", file: "common.ts", led: 0.4 },
-  loop: { idx: "03", label: "Agent loop", file: "loop.ts", led: 1.6 },
-  memory: { idx: "04", label: "Durable journal", file: "durable/", led: 2.6 },
-  tool: { idx: "05", label: "Tools + hooks", file: "tools/", led: 3.1 },
-  verify: { idx: "06", label: "Ground-truth gates", file: "gates", led: 4.1 },
+  route: { idx: "01", label: "Model ladder", file: "haiku → opus", led: 0.4 },
+  context: { idx: "02", label: "Brief", file: "hk_start", led: 0.4 },
+  loop: { idx: "03", label: "Agent loop", file: "any agent", led: 1.6 },
+  memory: { idx: "04", label: "Journal + record", file: "replay", led: 2.6 },
+  tool: { idx: "05", label: "Tools + policy", file: "hooks", led: 3.1 },
+  verify: { idx: "06", label: "Evidence checks", file: "proof", led: 4.1 },
 };
 
 type Layout = {
@@ -41,12 +41,12 @@ const WIDE: Layout = {
   edges: [
     { d: "M520 14V132", pulse: 0, label: [530, 26, "task.input"] },
     { d: "M240 96H325V176H410", pulse: 0.7, label: [250, 88, "model.call"] },
-    { d: "M240 304H325V224H410", pulse: 0.7, label: [250, 296, "context"] },
+    { d: "M240 304H325V224H410", pulse: 0.7, label: [250, 296, "brief"] },
     { d: "M520 268V320", pulse: 1.6, label: [530, 298, "append / replay"] },
     { d: "M630 176H715V96H800", pulse: 2.1, label: [724, 88, "tool_call"] },
     { d: "M900 128V272", pulse: 3.0, label: [910, 204, "observation"] },
     { d: "M630 224H715V304H800", pulse: 3.0, label: [724, 296, "submission"] },
-    { d: "M420 352H140V336", dashed: true, label: [338, 346, "rebuild"] },
+    { d: "M420 352H140V336", dashed: true, label: [338, 346, "learn"] },
   ],
   loopInner: { tokensY: 214, d: "M590 228V248H450V228" },
   result: { d: "M900 336V392", label: [910, 384] },
@@ -129,7 +129,7 @@ function Variant({ layout, className }: { layout: Layout; className: string }) {
     <Diagram
       viewBox={layout.viewBox}
       className={className}
-      title="Harness architecture: a task enters the agent loop, which calls the model through an adapter, works from the phase context and case file, journals every activity durably, calls tools behind hooks, and passes each submission through ground-truth gates."
+      title="How HarnessKit works: a task enters the agent loop with a brief of the code, skills and memory it needs; the conductor picks the cheapest model on the ladder that the record says is enough; every tool call goes through the sandbox and the project's policy; every step is journaled; and each result is checked against real evidence before it is accepted, with the outcome recorded so the conductor learns."
     >
       {layout.edges.map((e) => (
         <Edge key={e.d} d={e.d} dashed={e.dashed} />

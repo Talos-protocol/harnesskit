@@ -1,16 +1,16 @@
 import type { Metadata } from "next";
-import { Benchmarks } from "@/components/sections/benchmarks";
-import { DeveloperExperience } from "@/components/sections/developer-experience";
+import { Agents } from "@/components/sections/agents";
 import { FinalCta } from "@/components/sections/final-cta";
-import { Harnesses } from "@/components/sections/harnesses";
 import { Hero } from "@/components/sections/hero";
+import { HowItWorks } from "@/components/sections/how-it-works";
+import { Kits } from "@/components/sections/kits";
 import { OpenSource } from "@/components/sections/open-source";
-import { Primitives } from "@/components/sections/primitives";
 import { Principles } from "@/components/sections/principles";
+import { Results } from "@/components/sections/results";
 import { SiteShell } from "@/components/site/site-shell";
 import { site } from "@/lib/site";
 
-const TITLE = "HarnessKit — The building blocks of reliable agents";
+const TITLE = "HarnessKit — Opus-level results from a suite of cheaper models";
 
 export const metadata: Metadata = {
   title: { absolute: TITLE },
@@ -25,10 +25,10 @@ export default function Home() {
       <main id="main" className="frame md:border-x md:border-border">
         <Hero />
         <Principles />
-        <Primitives />
-        <Harnesses />
-        <DeveloperExperience />
-        <Benchmarks />
+        <HowItWorks />
+        <Kits />
+        <Agents />
+        <Results />
         <OpenSource />
         <FinalCta />
       </main>

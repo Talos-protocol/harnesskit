@@ -134,6 +134,8 @@ export interface HarnessConfig {
   placeholderHrefs: string[];
   widths: number[];
   benchmarkPages: string[];
+  /** The results file whose pending entries benchmark pages must show; null for none. */
+  evalsResults?: string | null;
   repoPathRoots: string[];
   /**
    * Documented build-output directories (e.g. `registry/r`). A missing repo
