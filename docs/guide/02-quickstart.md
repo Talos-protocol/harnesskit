@@ -30,7 +30,7 @@ npx harnesskit init --agent claude-code --starter-skills
 npx harnesskit doctor
 ```
 
-`init` writes `harnesskit.toml` and the Claude Code files (`.mcp.json` and `.claude/settings.json`). `--starter-skills` copies nine short skills into `.harness/skills/`, for example *reproduce before fixing* and *smallest change*. `doctor` should report everything `ok` or `note`.
+`init` writes `harnesskit.toml` and the Claude Code files (`.mcp.json` and `.claude/settings.json`). `--starter-skills` copies ten short skills into `.harness/skills/`, for example *reproduce before fixing* and *smallest change*. `doctor` should report everything `ok` or `note`.
 
 Commit what `init` wrote, so teammates and CI get the same setup. Its `.gitignore` entries already keep the local state out (`.harness/memory`, `.harness/runs` and so on):
 

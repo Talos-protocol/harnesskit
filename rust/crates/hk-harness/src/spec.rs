@@ -55,7 +55,7 @@ pub struct EnvSpec {
     pub sandbox: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct CommandTool {
     pub name: String,
@@ -69,7 +69,7 @@ pub struct CommandTool {
     pub timeout_s: u64,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 #[serde(deny_unknown_fields)]
 pub struct CommandCheck {
     pub id: String,
@@ -189,6 +189,14 @@ struct CommandTools {
     tools: Vec<CommandTool>,
 }
 
+/// Set while `harnesskit kit check` tries a kit out: its commands then see `HK_DRY_RUN=1`, so a
+/// script that acts on the world (sends, pays, posts) can leave the world alone.
+static DRY_RUN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_dry_run(on: bool) {
+    DRY_RUN.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
 fn run_command(
     root: &Path,
     spec_dir: &Path,
@@ -197,17 +205,97 @@ fn run_command(
     timeout_s: u64,
 ) -> crate::exec::ExecResult {
     let input = stdin.to_string();
-    run_shell_with_input(
-        root,
-        command,
-        &input,
-        timeout_s,
-        &[
-            ("HK_ROOT", &root.to_string_lossy()),
-            ("HK_SPEC_DIR", &spec_dir.to_string_lossy()),
-            ("HK_ARGS", &input),
-        ],
-    )
+    let (root_s, dir_s) = (root.to_string_lossy(), spec_dir.to_string_lossy());
+    let mut env: Vec<(&str, &str)> = vec![
+        ("HK_ROOT", &root_s),
+        ("HK_SPEC_DIR", &dir_s),
+        ("HK_ARGS", &input),
+    ];
+    if DRY_RUN.load(std::sync::atomic::Ordering::Relaxed) {
+        env.push(("HK_DRY_RUN", "1"));
+    }
+    run_shell_with_input(root, command, &input, timeout_s, &env)
+}
+
+/// Run one of a spec's tools the way a run would.
+pub fn tool_output(root: &Path, spec_dir: &Path, t: &CommandTool, input: &Value) -> ToolOutput {
+    let name = &t.name;
+    let r = run_command(root, spec_dir, &t.command, input, t.timeout_s);
+    if r.timed_out {
+        return ToolOutput::err(format!(
+            "{name} did not finish within {} seconds.",
+            t.timeout_s
+        ));
+    }
+    if r.code == Some(0) {
+        ToolOutput::ok(if r.stdout.trim().is_empty() {
+            "(no output)".to_string()
+        } else {
+            r.stdout.trim_end().to_string()
+        })
+    } else {
+        ToolOutput::err(format!(
+            "{name} failed (exit {}):\n{}",
+            r.code
+                .map(|c| c.to_string())
+                .unwrap_or_else(|| "signal".into()),
+            r.combined().trim_end()
+        ))
+    }
+}
+
+/// Run one of a spec's checks on a submission the way a run would.
+pub fn check_verdict(root: &Path, spec_dir: &Path, c: &CommandCheck, sub: &Value) -> Verdict {
+    let res = run_command(root, spec_dir, &c.command, sub, c.timeout_s);
+    if res.timed_out {
+        return Verdict::inconclusive(
+            "timeout",
+            format!("did not finish within {} seconds", c.timeout_s),
+        );
+    }
+    match res.code {
+        Some(0) => Verdict::Pass {
+            note: res.stdout.trim().chars().take(200).collect(),
+        },
+        Some(2) | Some(126) | Some(127) | None => Verdict::inconclusive(
+            "could_not_run",
+            res.combined().trim().chars().take(400).collect::<String>(),
+        ),
+        Some(_) => {
+            let feedback = if res.stdout.trim().is_empty() {
+                res.stderr.trim().to_string()
+            } else {
+                res.stdout.trim().to_string()
+            };
+            let feedback = if feedback.is_empty() {
+                format!("The check `{}` failed.", c.id)
+            } else {
+                feedback
+            };
+            Verdict::Fail {
+                hard: c.hard,
+                kind: c.kind.clone().unwrap_or_else(|| "failed".into()),
+                feedback,
+            }
+        }
+    }
+}
+
+/// Run a spec's fingerprint command on a submission.
+pub fn fingerprint_output(
+    root: &Path,
+    spec_dir: &Path,
+    command: &str,
+    sub: &Value,
+) -> Result<String, String> {
+    let r = run_command(root, spec_dir, command, sub, 60);
+    if r.ok() && !r.stdout.trim().is_empty() {
+        Ok(r.stdout.trim().to_string())
+    } else if r.ok() {
+        Err("it printed nothing".into())
+    } else {
+        Err(r.combined().trim().chars().take(300).collect())
+    }
 }
 
 impl ToolSet for CommandTools {
@@ -228,28 +316,7 @@ impl ToolSet for CommandTools {
         let Some(t) = self.tools.iter().find(|t| t.name == name) else {
             return ToolOutput::err(format!("Unknown tool: {name}"));
         };
-        let r = run_command(&self.root, &self.spec_dir, &t.command, input, t.timeout_s);
-        if r.timed_out {
-            return ToolOutput::err(format!(
-                "{name} did not finish within {} seconds.",
-                t.timeout_s
-            ));
-        }
-        if r.code == Some(0) {
-            ToolOutput::ok(if r.stdout.trim().is_empty() {
-                "(no output)".to_string()
-            } else {
-                r.stdout.trim_end().to_string()
-            })
-        } else {
-            ToolOutput::err(format!(
-                "{name} failed (exit {}):\n{}",
-                r.code
-                    .map(|c| c.to_string())
-                    .unwrap_or_else(|| "signal".into()),
-                r.combined().trim_end()
-            ))
-        }
+        tool_output(&self.root, &self.spec_dir, t, input)
     }
 }
 
@@ -421,42 +488,9 @@ pub fn build(
             h.proof.push(c.id.clone());
         }
         let (r, d) = (root.clone(), spec_dir.clone());
-        let kind = c.kind.clone().unwrap_or_else(|| "failed".into());
         h.checks
             .push(Box::new(FnCheck::new(&c.id.clone(), move |sub| {
-                let res = run_command(&r, &d, &c.command, sub, c.timeout_s);
-                if res.timed_out {
-                    return Verdict::inconclusive(
-                        "timeout",
-                        format!("did not finish within {} seconds", c.timeout_s),
-                    );
-                }
-                match res.code {
-                    Some(0) => Verdict::Pass {
-                        note: res.stdout.trim().chars().take(200).collect(),
-                    },
-                    Some(2) | Some(126) | Some(127) | None => Verdict::inconclusive(
-                        "could_not_run",
-                        res.combined().trim().chars().take(400).collect::<String>(),
-                    ),
-                    Some(_) => {
-                        let feedback = if res.stdout.trim().is_empty() {
-                            res.stderr.trim().to_string()
-                        } else {
-                            res.stdout.trim().to_string()
-                        };
-                        let feedback = if feedback.is_empty() {
-                            format!("The check `{}` failed.", c.id)
-                        } else {
-                            feedback
-                        };
-                        Verdict::Fail {
-                            hard: c.hard,
-                            kind: kind.clone(),
-                            feedback,
-                        }
-                    }
-                }
+                check_verdict(&r, &d, &c, sub)
             })));
     }
     h.advisory.extend(spec.advisory);

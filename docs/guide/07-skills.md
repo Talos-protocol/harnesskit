@@ -19,6 +19,7 @@ npx harnesskit init --starter-skills         # copies them into .harness/skills/
 | `working-with-other-agents` | all | Use the shared memory and the board |
 | `verify-before-submit` | all | Check the result against the task before submitting |
 | `writing-skills` | all | Write or improve a skill for this project |
+| `building-kits` | all | Build a kit for someone's own kind of work: interview, write, prove with `kit check` |
 
 ## Write your own
 

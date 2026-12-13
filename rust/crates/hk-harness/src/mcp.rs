@@ -459,6 +459,7 @@ pub fn serve(o: McpOptions, input: impl BufRead, mut output: impl Write) -> Resu
         plan: false,
         review: false,
         sandbox,
+        host_mode: true,
     };
     let (owner, agent_label) = agent_identity("agent", None);
     let mut a = assemble(

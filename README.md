@@ -114,7 +114,7 @@ scripts/release/pack.sh && scripts/release/verify.sh python3.11
 
 </details>
 
-New here? **[The user guide](docs/guide/README.md)** walks through everything: [a five-minute quickstart](docs/guide/02-quickstart.md), [each agent](docs/guide/03-agents.md), [the kits](docs/guide/04-kits.md), [models](docs/guide/05-models.md), [teams](docs/guide/06-teams.md), [skills](docs/guide/07-skills.md), [memory](docs/guide/08-memory-and-board.md), [hooks](docs/guide/09-hooks-and-policy.md), [your own kit](docs/guide/10-custom-kits.md), [code](docs/guide/11-from-code.md), and [every setting](docs/guide/12-configuration.md) and [command](docs/guide/13-commands.md).
+New here? **[The user guide](docs/guide/README.md)** walks through everything: [a five-minute quickstart](docs/guide/02-quickstart.md), [each agent](docs/guide/03-agents.md), [the kits](docs/guide/04-kits.md), [models](docs/guide/05-models.md), [teams](docs/guide/06-teams.md), [skills](docs/guide/07-skills.md), [memory](docs/guide/08-memory-and-board.md), [hooks](docs/guide/09-hooks-and-policy.md), [your own kit](docs/guide/10-custom-kits.md), [code](docs/guide/15-from-code.md), and [every setting](docs/guide/16-configuration.md) and [command](docs/guide/17-commands.md).
 
 Open your agent in the project and give it a task. It calls `hk_start` and gets back:
 - the code or data the task needs;
@@ -150,6 +150,10 @@ npx harnesskit run --agent claude-code --issue acme/shop#12
 
 # A team: a plan, git worktrees and a merge queue
 npx harnesskit team --agent claude-code --task "store money as integer cents"
+
+# A kit for your own kind of work: it interviews you, writes the kit, and proves it
+npx harnesskit build "Answer refund requests: look the order up, decide within policy, send the reply"
+npx harnesskit kit check .harness/kits/refund-replies/kit.json     # prove a kit works, without a model
 
 npx harnesskit models          # what the conductor has learned, per kind of task
 npx harnesskit runs            # recorded runs; `runs replay <id>` re-runs one without a model
@@ -197,6 +201,8 @@ Details: [the conductor (doc 28)](docs/design/28-conductor.md).
 | | |
 |---|---|
 | **Harnesses** ([guide](docs/guide/04-kits.md)) | Presets: `solve` (code), `locate` (triage), `answer` (questions over documents), `analyze` (CSV and SQLite), `plan` (the team planner) and `bare`. Or a JSON spec whose tools, checks and landing step are commands in any language. |
+| **The builder** ([guide](docs/guide/11-build-a-kit.md)) | `harnesskit build` is a kit that builds kits. It reads the project, asks you what it can't work out, shows you the design, writes the kit, and proves it. It may not assume: every decision names its source (an answer you gave, a file, or your own words), and that is checked. |
+| **Kit tests** ([guide](docs/guide/12-test-a-kit.md)) | `harnesskit kit check` proves a kit without a model: each check passes a right sample and fails a wrong one, each tool answers, and a scripted task runs through it. Nothing real happens: scripts see `HK_DRY_RUN=1`, and landing that can't be undone is never tried. |
 | **Two ways to drive it** | *Embedded*: the engine runs the loop with any model (`anthropic:…`, any OpenAI-compatible endpoint, or a function you write). *Host mode*: an agent with its own loop drives it through `harnesskit mcp`. |
 | **Conductor** | Learned start tier, checks and escalation; agreement checks and reviews; audits; lessons; retry with advice; `consult` (a cheap session asks the strongest model and keeps the task); shadow mode; decision replay. |
 | **Checks** | Hard checks block only on objective evidence. Soft checks advise. Every result is labeled verified, partial, unverified or rejected, and a run never ends empty-handed when a result exists. |
@@ -319,7 +325,7 @@ make package    # the npm package and a wheel for this machine
 
 | Doc | Topic |
 |---|---|
-| **[User guide](docs/guide/README.md)** | **How to use everything: install, agents, kits, models, teams, skills, memory, hooks, custom kits, code, configuration, commands, troubleshooting** |
+| **[User guide](docs/guide/README.md)** | **How to use everything: install, agents, kits, models, teams, skills, memory, hooks, having a kit built for you, testing and using it, a cookbook of complete kits, code, configuration, commands, troubleshooting. Also offline: `harnesskit guide`** |
 | [25 · The harness engine](docs/design/25-harness-engine.md) | The engine and its loop |
 | [26 · Across languages](docs/design/26-engine-across-languages.md) | One engine for Rust, Python and TypeScript |
 | [27 · One engine](docs/design/27-one-engine.md) | Project config, skills, hooks, shared memory, team |

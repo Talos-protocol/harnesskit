@@ -36,12 +36,13 @@ Everything, step by step: **[the HarnessKit user guide](https://github.com/Talos
 | [Quickstart](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/02-quickstart.md) | A bug fixed under the harness in five minutes |
 | [Agents](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/03-agents.md) | Claude Code, Codex, Cursor, Copilot, Antigravity, Devin: what each gets |
 | [The kits](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/04-kits.md) | `solve`, `locate`, `answer`, `analyze`, `plan`, `bare`: when to use each |
+| [Have a kit built for you](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/11-build-a-kit.md), [test it](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/12-test-a-kit.md), [use it](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/13-use-your-kit.md), [cookbook](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/14-kit-cookbook.md) | `harnesskit build` interviews you and writes a proven kit for your own kind of work |
 | [Models and the ladder](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/05-models.md) | Every provider; cheap models first, stronger ones only when needed |
 | [Teams](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/06-teams.md) | A big change split across agents, merged safely |
 | [Skills](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/07-skills.md), [Memory](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/08-memory-and-board.md), [Hooks and policy](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/09-hooks-and-policy.md) | Teach, share and guard every agent in the project |
 | [Your own kit](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/10-custom-kits.md) | Support replies, data jobs, games: a JSON spec |
-| [From code](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/11-from-code.md) | The Python and TypeScript clients |
-| [Configuration](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/12-configuration.md), [Commands](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/13-commands.md), [Troubleshooting](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/15-troubleshooting.md) | Reference |
+| [From code](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/15-from-code.md) | The Python and TypeScript clients |
+| [Configuration](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/16-configuration.md), [Commands](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/17-commands.md), [Troubleshooting](https://github.com/Talos-protocol/harnesskit/blob/main/docs/guide/19-troubleshooting.md) | Reference |
 
 ## From Python
 

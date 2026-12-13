@@ -112,4 +112,4 @@ scripts/release/pack.sh && scripts/release/verify.sh python3.11
 | `npx harnesskit` runs something that isn't HarnessKit | `@hkkit/cli` isn't installed in this folder, so npx fetched the unrelated `harnesskit` package. Install `@hkkit/cli`, or use `npx --no-install harnesskit`. |
 | Python: `the in-process engine is not in this install` | You asked for `transport="native"` but installed without the native module, for example from source. Install a wheel, or leave `transport` unset: the client then runs `harnesskit serve` as a child process instead. |
 
-More in [Troubleshooting](15-troubleshooting.md).
+More in [Troubleshooting](19-troubleshooting.md).

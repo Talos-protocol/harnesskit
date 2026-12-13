@@ -1,4 +1,4 @@
-# 12 · Configuration reference
+# 16 · Configuration reference
 
 Everything is in one file, `harnesskit.toml`, at the project root. Every entry point reads it:
 - the command line;
@@ -15,7 +15,7 @@ Everything is in one file, `harnesskit.toml`, at the project root. Every entry p
 
 | Key | Default | Meaning |
 |---|---|---|
-| `default` | `"solve"` | The kit used when none is named: `solve`, `locate`, `answer`, `analyze`, `bare`, `team`, or a spec file path. |
+| `default` | `"solve"` | The kit used when none is named: `solve`, `locate`, `answer`, `analyze`, `bare`, `team`, or a spec file path such as `.harness/kits/refunds/kit.json` (see [Use your kit](13-use-your-kit.md#in-your-agent-every-session)). |
 | `model` | none | The model for `harnesskit run` (embedded), `team` and code, as `provider:model`. See [Models](05-models.md). |
 | `advisor` | none | A stronger model consulted when a run is stuck. |
 | `plan` | `false` | The advisor writes a plan before the first step. |
@@ -134,12 +134,14 @@ Keys come from the environment: `BRAVE_API_KEY`, `TAVILY_API_KEY` or `EXA_API_KE
 | `HARNESSKIT_LAUNCHER` | How agents start `harnesskit` (set by the wrappers; see [Install](01-install.md#how-agents-start-it-the-launcher)) |
 | `HARNESSKIT_STARTER_SKILLS` | Where `init --starter-skills` copies from |
 | `HK_AGENT_OWNER` | This agent's name on the board |
+| `HK_ASK` | Who answers the builder's questions: `terminal`, `stdin` (one answer per line), `host` (an agent relays them) or `nobody` (they are recorded as open). Default: worked out from where it runs. |
 | `HK_HARNESS_TRANSPORT` | `native` or `process` for the Python and TypeScript clients |
 | `RUST_BACKTRACE=1` | A backtrace with an internal error report |
 
 Set by HarnessKit for your commands:
 - `HK_ROOT` and `HK_SPEC_DIR` for spec commands;
 - `HK_ARGS` for spec tools;
+- `HK_DRY_RUN=1` for every spec command while `kit check` tries a kit: act on nothing real;
 - `HK_EVENT`, `HK_RUN_ID` and `HK_ROOT` for hooks;
 - `HK_ESCALATED` for ladder tiers.
 
@@ -149,6 +151,8 @@ Set by HarnessKit for your commands:
 harnesskit.toml            the config (in git)
 .harness/skills/           the project's skills (in git)
 .harness/hooks/            hook scripts (in git)
+.harness/kits/<name>/      your own kits: spec, scripts, samples (in git)
+.harness/build/            a kit interview in progress (ignored)
 .harness/memory/           shared memory and the board (ignored)
 .harness/runs/<id>/        each run's journal, launch, result (ignored)
 .harness/ladders/          ladder records (ignored)

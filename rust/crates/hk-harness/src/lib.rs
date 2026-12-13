@@ -5,6 +5,7 @@
 //! commands in any language. The `hk-harness` binary runs any of them on a task.
 
 pub mod board;
+pub mod builder;
 pub mod cli;
 pub mod conductor;
 pub mod config;
@@ -12,9 +13,11 @@ pub mod corpus;
 pub mod data;
 pub mod exec;
 pub mod github;
+pub mod guide;
 pub mod hookcmd;
 pub mod host;
 pub mod install;
+pub mod kit;
 pub mod ladder;
 pub mod launch;
 pub mod lessons;

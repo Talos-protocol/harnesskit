@@ -72,7 +72,7 @@ Override per run with `harnesskit run --memory run`, or from code with `memory="
 
 **Sharing across projects.** Point several projects' `path` at one folder, for example `path = "../.shared-harness-memory"`. They then share one store and one board.
 
-**From code,** you can keep memory in your own store instead: `memory_store(recall, remember)` in Python or `memoryStore(...)` in TypeScript. See [From code](11-from-code.md).
+**From code,** you can keep memory in your own store instead: `memory_store(recall, remember)` in Python or `memoryStore(...)` in TypeScript. See [From code](15-from-code.md).
 
 ## The board
 
