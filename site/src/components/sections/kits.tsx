@@ -42,11 +42,11 @@ const KITS = [
     command: 'npx harnesskit team --agent claude-code --task "…"',
   },
   {
-    name: "your own",
-    kind: "any work",
-    body: "Support replies, data jobs, media, games: a JSON spec whose tools, checks and landing step are commands in any language, with proof checks and irreversible actions.",
-    checks: ["proof", "fingerprint", "irreversible"],
-    command: "npx harnesskit run --harness refund.json --agent claude-code --task \"…\"",
+    name: "build",
+    kind: "your own work",
+    body: "Describe the work in your words. The builder reads the project, asks what it can't work out, shows you the design, then writes the kit and proves it: every check passes a right result and fails a wrong one.",
+    checks: ["interview.settled", "kit.proven"],
+    command: 'npx harnesskit build "Answer refund requests within our policy"',
   },
 ];
 

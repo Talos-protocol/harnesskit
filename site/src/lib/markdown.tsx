@@ -10,6 +10,7 @@
  */
 import { A, C, Callout, CodeBlock, H2, H3, OL, P, Table, UL } from "@/components/docs/prose";
 import type { TocItem } from "@/components/docs/doc-page";
+import type { Lang } from "@/lib/highlight";
 
 type Block =
   | { kind: "heading"; depth: number; text: string; id: string }
@@ -205,17 +206,30 @@ function inline(text: string, href: HrefResolver, key = "i"): React.ReactNode[] 
 /** In table cells, inline code breaks only at spaces: `solve` stays whole in a narrow column. */
 const NOWRAP_CODE = "[&_code]:[overflow-wrap:normal] [&_code]:break-normal";
 
-const LANGS: Record<string, { lang: "bash" | "console" | "json" | "ts" | "text"; title?: string }> = {
-  bash: { lang: "bash" },
-  sh: { lang: "bash" },
-  shell: { lang: "bash" },
-  json: { lang: "json" },
-  ts: { lang: "ts" },
-  typescript: { lang: "ts" },
-  python: { lang: "text", title: "Python" },
-  toml: { lang: "text", title: "TOML" },
-  markdown: { lang: "text", title: "Markdown" },
+const LANGS: Record<string, Lang> = {
+  bash: "bash",
+  sh: "bash",
+  shell: "bash",
+  console: "console",
+  json: "json",
+  ts: "ts",
+  typescript: "ts",
+  js: "ts",
+  javascript: "ts",
+  python: "python",
+  py: "python",
+  toml: "toml",
+  yaml: "yaml",
+  yml: "yaml",
 };
+
+/** The language a fence is highlighted as. A plain block with `$ ` lines is a terminal transcript. */
+function langOf(fence: string, code: string): { lang: Lang; title?: string } {
+  const lang = LANGS[fence];
+  if (lang) return { lang };
+  if (fence === "text" || fence === "") return { lang: /^\$ /m.test(code) ? "console" : "text" };
+  return { lang: "text", title: fence.charAt(0).toUpperCase() + fence.slice(1) };
+}
 
 function renderBlocks(blocks: Block[], href: HrefResolver, tight = false): React.ReactNode[] {
   return blocks.map((b, i) => {
@@ -237,7 +251,7 @@ function renderBlocks(blocks: Block[], href: HrefResolver, tight = false): React
       case "table":
         return <Table key={key} head={b.head.map((h, j) => (h ? <span key={j}>{inline(h, href)}</span> : <span key={j} className="sr-only">Item</span>))} rows={b.rows.map((r) => r.map((c, j) => <span key={j} className={NOWRAP_CODE}>{inline(c, href)}</span>))} />;
       case "code": {
-        const l = LANGS[b.lang] ?? { lang: "text" as const, title: b.lang === "text" ? undefined : b.lang.toUpperCase() };
+        const l = langOf(b.lang, b.code);
         return <CodeBlock key={key} code={b.code} lang={l.lang} title={l.title} />;
       }
       case "quote": {

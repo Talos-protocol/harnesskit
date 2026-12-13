@@ -1,5 +1,6 @@
 import { Link2 } from "lucide-react";
 import { CopyButton } from "@/components/ui/copy-command";
+import { highlight, type Lang, type TokenKind } from "@/lib/highlight";
 import { cn } from "@/lib/utils";
 
 /* ------------------------------------------------------------------ */
@@ -98,7 +99,7 @@ export function CodeBlock({
 }: {
   code: string;
   title?: string;
-  lang?: "bash" | "console" | "json" | "ts" | "text";
+  lang?: Lang;
   copy?: string;
 }) {
   const text = code.replace(/^\n+|\s+$/g, "");
@@ -118,14 +119,50 @@ export function CodeBlock({
         <CopyButton value={toCopy} label="Copy code" describe={false} className="size-9" />
       </figcaption>
       <pre tabIndex={0} className="overflow-x-auto px-4 py-3.5 font-mono text-[12.5px] leading-[1.7] text-foreground focus-visible:-outline-offset-2">
-        <code>{text}</code>
+        <code>
+          {highlight(text, lang).map((t, i) =>
+            t.kind ? (
+              <span key={i} className={TOKEN[t.kind]}>
+                {t.text}
+              </span>
+            ) : (
+              t.text
+            ),
+          )}
+        </code>
       </pre>
     </figure>
   );
 }
 
-function labelFor(lang: string) {
-  return lang === "console" ? "Terminal" : lang === "bash" ? "Shell" : lang === "ts" ? "TypeScript" : lang === "json" ? "JSON" : "Text";
+/** Token colours (globals.css), for both colour schemes. */
+const TOKEN: Record<TokenKind, string> = {
+  comment: "text-[var(--syn-comment)]",
+  string: "text-[var(--syn-string)]",
+  number: "text-[var(--syn-number)]",
+  keyword: "text-[var(--syn-keyword)]",
+  key: "text-[var(--syn-key)]",
+  fn: "text-[var(--syn-fn)]",
+  var: "text-[var(--syn-var)]",
+  flag: "text-[var(--syn-flag)]",
+  punct: "text-[var(--syn-punct)]",
+  prompt: "text-[var(--syn-comment)] select-none",
+  quiet: "text-[var(--syn-flag)]",
+};
+
+const LABELS: Record<Lang, string> = {
+  console: "Terminal",
+  bash: "Shell",
+  ts: "TypeScript",
+  json: "JSON",
+  toml: "TOML",
+  yaml: "YAML",
+  python: "Python",
+  text: "Text",
+};
+
+function labelFor(lang: Lang) {
+  return LABELS[lang];
 }
 
 /* ------------------------------------------------------------------ */
