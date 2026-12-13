@@ -22,7 +22,8 @@ npx harnesskit harnesses        # the list, with one line each
 | [`plan`](#plan-split-a-change-into-tasks) | Splitting a large change into tasks | No | a code folder | a task graph (used by `team`) |
 | [`bare`](#bare-the-plain-loop) | Anything; a baseline without the harness's help | Yes | a folder | the model's final message |
 | `team` | A change too big for one run | Yes, through merges | a clean git repository | merged commits. See [Teams](06-teams.md). |
-| your own | Support replies, data jobs, media, games… | You decide | a JSON spec | You decide. See [Your own kit](10-custom-kits.md). |
+| [`build`](#build-have-a-kit-made-for-your-work) | Making a kit for your own kind of work | Only the new kit's folder | you, to answer its questions | a proven kit in `.harness/kits/` |
+| your own | Support replies, reviews, data rules, document answers… | You decide | a JSON spec | You decide. See [Your own kit](10-custom-kits.md). |
 
 Running a kit:
 
@@ -39,7 +40,7 @@ What every kit has in common:
 - **The result is labeled.** `verified` (proved), `partial`, `unverified` (nothing objective proves or disproves it) or `rejected`. A run never ends empty-handed when a result exists.
 - **Budgets.** A run stops after a maximum number of model steps (below; change it with `--max-steps` or `[harness] max_steps`). After a failed submission the model gets a few more attempts.
 - **Memory and skills.** The brief includes the skills that fit and what shared memory recalls (except `bare`).
-- **Recorded.** Every run is journaled in `.harness/runs/<id>/` and can be replayed without a model. See [Runs](14-runs.md).
+- **Recorded.** Every run is journaled in `.harness/runs/<id>/` and can be replayed without a model. See [Runs](18-runs.md).
 
 ---
 
@@ -135,7 +136,7 @@ By default it is read from `.harnesskit/corpus.json` in the workspace. Note `.ha
 
 **Budget:** 16 steps, 3 attempts.
 
-To search the web instead of a fixed set of documents, add a `[web]` provider (see [Configuration](12-configuration.md#web)). It adds `web_search` and `web_fetch` to every kit.
+To search the web instead of a fixed set of documents, add a `[web]` provider (see [Configuration](16-configuration.md#web)). It adds `web_search` and `web_fetch` to every kit.
 
 ---
 
@@ -163,7 +164,7 @@ npx harnesskit run --model anthropic:claude-haiku-5-5 --harness analyze --worksp
   --task "What was the total of paid orders in March, in dollars?"
 ```
 
-Add your own rules with a hard check (`totals reconcile`) or a hook (`every query filters on status`), from Python or TypeScript. See [From code](11-from-code.md).
+Add your own rules with a hard check (`totals reconcile`) or a hook (`every query filters on status`), from Python or TypeScript. See [From code](15-from-code.md).
 
 ---
 
@@ -183,9 +184,30 @@ Use it as a baseline, to measure what the other kits add, or for small jobs wher
 
 ---
 
+## `build`: have a kit made for your work
+
+When none of the kits above fits, this one makes the kit that does. It reads the project, asks you about the work, shows you the design, writes the kit into `.harness/kits/<name>/`, and proves it with [`kit check`](12-test-a-kit.md).
+
+```bash
+npx harnesskit build "Review pull requests: report bugs with the file and line, and write the review to REVIEW.md"
+```
+
+**Brief:** what the project's files already settle (languages, test command, existing kits, config), the spec reference, and the interview so far.
+**Tools:** the file and shell tools, plus `ask_user` (one question to you, recorded), `guide` (the user guide) and `kit_check`.
+**Finish:** `deliver` with the kit's spec, or `needs_answers` when nobody could answer.
+
+**Checks:**
+- `interview.settled` (hard): a question is still open, or you never approved the design.
+- `kit.proven` (hard, proof): the kit fails `kit check --strict --traced`.
+- `kit.readme` (soft): the README doesn't say how to run and re-check the kit.
+
+**Budget:** 120 steps, 5 attempts. See [Have a kit built for you](11-build-a-kit.md).
+
+---
+
 ## Choosing well
 
 - Code to change → `solve`. Only need to know *where*? → `locate` is cheaper and can't break anything.
 - A question → `answer` if the facts are in documents, `analyze` if they're in tables.
 - More than a few files, or parts that can proceed in parallel → `team`.
-- None of these fit → write a spec ([Your own kit](10-custom-kits.md)). Start from the closest kit with `"extends"` and change only what differs.
+- None of these fit → describe the work to `harnesskit build` ([Have a kit built for you](11-build-a-kit.md)), or write a spec yourself ([Your own kit](10-custom-kits.md)). When a built-in kit is close, start from it with `"extends"` and change only what differs ([cookbook](14-kit-cookbook.md#add-your-rules-to-a-built-in-kit)).

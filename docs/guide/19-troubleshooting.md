@@ -1,4 +1,4 @@
-# 15 · Troubleshooting
+# 19 · Troubleshooting
 
 Start with `npx harnesskit doctor`. It checks the config, each agent's files, the launcher, the sandbox, the models and their keys, memory, skills and web search, and says what's wrong.
 
@@ -44,6 +44,24 @@ Start with `npx harnesskit doctor`. It checks the config, each agent's files, th
 | `run … is already running in another process` | Another process holds that run id. Wait for it, or use a new `--run-id`. |
 | `the working tree has uncommitted changes` (team) | Commit or stash first. Merges happen in your working tree. |
 | `runs replay` says the run diverged | The code, kit, hooks or config now behave differently from when the run was recorded. That's the point of replay. Compare the journal to find what changed. |
+
+## Your own kits
+
+| Symptom | Fix |
+|---|---|
+| `harnesskit build`: `the builder needs a model` | Sign in to Claude Code so it can use your login, or pass `--model provider:model`, or set `[harness] model`. |
+| `build` exits with code 3 and lists questions | Nobody was at a terminal to answer. Run `harnesskit build` at a terminal, or `harnesskit build --answers answers.json`. See [When nobody can answer](11-build-a-kit.md#when-nobody-can-answer). |
+| `build`: `there is no question …` | A key in your answers file isn't one of the open questions' ids. The message lists them. |
+| `build` asks things you already answered | It doesn't, for the same need: answers are kept in `.harness/build/interview.json`. A different need starts a new interview. `--fresh` starts over on purpose. |
+| The builder stopped before the kit passed | Your answers are kept. Run `harnesskit build` again; raise `--max-steps`; or finish by hand with `kit check` telling you what's left. |
+| `kit check`: `unknown field …` | A typo in the spec. Unknown fields are errors. |
+| `kit check`: `expected inconclusive, got fail (Traceback …)` | The check crashed. Catch the error and exit 2: a crash counts against the result. |
+| `kit check`: `not run. Landing cannot be undone …` | The kit is `irreversible` and its landing script never reads `HK_DRY_RUN`. Make it skip the real action when `HK_DRY_RUN=1`. |
+| `kit check` passes, real runs end `partial` | A check is inconclusive in real use: its script can't find its data from the real workspace. Commands run in the workspace root, so read data relative to it, or from `$HK_SPEC_DIR`. |
+| A kit's result is `rejected` and it still landed | By design: a run always reports its result. Test `support` in the landing step and decide what to do with a result the checks didn't pass. See [Reading the result](13-use-your-kit.md#reading-the-result). |
+| The agent doesn't see the kit's tools | Set `[harness] default` to the spec and run `harnesskit sync`, or add a second MCP server with `--harness`. Restart the agent. |
+
+More in [Test a kit](12-test-a-kit.md#what-the-report-says-and-what-to-do) and [Use your kit](13-use-your-kit.md#edge-cases).
 
 ## Memory and skills
 

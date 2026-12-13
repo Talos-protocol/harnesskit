@@ -51,7 +51,7 @@ If an endpoint rejects a feature (forced tool choice, parallel tool calls, stric
 
 ### Your own model call
 
-From Python or TypeScript you can make the model call yourself and hand back the result: a local model, a gateway with your own auth, a mock. See [From code](11-from-code.md#your-own-model).
+From Python or TypeScript you can make the model call yourself and hand back the result: a local model, a gateway with your own auth, a mock. See [From code](15-from-code.md#your-own-model).
 
 ### For tests: `scripted:<file.json>`
 
@@ -159,7 +159,7 @@ npx harnesskit models truth <ladder-id> what-i-did.json          # e.g. {"files"
 
 Every attempt is then labeled against what you actually did.
 
-`harnesskit runs replay <ladder-id>` re-derives the conductor's decisions from the record as it stood then, without calling a model. It shows why each decision was made. See [Runs](14-runs.md).
+`harnesskit runs replay <ladder-id>` re-derives the conductor's decisions from the record as it stood then, without calling a model. It shows why each decision was made. See [Runs](18-runs.md).
 
 ### Settings
 

@@ -124,7 +124,7 @@ A hook function can return:
 - a string, to refuse with that reason (for `after_tool`: the replacement output);
 - an object or dict with `deny`, `feedback`, `input`, `output`, `context` or `stop`.
 
-A hook that raises is skipped, unless it is registered with `fail_closed=True` (Python) or `{ failClosed: true }` (TypeScript). See [From code](11-from-code.md).
+A hook that raises is skipped, unless it is registered with `fail_closed=True` (Python) or `{ failClosed: true }` (TypeScript). See [From code](15-from-code.md).
 
 ## Inside the agents' own tools
 

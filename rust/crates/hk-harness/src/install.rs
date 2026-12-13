@@ -520,6 +520,7 @@ pub const IGNORED: &[&str] = &[
     ".harness/index/",
     ".harness/tmp/",
     ".harness/ladders/",
+    ".harness/build/",
 ];
 
 pub fn ensure_gitignore(root: &Path, changes: &mut Vec<Change>) -> Result<(), String> {

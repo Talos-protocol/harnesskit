@@ -9,6 +9,16 @@ When none of the built-in kits fits your kind of work (support replies, data job
 
 Tools, checks and the landing step are **commands**, so you write them in any language.
 
+This page is the reference for what a kit is made of. Three ways to get one:
+
+| | |
+|---|---|
+| **Have it built** | `npx harnesskit build "<the work>"` interviews you and writes a proven kit. See [Have a kit built for you](11-build-a-kit.md). |
+| **Start from a skeleton** | `npx harnesskit kit new <name>` writes a small working kit in `.harness/kits/<name>/` to edit. |
+| **Copy a complete one** | The [cookbook](14-kit-cookbook.md) has four, for different shapes of work. |
+
+Whichever way, prove it with [`harnesskit kit check`](12-test-a-kit.md) and then [use it](13-use-your-kit.md).
+
 ## A complete example: refund replies
 
 [`examples/refund-kit/`](examples/refund-kit) is a working kit for answering refund requests. It has:
@@ -17,10 +27,11 @@ Tools, checks and the landing step are **commands**, so you write them in any la
 - a soft tone check;
 - a landing step that "sends" the reply, marked **irreversible** so it's only ever sent once.
 
-Try it with no model and no cost. It uses a scripted model whose first reply breaks the policy:
+Prove it works, then try it, with no model and no cost. The scripted model's first reply breaks the policy:
 
 ```bash
 cd docs/guide/examples/refund-kit
+npx harnesskit kit check refund.json --strict          # every check, the tool and a whole run, on samples
 npx harnesskit --project . run --harness refund.json --model scripted:scripted-model.json \
   --task "Customer on order A-1001: the blender arrived broken, I want my money back."
 cat outbox.jsonl
@@ -58,12 +69,19 @@ The spec, `refund.json`:
 }
 ```
 
-The check, `policy.py`. It reads the submission on stdin, exits 0 to pass, and exits 1 with the reason on stdout to fail:
+The check, `policy.py`. It reads the submission on stdin. It exits 0 to pass, 1 to fail with the reason on stdout, and 2 when it could not run:
 
 ```python
 import json, sys
+
 s = json.load(sys.stdin)
-order = json.load(open("orders.json")).get(s["order_id"])
+try:
+    orders = json.load(open("orders.json"))
+except (OSError, ValueError) as e:
+    # The check could not run. Exit 2: that is not the reply's fault, so it must not count against it.
+    print(f"Cannot read orders.json: {e}")
+    sys.exit(2)
+order = orders.get(s["order_id"])
 if order is None:
     print(f"There is no order {s['order_id']}.")
     sys.exit(1)
@@ -75,9 +93,27 @@ if s["amount"] > order["total"]:
     sys.exit(1)
 ```
 
+## A kit's folder
+
+A kit is a folder you commit. `harnesskit build` and `kit new` put it in `.harness/kits/<name>/`:
+
+```text
+.harness/kits/refund-replies/
+  kit.json            the spec (this page)
+  lookup.py           one script per tool, check and landing step
+  policy.py
+  send.py
+  tests.json          samples for kit check
+  requirements.json   optional: each decision and where it came from
+  interview.json      optional: what the kit's owner was asked, and answered
+  README.md
+```
+
+Only the spec is required. The spec's file name is yours to choose; `kit.json` is the convention.
+
 ## How commands talk to the harness
 
-All commands run in the workspace root, with `HK_ROOT` (the workspace) and `HK_SPEC_DIR` (the folder the spec is in) set. Refer to your scripts as `"$HK_SPEC_DIR/…"` so the kit works from anywhere.
+All commands run in the workspace root, with `HK_ROOT` (the workspace) and `HK_SPEC_DIR` (the folder the spec is in) set. Refer to your scripts as `"$HK_SPEC_DIR/…"` so the kit works from anywhere. They inherit your environment, so secrets come from environment variables, never from the spec.
 
 | Command | Gets on stdin | Answers with |
 |---|---|---|
@@ -87,6 +123,14 @@ All commands run in the workspace root, with `HK_ROOT` (the workspace) and `HK_S
 | **fingerprint** | a submission as JSON | the submission in a canonical form, so two attempts can be compared |
 
 Tools time out after `timeout_s` (default 120). The model's own commands run in the sandbox. Your spec's tools, checks and landing step are your code, and are **not** sandboxed.
+
+**Rules that save you later:**
+- **A check that crashes fails the result.** Any exit other than 0 or 2 is a failure, and a Python traceback exits 1. Catch what can go wrong in the check itself (a missing file, a service that is down) and exit 2.
+- **A failing check says why, and what would be right.** Its stdout is all the model gets to fix its result. "These are not handbook pages: X. The pages are: A, B, C." beats "invalid source".
+- **A check is hard only on objective evidence.** A hard check that is wrong blocks good work every time. Judgment goes in a soft check.
+- **A script that acts on the world looks at `HK_DRY_RUN`.** `kit check` sets it to `1`: do nothing real, and print what you would have done.
+- **Checks read, they don't write.** A check may run several times per task. Side effects belong in the landing step, which runs once.
+- **Landing gets every result, with its support.** A `rejected` result still reaches it. Decide there what to do with one the checks didn't pass.
 
 ## Every field
 
@@ -102,7 +146,7 @@ Tools time out after `timeout_s` (default 120). The model's own commands run in 
 | `checks` | no | `id`, `command`, `hard` (default false: soft), `proof`, `kind` (a label for the failure, default `failed`), `timeout_s`. |
 | `advisory` | no | Check ids (or `id:kind`) whose failures are recorded but never block or trigger a retry. |
 | `land` | no | `{ "command": … }`: where an accepted result goes. |
-| `irreversible` | no | Landing acts on the world (a message sent, a payment made). See below. |
+| `irreversible` | no | Landing acts on the world and can't be undone or repeated (a message sent, a payment made). See below. Requires `land`. |
 | `fingerprint` | no | A command that prints a submission canonically. Default: the submission's answer or first file. |
 | `memory` | no | `working_state` (default) or `none`. Shared memory still comes from `[memory]` in the config. |
 | `budgets` | no | `max_steps`, `max_attempts`, `max_consults`, `max_tokens`, `max_wall_ms`. |
@@ -132,11 +176,8 @@ npx harnesskit run --harness path/to/kit.json --model …            # embedded
 npx harnesskit run --harness path/to/kit.json --agent claude-code   # on the ladder
 ```
 
-- To make it the project's default, set `[harness] default = "path/to/kit.json"`. Connected agents then get it through `hk_start`. Run `harnesskit sync` after changing it.
-- To use it for one team task, set `"harness": "path/to/kit.json"` on the task in a [plan](06-teams.md#write-the-plan-yourself).
-
-A relative spec path is looked up from the current folder, then from the project root. To keep a spec under version control, put it in the project (for example `.harness/kits/refund/refund.json`) and commit it.
+Every other way (your agent's sessions, CI, batches, Python and TypeScript, teams) is in [Use your kit](13-use-your-kit.md).
 
 ## From code instead
 
-If you'd rather write the tools, checks and landing in Python or TypeScript than as commands, start from a built-in kit or a spec, and register functions on it with `@h.tool`, `@h.check`, `@h.land`, `@h.provider` and `@h.hook`. You can pass a spec as a dict or object instead of a file. See [From code](11-from-code.md).
+If you'd rather write the tools, checks and landing in Python or TypeScript than as commands, start from a built-in kit or a spec, and register functions on it with `@h.tool`, `@h.check`, `@h.land`, `@h.provider` and `@h.hook`. You can pass a spec as a dict or object instead of a file. See [From code](15-from-code.md).

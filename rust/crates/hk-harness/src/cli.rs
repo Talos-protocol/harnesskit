@@ -106,12 +106,87 @@ enum Command {
     Serve,
     /// List the built-in harnesses.
     Harnesses,
+    /// Have a kit built for your own kind of work: it asks you about the work, writes the kit, and proves it.
+    Build(BuildArgs),
+    /// Your own kits: prove one works, or start one by hand.
+    Kit {
+        #[command(subcommand)]
+        what: KitCmd,
+    },
+    /// The user guide, offline: a page (`kits`), a section (`kits#solve`), or a search.
+    Guide {
+        /// A page or `page#section`. Without it: the list of pages.
+        topic: Option<String>,
+        /// Words to look for across the guide.
+        #[arg(long)]
+        search: Option<String>,
+    },
     /// The profile the engine plans by for a model.
     Profile {
         #[arg(long)]
         model: String,
         #[arg(long)]
         profile: Option<String>,
+    },
+}
+
+#[derive(clap::Args)]
+struct BuildArgs {
+    /// What you need agents to do, in your own words. Left out: asked at the terminal, or the
+    /// interview in progress is continued.
+    need: Option<String>,
+    /// Build with this model's API (`<provider>:<model>`) instead of your Claude Code login.
+    #[arg(long, conflicts_with = "agent")]
+    model: Option<String>,
+    /// `claude-code`: build on the model ladder, through your Claude Code login.
+    #[arg(long)]
+    agent: Option<String>,
+    /// Answers to the open questions, as a JSON file: {"<question id>": "<answer>"}.
+    #[arg(long)]
+    answers: Option<PathBuf>,
+    /// Forget the interview in progress and start over.
+    #[arg(long)]
+    fresh: bool,
+    #[arg(long)]
+    max_steps: Option<usize>,
+    #[arg(long)]
+    sandbox: Option<String>,
+    /// Print the run's full record as JSON instead of the summary.
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Subcommand)]
+enum KitCmd {
+    /// Prove a kit works, without a model: it loads, its checks pass and fail their samples,
+    /// its tools answer, and its scripted runs end as expected. Nothing real is done.
+    Check {
+        /// The kit's spec (a JSON file).
+        spec: PathBuf,
+        /// A finished kit: missing samples are failures, not warnings.
+        #[arg(long)]
+        strict: bool,
+        /// Every decision in requirements.json must name its source.
+        #[arg(long)]
+        traced: bool,
+        /// The interview the decisions cite (default: interview.json beside the spec).
+        #[arg(long)]
+        interview: Option<PathBuf>,
+        /// Skip the scripted runs.
+        #[arg(long)]
+        no_runs: bool,
+        #[arg(long)]
+        json: bool,
+    },
+    /// Start a kit by hand: a small working kit with a check, a landing step and samples.
+    New {
+        name: String,
+        /// Where kits live (default: .harness/kits in the project).
+        #[arg(long)]
+        dir: Option<PathBuf>,
+        /// The scripts' language: python or node.
+        #[arg(long, default_value = "python")]
+        lang: String,
     },
 }
 
@@ -154,7 +229,7 @@ struct McpArgs {
     model: Option<String>,
 }
 
-#[derive(clap::Args)]
+#[derive(clap::Args, Default)]
 struct RunArgs {
     /// A preset (see `harnesskit harnesses`), a spec file, or `team` (default: the project's).
     #[arg(long)]
@@ -451,6 +526,22 @@ pub fn main() -> ExitCode {
             Ok(ExitCode::SUCCESS)
         }
         Command::Profile { model, profile } => profile_cmd(&model, profile.as_deref()),
+        Command::Build(a) => build_cmd(&root, a),
+        Command::Kit { what } => kit_cmd(&root, &cwd, what),
+        Command::Guide { topic, search } => match (topic, search) {
+            (Some(t), _) => crate::guide::lookup(&t).map(|page| {
+                println!("{page}");
+                ExitCode::SUCCESS
+            }),
+            (None, Some(q)) => {
+                println!("{}", crate::guide::search(&q, 12));
+                Ok(ExitCode::SUCCESS)
+            }
+            (None, None) => {
+                print!("{}", crate::guide::index());
+                Ok(ExitCode::SUCCESS)
+            }
+        },
     };
     match r {
         Ok(c) => c,
@@ -646,6 +737,227 @@ fn run_cmd(root: &Path, a: RunArgs) -> Result<ExitCode, String> {
     } else {
         ExitCode::SUCCESS
     })
+}
+
+fn kit_cmd(root: &Path, cwd: &Path, what: KitCmd) -> Result<ExitCode, String> {
+    match what {
+        KitCmd::Check {
+            spec,
+            strict,
+            traced,
+            interview,
+            no_runs,
+            json,
+        } => {
+            // A relative spec is looked up from the current folder, then from the project.
+            let spec = if spec.is_relative() && !cwd.join(&spec).is_file() {
+                root.join(&spec)
+            } else {
+                spec
+            };
+            let report = crate::kit::check(&crate::kit::CheckOptions {
+                spec,
+                project: root.to_path_buf(),
+                strict,
+                traced,
+                interview,
+                no_runs,
+            });
+            if json {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&json!({ "passed": report.passed(), "kit": report.kit, "spec": report.spec, "lines": report.lines })).unwrap_or_default()
+                );
+            } else {
+                print!("{}", report.render());
+            }
+            Ok(if report.passed() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::from(1)
+            })
+        }
+        KitCmd::New { name, dir, lang } => {
+            let dir = dir.unwrap_or_else(|| root.join(".harness").join("kits"));
+            let spec = crate::kit::scaffold(&dir, &name, &lang)?;
+            let shown = spec
+                .strip_prefix(root)
+                .unwrap_or(&spec)
+                .display()
+                .to_string();
+            println!("Wrote {shown} with its scripts, samples and README.");
+            println!("  Prove it works:  harnesskit kit check {shown}");
+            println!("  Then edit kit.json and the scripts, and check again.");
+            Ok(ExitCode::SUCCESS)
+        }
+    }
+}
+
+fn on_path(program: &str) -> bool {
+    std::env::var_os("PATH").is_some_and(|paths| {
+        std::env::split_paths(&paths)
+            .any(|d| d.join(program).is_file() || d.join(format!("{program}.exe")).is_file())
+    })
+}
+
+/// `harnesskit build`: the builder kit, with the person at the terminal.
+fn build_cmd(root: &Path, a: BuildArgs) -> Result<ExitCode, String> {
+    use crate::kit::Interview;
+    let ledger = crate::builder::ledger_path(root);
+    if a.fresh {
+        let _ = fs::remove_file(&ledger);
+    }
+    if let Some(file) = &a.answers {
+        let n = crate::builder::merge_answers(root, file)?;
+        eprintln!(
+            "harnesskit: {n} answer{} recorded",
+            if n == 1 { "" } else { "s" }
+        );
+    }
+    let interactive = io::stdin().is_terminal() && io::stderr().is_terminal();
+    let in_progress = Interview::load(&ledger).ok().filter(|i| !i.need.is_empty());
+    let need = match (
+        a.need.clone().filter(|n| !n.trim().is_empty()),
+        &in_progress,
+    ) {
+        (Some(n), _) => n,
+        (None, Some(i)) => {
+            eprintln!(
+                "harnesskit: continuing the interview in progress ({} answered, {} open). --fresh starts over.\n  Need: {}",
+                i.questions.len() - i.open().len(),
+                i.open().len(),
+                i.need
+            );
+            i.need.clone()
+        }
+        (None, None) if interactive => {
+            eprintln!("What kind of work do you need a kit for? Describe it in your own words:\n  what a task looks like, what a good result is, and where results should go.");
+            eprint!("> ");
+            let mut line = String::new();
+            io::stdin()
+                .lock()
+                .read_line(&mut line)
+                .map_err(|e| e.to_string())?;
+            if line.trim().is_empty() {
+                return Err("nothing to build: say what you need".into());
+            }
+            line.trim().to_string()
+        }
+        (None, None) => {
+            return Err(
+                "say what you need: harnesskit build \"<the work you need a kit for>\"".into(),
+            )
+        }
+    };
+
+    let (cfg, _) = project_config(root, None)?;
+    let claude = std::env::var("HARNESSKIT_CLAUDE").unwrap_or_else(|_| cfg.models.claude.clone());
+    let ladder = match (&a.model, &a.agent) {
+        (Some(_), _) => false,
+        (None, Some(agent)) if matches!(agent.as_str(), "claude-code" | "claude") => true,
+        (None, Some(agent)) => return Err(format!("--agent {agent}: the builder runs on claude-code, or on a model API with --model")),
+        (None, None) if cfg.harness.model.is_some() => false,
+        (None, None) if on_path(&claude) || Path::new(&claude).is_file() => true,
+        (None, None) => return Err("the builder needs a model. Either sign in to Claude Code (https://claude.com/claude-code) so it can use your login, or name a model API: harnesskit build --model anthropic:claude-sonnet-5-5 \"…\" (or set [harness] model in harnesskit.toml)".into()),
+    };
+    eprintln!(
+        "HarnessKit builder ({}). It reads this project, asks you about the work, then writes a kit\ninto .harness/kits/ and proves it works. Nothing else in the project is changed.{}",
+        if ladder { "your Claude Code login".to_string() } else { a.model.clone().or(cfg.harness.model.clone()).unwrap_or_default() },
+        if interactive { "" } else { "\nNobody is at a terminal: its questions will be recorded for you to answer." }
+    );
+
+    let started = std::time::SystemTime::now();
+    let out = if ladder {
+        // A tier is an agent session with nobody in its chat: its questions come to this terminal.
+        if std::env::var_os("HK_ASK").is_none() {
+            std::env::set_var("HK_ASK", if interactive { "terminal" } else { "nobody" });
+        }
+        // A person may take a while to answer: do not let a question time the tool call out.
+        if std::env::var_os("MCP_TOOL_TIMEOUT").is_none() {
+            std::env::set_var("MCP_TOOL_TIMEOUT", "7200000");
+        }
+        let mut o = crate::ladder::LadderOptions::from_config(root, &cfg, need.clone())?;
+        o.harness = Some("build".into());
+        o.timeout = std::time::Duration::from_secs(4 * 3600);
+        // A kit that passes `kit check` is proven; there is nothing to audit by building it twice.
+        o.audit = 0.0;
+        crate::ladder::climb(&o)?
+    } else {
+        let mut spec = json!({ "root": root, "project": root, "task": need, "harness": "build", "memory": "run" });
+        if let Some(m) = &a.model {
+            spec["model"] = json!(m);
+        }
+        if let Some(sb) = &a.sandbox {
+            spec["sandbox"] = json!(sb);
+        }
+        if let Some(n) = a.max_steps {
+            spec["max_steps"] = json!(n);
+        }
+        execute(spec, None, None)?
+    };
+    if a.json {
+        println!("{}", serde_json::to_string_pretty(&out).unwrap_or_default());
+    }
+
+    // What is on disk says how it ended, whichever way it ran: an accepted kit has its
+    // interview beside it; otherwise the interview in progress has the open questions.
+    let built = fs::read_dir(root.join(".harness").join("kits"))
+        .into_iter()
+        .flatten()
+        .filter_map(|e| e.ok())
+        .map(|e| e.path())
+        .filter(|d| {
+            fs::metadata(d.join(crate::kit::INTERVIEW_FILE))
+                .and_then(|m| m.modified())
+                .is_ok_and(|t| t >= started)
+        })
+        .find_map(|d| {
+            fs::read_dir(&d)
+                .ok()?
+                .filter_map(|e| e.ok())
+                .map(|e| e.path())
+                .find(|p| {
+                    p.extension().is_some_and(|x| x == "json") && crate::spec::load(p).is_ok()
+                })
+        });
+    if let Some(spec) = built {
+        let shown = spec
+            .strip_prefix(root)
+            .unwrap_or(&spec)
+            .display()
+            .to_string();
+        let readme = spec.with_file_name("README.md");
+        eprintln!("\nBuilt and proven: {shown}");
+        eprintln!(
+            "  Read how to use it:      {}",
+            readme.strip_prefix(root).unwrap_or(&readme).display()
+        );
+        eprintln!("  Run it:                  harnesskit run --harness {shown} --agent claude-code --task \"…\"");
+        eprintln!("  After changing it:       harnesskit kit check {shown}");
+        if !a.json {
+            println!("{shown}");
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
+    let interview = Interview::load(&ledger).unwrap_or_default();
+    let open = interview.open();
+    if !open.is_empty() {
+        eprintln!(
+            "\nThe builder needs {} answer{} before it can build:",
+            open.len(),
+            if open.len() == 1 { "" } else { "s" }
+        );
+        for q in &open {
+            eprintln!("  {}: {}", q.id, q.question.trim());
+            for o in &q.options {
+                eprintln!("      - {o}");
+            }
+        }
+        eprintln!("Answer at a terminal with `harnesskit build`, or with a file:\n  harnesskit build --answers answers.json     ({{\"{}\": \"<your answer>\"}})", open[0].id);
+        return Ok(ExitCode::from(3));
+    }
+    eprintln!("\nThe builder stopped before a kit passed its checks ({}). Your answers are kept: run `harnesskit build` to continue.", out["reason"].as_str().filter(|r| !r.is_empty()).or(out["outcome"].as_str()).unwrap_or("no result"));
+    Ok(ExitCode::from(1))
 }
 
 fn ladder_cmd(

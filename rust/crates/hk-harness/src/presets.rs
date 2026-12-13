@@ -27,6 +27,7 @@ pub const PRESETS: &[(&str, &str)] = &[
     ("analyze", "Answer a question about CSV or SQLite data with SQL (data analysis)."),
     ("bare", "The kernel's loop with plain file and shell tools: no code index, no front-loaded context, no checks."),
     ("plan", "Split a larger change into tasks with the files each owns and their order (the team planner; read-only)."),
+    ("build", "Build a kit for your own kind of work: it interviews you, writes the kit, and proves it works."),
 ];
 
 #[derive(Debug, Clone)]
@@ -40,6 +41,9 @@ pub struct PresetOptions {
     pub review: bool,
     /// Isolation for the commands the model runs.
     pub sandbox: SandboxMode,
+    /// An agent with its own chat drives the run (MCP), so a question for the person goes
+    /// through the agent.
+    pub host_mode: bool,
 }
 
 impl Default for PresetOptions {
@@ -50,6 +54,7 @@ impl Default for PresetOptions {
             plan: false,
             review: false,
             sandbox: SandboxMode::Auto,
+            host_mode: false,
         }
     }
 }
@@ -84,6 +89,7 @@ pub fn build(
         "analyze" => analyze(root, o),
         "bare" => bare(root, profile, o),
         "plan" => crate::team::plan_harness(root, profile, o),
+        "build" => crate::builder::build_harness(root, profile, o),
         _ => Err(format!(
             "unknown harness \"{name}\" (presets: {})",
             PRESETS

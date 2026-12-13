@@ -645,6 +645,7 @@ pub fn execute(
                 .or(cfg.harness.sandbox.as_deref())
                 .unwrap_or("auto"),
         )?,
+        host_mode: false,
     };
     let actor = match (&spec.owner, &spec.agent) {
         (Some(o), a) => Some(Actor {

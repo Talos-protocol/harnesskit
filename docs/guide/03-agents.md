@@ -85,6 +85,14 @@ In an agent's own session, `[models] escalation` decides what happens when the h
 
 The models that take over run with `HK_ESCALATED` set, so they never escalate again on their own. Escalation and `consult` run Claude Code tiers, so they need the `claude` command signed in. See [Models](05-models.md).
 
+## Asking your agent for a new kit
+
+With the starter skills installed, an agent knows how to build a kit for you. Ask it in the chat:
+
+> Build me a HarnessKit kit for reviewing pull requests.
+
+It interviews you, writes the kit into `.harness/kits/`, and proves it with `harnesskit kit check --strict --traced` before saying it's done. It looks HarnessKit's details up with `harnesskit guide`, which works offline. To give the agent the builder's own checks as well, or to use a kit you built, see [Have a kit built for you](11-build-a-kit.md#inside-an-agent) and [Use your kit](13-use-your-kit.md#in-your-agent-every-session).
+
 ## Keeping agents in sync
 
 After you edit `harnesskit.toml` or the skills, run:

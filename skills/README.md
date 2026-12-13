@@ -14,6 +14,7 @@ them into a project's `.harness/skills/`, where the project owns and edits them.
 | `working-with-other-agents` | shared | Coordinate with other agents working in the same project through the shared memory and the board. |
 | `verify-before-submit` | shared | Check a result against the task before submitting it. |
 | `writing-skills` | shared | Write or improve a skill for this project. |
+| `building-kits` | shared | Build a kit for someone's own kind of work: interview, write, prove with `kit check`. |
 
 How skills work in HarnessKit: the engine ranks a project's skills against each task (their
 `description`, weighted by how runs that saw them ended), puts the best few in the run's first

@@ -21,18 +21,25 @@ This guide covers everything you can do with it, in the order you are likely to 
 | Teach every agent how your project works | [7 · Skills](07-skills.md) |
 | Let agents share what they learn, and see who is editing what | [8 · Memory and the board](08-memory-and-board.md) |
 | Block risky actions, or add your own rules | [9 · Hooks and policy](09-hooks-and-policy.md) |
-| Build a kit for your own kind of work (support replies, data jobs, games…) | [10 · Your own kit](10-custom-kits.md) |
-| Drive it from Python or TypeScript | [11 · From code](11-from-code.md) |
-| Look up a setting | [12 · Configuration reference](12-configuration.md) |
-| Look up a command | [13 · Command reference](13-commands.md) |
-| Inspect, replay and audit runs | [14 · Runs and replay](14-runs.md) |
-| Fix something that does not work | [15 · Troubleshooting](15-troubleshooting.md) |
+| Understand what a kit for your own kind of work is made of | [10 · Your own kit](10-custom-kits.md) |
+| Have a kit built for you: describe the work, answer its questions | [11 · Have a kit built for you](11-build-a-kit.md) |
+| Prove a kit works, without a model | [12 · Test a kit](12-test-a-kit.md) |
+| Run a kit you built: terminal, agents, CI, code | [13 · Use your kit](13-use-your-kit.md) |
+| Copy a complete kit: review, data rules, documents, sending | [14 · Kit cookbook](14-kit-cookbook.md) |
+| Drive it from Python or TypeScript | [15 · From code](15-from-code.md) |
+| Look up a setting | [16 · Configuration reference](16-configuration.md) |
+| Look up a command | [17 · Command reference](17-commands.md) |
+| Inspect, replay and audit runs | [18 · Runs and replay](18-runs.md) |
+| Fix something that does not work | [19 · Troubleshooting](19-troubleshooting.md) |
+
+The whole guide is also in the command itself, for you and for your agents: `harnesskit guide`, `harnesskit guide kits`, `harnesskit guide --search "dry run"`.
 
 ## Words used in this guide
 
-- **Kit** (or harness): a ready-made setup for one kind of work. A kit has its own tools, its own brief, its own checks and its own finish step. HarnessKit comes with `solve`, `locate`, `answer`, `analyze`, `plan` and `bare`, and you can write your own as a JSON spec.
+- **Kit** (or harness): a ready-made setup for one kind of work. A kit has its own tools, its own brief, its own checks and its own finish step. HarnessKit comes with `solve`, `locate`, `answer`, `analyze`, `plan`, `bare` and `build`, and you can have your own built (`harnesskit build`) or write it as a JSON spec.
 - **Run**: one task done by one kit with one model. Each run is recorded in `.harness/runs/<id>/`.
 - **Brief**: what the kit works out before the model's first step: relevant code or data, what the tests say now, matching skills and memory.
+- **Spec**: the JSON file that describes a kit of your own. It sits in a folder with its scripts and samples.
 - **Check**: a test of the result. A **hard** check blocks acceptance and is used only for objective evidence. A **soft** check only gives advice.
 - **Support**: how well the result is backed: `verified`, `partial`, `unverified` or `rejected`.
 - **Host mode**: an agent with its own loop, such as Claude Code, uses HarnessKit's tools through MCP.
