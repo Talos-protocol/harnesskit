@@ -419,15 +419,22 @@ fn instructions(
     harness_instructions: &str,
     finish: Option<&str>,
     shared: bool,
+    claims: &str,
 ) -> String {
     let finish = match finish {
         Some(f) => format!("Finish by calling `{f}`: the harness checks the result, and either accepts it or tells you exactly what to fix (then call it again)."),
         None => "Finish with your final answer.".to_string(),
     };
+    // What happens to a file another agent holds follows `[policy] claims`.
+    let held = match claims {
+        "block" => " Files you edit are held for you; files another agent holds are refused.",
+        "warn" => " Files you edit are held for you; when another agent holds a file you edit, you are told: read it again and keep both changes.",
+        _ => "",
+    };
     let shared = if shared {
-        " Memory and the board are shared with every other agent in this project: `memory_search` and `memory_note` for what lasts (how tests run, root causes, pitfalls), `board_post` and `board_read` for what others need now. Files you edit are held for you; files another agent holds are refused."
+        format!(" Memory and the board are shared with every other agent in this project: `memory_search` and `memory_note` for what lasts (how tests run, root causes, pitfalls), `board_post` and `board_read` for what others need now.{held}")
     } else {
-        ""
+        String::new()
     };
     format!(
         "HarnessKit harness `{name}`.\n\n{}\n\nStart by calling `{START_TOOL}` with the task text: it returns the context the harness gathered for this task, the project's skills chosen for it, and what other agents here know and hold. This server's tools work on the same workspace as yours; its shell is sandboxed and every call is recorded.{shared} {finish}",
@@ -500,6 +507,7 @@ pub fn serve(o: McpOptions, input: impl BufRead, mut output: impl Write) -> Resu
         &harness.instructions,
         finish.as_deref(),
         a.shared.is_some(),
+        &cfg.policy.claims,
     );
     let service = Service::new(&mut harness, journal).map_err(|e| e.to_string())?;
     let escalation = if a.config.models.escalation != "off"
