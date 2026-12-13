@@ -17,6 +17,16 @@
   --border: #262626;
   --border-strong: #3a3a3f;
   --terminal: #86efac;
+  /* Code tokens, on --card: 7:1 or better. Comments, flags and names use the text tiers. */
+  --syn-string: #86efac;
+  --syn-number: #fcd34d;
+  --syn-keyword: #c4b5fd;
+  --syn-key: #7dd3fc;
+  --syn-var: #fdba74;
+  --syn-comment: var(--subtle-foreground);
+  --syn-punct: var(--subtle-foreground);
+  --syn-flag: var(--muted-foreground);
+  --syn-fn: var(--foreground);
   --ring: #fafafa;
   --dot: #2a2a2e;
   --radius: 0px;
@@ -32,6 +42,12 @@
     --muted: #f4f4f5;
     --muted-foreground: #52525b; /* 7.4:1 on background */
     --subtle-foreground: #6b6b74; /* 5.1:1 on background */
+    /* Code tokens on a white card: 5:1 or better. */
+    --syn-string: #15803d;
+    --syn-number: #b45309;
+    --syn-keyword: #6d28d9;
+    --syn-key: #0369a1;
+    --syn-var: #c2410c;
     --border: #e4e4e7;
     --border-strong: #cfcfd6;
     --terminal: #15803d; /* 4.8:1 on background */

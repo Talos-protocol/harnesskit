@@ -7,7 +7,8 @@ export type DocSection = { title: string; items: DocLink[] };
 const SECTIONS: { title: string; slugs: string[] }[] = [
   { title: "Getting started", slugs: ["", "install", "quickstart", "agents"] },
   { title: "Using it", slugs: ["kits", "models", "teams", "skills", "memory-and-board", "hooks-and-policy"] },
-  { title: "Building on it", slugs: ["custom-kits", "from-code"] },
+  { title: "Your own kits", slugs: ["custom-kits", "build-a-kit", "test-a-kit", "use-your-kit", "kit-cookbook"] },
+  { title: "Building on it", slugs: ["from-code"] },
   { title: "Reference", slugs: ["configuration", "commands", "runs", "troubleshooting"] },
 ];
 
