@@ -100,3 +100,51 @@ fn an_unknown_memory_status_names_the_valid_ones() {
     assert_eq!(code, 2);
     assert!(err.contains("active, proposed"), "{err}");
 }
+
+#[test]
+fn a_spec_named_by_a_bare_file_name_finds_its_own_scripts() {
+    // `--harness refund.json` from the spec's folder: HK_SPEC_DIR must be that folder, or the
+    // spec's checks cannot run and a wrong result slips through as merely unchecked.
+    let dir = tempfile::tempdir().unwrap();
+    let w = |name: &str, text: &str| std::fs::write(dir.path().join(name), text).unwrap();
+    w(
+        "kit.json",
+        r#"{"name": "kit", "instructions": "Reply with a number.",
+            "environment": {"kind": "none"},
+            "finish": {"name": "reply", "schema": {"type": "object", "properties": {"n": {"type": "integer"}}, "required": ["n"]}},
+            "checks": [{"id": "small", "hard": true, "command": "sh \"$HK_SPEC_DIR/small.sh\""}]}"#,
+    );
+    w(
+        "small.sh",
+        "n=$(cat | tr -dc 0-9); [ \"$n\" -lt 10 ] || { echo 'too big'; exit 1; }\n",
+    );
+    w(
+        "model.json",
+        r#"[{"call": {"name": "reply", "input": {"n": 50}}}, {"call": {"name": "reply", "input": {"n": 5}}}]"#,
+    );
+    let (code, out, err) = run(
+        dir.path(),
+        &[
+            "--project",
+            dir.path().to_str().unwrap(),
+            "run",
+            "--workspace",
+            ".",
+            "--harness",
+            "kit.json",
+            "--model",
+            "scripted:model.json",
+            "--task",
+            "a number",
+            "--memory",
+            "off",
+        ],
+    );
+    assert_eq!(code, 0, "{err}");
+    let r: serde_json::Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(
+        r["submission"]["n"], 5,
+        "the check ran and refused 50: {out}"
+    );
+    assert_eq!(r["support"], "verified", "{out}");
+}

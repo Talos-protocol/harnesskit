@@ -278,10 +278,7 @@ impl LadderHooks {
             return None;
         }
         let s = load(&p).ok()?;
-        let spec_dir = p
-            .parent()
-            .map(|d| std::fs::canonicalize(d).unwrap_or_else(|_| d.to_path_buf()))
-            .unwrap_or_else(|| PathBuf::from("."));
+        let spec_dir = spec_dir_of(&p);
         Some(LadderHooks {
             irreversible: s.irreversible,
             fingerprint: s.fingerprint,
@@ -324,6 +321,18 @@ impl LadderHooks {
     }
 }
 
+/// The folder a spec file is in, absolute: what `HK_SPEC_DIR` is set to. A bare file name
+/// (`refund.json`) has an empty parent, which must not become an empty `HK_SPEC_DIR`.
+fn spec_dir_of(spec_path: &Path) -> PathBuf {
+    let abs = std::fs::canonicalize(spec_path).unwrap_or_else(|_| spec_path.to_path_buf());
+    let dir = abs
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."));
+    std::fs::canonicalize(&dir).unwrap_or(dir)
+}
+
 /// Build the harness a spec describes, for a workspace root.
 pub fn build(
     spec: HarnessSpec,
@@ -332,11 +341,7 @@ pub fn build(
     profile: &ModelProfile,
     opts: &PresetOptions,
 ) -> Result<Harness, String> {
-    let spec_dir = spec_path
-        .parent()
-        .map(|p| p.to_path_buf())
-        .unwrap_or_else(|| PathBuf::from("."));
-    let spec_dir = std::fs::canonicalize(&spec_dir).unwrap_or(spec_dir);
+    let spec_dir = spec_dir_of(spec_path);
     let root =
         std::fs::canonicalize(root).map_err(|e| format!("workspace {}: {e}", root.display()))?;
 
