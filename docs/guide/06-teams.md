@@ -106,6 +106,24 @@ npx harnesskit team --plan plan.json --model anthropic:claude-sonnet-5-5
 
 ## Watching it
 
+A team says what it is doing as it goes, one line per event on stderr, with the time since it started:
+
+```text
+ 0:00  ◆ planning: Build the spend CLI described in SPEC.md, with tests.
+ 0:39  ◆ plan: 4 tasks in 3 waves, up to 2 at once
+         wave 1  money         money.py: parse and format integer cents  [src/spend/money.py, tests/test_money.py]
+         wave 1  store         store.py: load and save the data file  [src/spend/store.py, tests/test_store.py]
+         wave 2  report        report.py: the table and the report  [src/spend/report.py, tests/test_report.py]
+         wave 3  cli           cli.py: the commands, tested end to end  [src/spend/cli.py, tests/test_cli.py]
+ 0:39  ◆ check after every merge: `python3 -m pytest -q -x --no-header -p no:cacheprovider`
+ 0:39  ▶ money started: money.py: parse and format integer cents
+ 0:39  ▶ store started: store.py: load and save the data file
+ 1:07  ● store finished (verified · haiku · $0.04), waiting to merge
+ 1:08  ✓ money merged, the check passes
+```
+
+A task that fails, or a merge that is undone, is a `✗` line with the reason. Stdout stays the JSON report, so `> report.json` keeps the two apart. On the ladder, each task's entry in the report also has `final_model` and `cost_usd`.
+
 While a team runs, `npx harnesskit board` shows which task holds which files and what each has posted. After it finishes:
 - each task's run is in `npx harnesskit runs`;
 - the team's own record, including its `plan.json`, is in `.harness/team/<team-id>/`.
