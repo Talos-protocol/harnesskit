@@ -707,6 +707,9 @@ pub struct LadderOptions {
     /// Tiers act only through the harness's tools (sandboxed commands, checked edits): Claude
     /// Code's own Bash, Edit, Write and web tools are off for them.
     pub harness_tools_only: bool,
+    /// Said before the task in every tier's prompt, when the task's words alone would be
+    /// misread (the builder's task is a need to build a kit for, not work to do).
+    pub brief: Option<String>,
     /// Shadow: draft beside a person; never land. What the person did is given later
     /// (`harnesskit models truth`) and labels every attempt.
     pub shadow: bool,
@@ -759,6 +762,7 @@ impl LadderOptions {
             minute: cfg.models.minute,
             retry: cfg.models.retry,
             harness_tools_only: cfg.models.tier_tools == "harness",
+            brief: None,
             shadow: false,
         })
     }
@@ -1218,8 +1222,12 @@ pub fn climb(o: &LadderOptions) -> Result<Value, String> {
             }
         }
         let diff = git_diff(&root, base.as_deref());
+        let briefed = match &o.brief {
+            Some(b) => format!("{}\n\n{}", b.trim(), o.task.trim()),
+            None => o.task.clone(),
+        };
         let prompt = prompt_for(
-            &o.task,
+            &briefed,
             &earlier,
             &diff,
             o.reset,

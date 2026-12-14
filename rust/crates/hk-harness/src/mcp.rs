@@ -69,6 +69,9 @@ struct State<'h> {
     task_file_text: String,
     agent: String,
     task: String,
+    /// The harness's instructions, when they are too long to rely on the host showing all of
+    /// them from the server's `instructions`: they then lead the reply to the start tool.
+    charter: Option<String>,
     escalation: Option<Escalation>,
     consult: Option<ConsultCtx>,
     /// The shared board, to let go of this agent's files as soon as its result is accepted.
@@ -150,7 +153,13 @@ impl State<'_> {
         if name == START_TOOL {
             let task = args.get("task").and_then(Value::as_str);
             return match self.ensure_started(task) {
-                Ok(Some(brief)) => tool_result(brief, false),
+                Ok(Some(brief)) => match &self.charter {
+                    Some(c) => tool_result(
+                        format!("## Your instructions for this task\nThese are the harness's instructions. Follow them; the task text says what the work is about.\n\n{c}\n\n{brief}"),
+                        false,
+                    ),
+                    None => tool_result(brief, false),
+                },
                 Ok(None) => {
                     tool_result("The run is already started. Continue with the task.", false)
                 }
@@ -510,6 +519,9 @@ pub fn serve(o: McpOptions, input: impl BufRead, mut output: impl Write) -> Resu
         a.shared.is_some(),
         &cfg.policy.claims,
     );
+    // Hosts cut long server instructions short (Claude Code at about 2,000 characters).
+    let charter =
+        (harness.instructions.len() > 1500).then(|| harness.instructions.trim().to_string());
     let service = Service::new(&mut harness, journal).map_err(|e| e.to_string())?;
     let escalation = if a.config.models.escalation != "off"
         && std::env::var_os("HK_ESCALATED").is_none()
@@ -539,6 +551,7 @@ pub fn serve(o: McpOptions, input: impl BufRead, mut output: impl Write) -> Resu
         task_file_text,
         agent: "unknown".into(),
         task: String::new(),
+        charter,
         escalation,
         consult,
         shared: a.shared.clone(),

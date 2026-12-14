@@ -867,6 +867,7 @@ fn build_cmd(root: &Path, a: BuildArgs) -> Result<ExitCode, String> {
     );
 
     let started = std::time::SystemTime::now();
+    std::env::set_var(crate::builder::NEED_ENV, &need);
     let out = if ladder {
         // A tier is an agent session with nobody in its chat: its questions come to this terminal.
         if std::env::var_os("HK_ASK").is_none() {
@@ -881,6 +882,15 @@ fn build_cmd(root: &Path, a: BuildArgs) -> Result<ExitCode, String> {
         o.timeout = std::time::Duration::from_secs(4 * 3600);
         // A kit that passes `kit check` is proven; there is nothing to audit by building it twice.
         o.audit = 0.0;
+        // The need reads like a task ("answer refund requests"). Say what the job is, so no
+        // model starts doing the work itself.
+        o.brief = Some(crate::builder::BRIEF.into());
+        // Designing a kit is harder than using one: the cheapest model does not start.
+        o.start = o
+            .ladder
+            .iter()
+            .position(|t| !t.model.contains("haiku"))
+            .or(Some(o.ladder.len().saturating_sub(1)));
         crate::ladder::climb(&o)?
     } else {
         let mut spec = json!({ "root": root, "project": root, "task": need, "harness": "build", "memory": "run" });
@@ -901,7 +911,14 @@ fn build_cmd(root: &Path, a: BuildArgs) -> Result<ExitCode, String> {
 
     // What is on disk says how it ended, whichever way it ran: an accepted kit has its
     // interview beside it; otherwise the interview in progress has the open questions.
-    let built = fs::read_dir(root.join(".harness").join("kits"))
+    // (A kit folder alone proves nothing: the builder may have written files and then stopped
+    // for an answer. The interview in progress is removed only when a kit is accepted.)
+    let kits = if ledger.is_file() {
+        PathBuf::new()
+    } else {
+        root.join(".harness").join("kits")
+    };
+    let built = fs::read_dir(kits)
         .into_iter()
         .flatten()
         .filter_map(|e| e.ok())

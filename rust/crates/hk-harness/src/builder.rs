@@ -30,6 +30,12 @@ use std::fs;
 use std::io::{BufRead, BufReader, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 
+/// The need as the person stated it, set by `harnesskit build` for the run it starts.
+pub const NEED_ENV: &str = "HK_BUILD_NEED";
+
+/// Said before the need wherever the need is the whole prompt (a ladder tier's session).
+pub const BRIEF: &str = "Your job in this session is to BUILD A HARNESSKIT KIT for the kind of work described below. Do not do that work yourself: a description such as \"answer refund requests\" is the job the kit will give to agents later, not a request to you. Follow the builder kit's instructions: read the project, ask the person with ask_user about everything the need and the files do not settle (including a real example of one task), show them the design, write the kit under .harness/kits/, prove it with kit_check, and finish with deliver.\n\nThe need, in the person's words:";
+
 const BUILD: &str = "You are a forward-deployed engineer for HarnessKit. A person needs a kit (a harness): a setup that lets agents do one kind of work again and again, with the right tools, a result in a fixed shape, checks that tell a right result from a wrong one, and a place for accepted results to go. You find out exactly what they need, build the kit in their project, prove that it works, and hand it over so they can run it without you.
 
 Three rules come before everything else.
@@ -68,6 +74,7 @@ How the work goes
    - the scripts for its tools, checks and landing, in the language the project already uses, standard library only unless they said otherwise. Refer to them as \"$HK_SPEC_DIR/<file>\".
    - tests.json: the samples (see the reference). Every check gets a result it passes and one it fails; every tool gets a call; at least one scripted run goes through the whole kit and ends verified, and one shows a wrong result being refused.
    - requirements.json: {\"need\": \"…\", \"decisions\": [{\"decision\": \"…\", \"where\": \"checks.policy\", \"source\": \"answer:<question id>\" | \"file:<path>\" | \"need\", \"quote\": \"<the need's words, for need>\"}]}. One entry for every choice the kit makes that matters to its user: each tool, each field, each check and whether it blocks, landing, limits.
+   - Do not write interview.json: the recorded interview is copied in for you when the kit is accepted, word for word.
    - README.md: what the kit is for, how to run it in each way they said they will use it (with the exact commands), what each check enforces, what is a stand-in, and how to change and re-check it.
 6. Call kit_check. Fix what it reports and call it again until it passes.
 7. Call deliver.
@@ -79,7 +86,7 @@ Rules for what you build
 - Write only inside the kit's folder. Do not change the project's code or harnesskit.toml: tell the person what to change, in the README and your summary.
 - Keep it small: the fewest tools, fields and checks that do the job they described. Do not add checks nobody asked for.
 
-If ask_user says nobody is there to answer, do not guess and do not build. Ask the rest of your questions so they are all recorded, then call deliver with status \"needs_answers\".";
+If ask_user says nobody is there to answer, do not guess and do not build: write no kit files until the design has a yes. Ask the rest of your questions so they are all recorded, then call deliver with status \"needs_answers\".";
 
 pub fn ledger_path(root: &Path) -> PathBuf {
     root.join(".harness").join("build").join(INTERVIEW_FILE)
@@ -583,13 +590,19 @@ fn interview_so_far(ledger: &Path, task: &str, mode: AskMode) -> Option<String> 
     let same = |a: &str, b: &str| {
         a.split_whitespace().collect::<Vec<_>>() == b.split_whitespace().collect::<Vec<_>>()
     };
-    if !i.need.is_empty() && !same(&i.need, task) {
+    // The need is the person's own words. `harnesskit build` passes them here itself, because a
+    // model starting the run may reword the task; only the command can say the need changed.
+    let stated = std::env::var(NEED_ENV)
+        .ok()
+        .filter(|n| !n.trim().is_empty());
+    let need = stated.as_deref().unwrap_or(task);
+    if stated.is_some() && !i.need.is_empty() && !same(&i.need, need) {
         // Another need: its answers do not carry over. Keep them for the person to look at.
         let _ = i.save(&ledger.with_file_name("previous-interview.json"));
         i = Interview::default();
     }
     if i.need.is_empty() {
-        i.need = task.trim().to_string();
+        i.need = need.trim().to_string();
         let _ = i.save(ledger);
     }
     let who = match mode {
@@ -597,7 +610,10 @@ fn interview_so_far(ledger: &Path, task: &str, mode: AskMode) -> Option<String> 
         AskMode::Host => "You are in the person's chat. ask_user gives you the words to ask in; ask them, wait for the reply, and call ask_user again with the reply as `answer`.",
         AskMode::Nobody => "Nobody is at a terminal in this run: ask_user records your questions as open. Record them all, then deliver with status \"needs_answers\".",
     };
-    let mut out = format!("{who}\n");
+    let mut out = format!(
+        "{who}\n\nThe need on record, in the person's words (quote these words, not a rewording, when a decision's source is the need):\n{}\n",
+        i.need.trim()
+    );
     if i.questions.is_empty() {
         out.push_str("\nNothing has been asked yet.");
         return Some(out);
@@ -861,6 +877,40 @@ pub fn merge_answers(root: &Path, file: &Path) -> Result<usize, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reworded_task_does_not_restart_the_interview() {
+        // A model starting the run may restate the task. Only `harnesskit build` (through
+        // HK_BUILD_NEED) can say the need changed.
+        let dir = std::env::temp_dir().join(format!("hk-reworded-{}", std::process::id()));
+        let _ = fs::create_dir_all(&dir);
+        let ledger = dir.join("interview.json");
+        let mut i = Interview {
+            need: "Answer refund requests".into(),
+            ..Default::default()
+        };
+        i.questions.push(Question {
+            id: "window".into(),
+            question: "How many days?".into(),
+            why: String::new(),
+            options: vec![],
+            answer: Some("30".into()),
+            by: "terminal".into(),
+        });
+        i.save(&ledger).unwrap();
+        let brief = interview_so_far(
+            &ledger,
+            "Build a kit: answer refund requests",
+            AskMode::Nobody,
+        )
+        .unwrap();
+        assert!(brief.contains("Answer refund requests"), "{brief}");
+        assert!(brief.contains("`window`"), "{brief}");
+        let kept = Interview::load(&ledger).unwrap();
+        assert_eq!(kept.need, "Answer refund requests");
+        assert_eq!(kept.answered("window"), Some("30"));
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_yes_is_a_yes() {
