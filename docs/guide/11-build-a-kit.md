@@ -23,7 +23,7 @@ A model for the builder to think with. It uses the first of these that applies:
 | `[harness] model` set in `harnesskit.toml` | that model's API | none |
 | [Claude Code](https://claude.com/claude-code) installed and signed in | your Claude Code login, on the [model ladder](05-models.md#the-ladder-opus-level-results-from-cheaper-models) | none, or `--agent claude-code` |
 
-Designing a kit is harder than using one, so prefer a strong model here. The kit it builds can then run on cheaper ones.
+Designing a kit is harder than using one, so prefer a strong model here. On the ladder the builder starts at the second model (Sonnet by default), not the cheapest. The kit it builds can then run on cheaper ones.
 
 ## What a session looks like
 
