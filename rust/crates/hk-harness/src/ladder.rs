@@ -1368,12 +1368,22 @@ pub fn climb(o: &LadderOptions) -> Result<Value, String> {
             Some("rejected") => "the harness's checks rejected its result".to_string(),
             _ => "it ended without a result the harness could check".to_string(),
         };
+        // A reviewer judges the kind of result the kit produces: a triage names files and
+        // changes nothing, so "no fix was applied" is not a fault in it.
+        let kit_note = crate::presets::PRESETS
+            .iter()
+            .find(|(n, _)| *n == harness && *n != "solve" && *n != "bare")
+            .map(|(n, what)| {
+                format!("\n\n## The kind of result\nThe agent worked with the `{n}` kit: {what} Judge its result as that kind of result. Do not fault it for work this kit does not do; a file the kit writes as its own record (such as localization.json) is not a change by the agent.")
+            })
+            .unwrap_or_default();
+        let review_task = format!("{}{kit_note}", o.task.trim());
         let run_review = |v: &Tier| {
             review(
                 &o.claude,
                 &root,
                 v,
-                &o.task,
+                &review_task,
                 &what,
                 &git_diff(&root, base.as_deref()),
                 Some(dir.join(format!("{run_id}.review.events.jsonl"))),
