@@ -22,7 +22,7 @@ export function Hero() {
         <Reveal>
           <p className="font-mono text-[11px] tracking-[0.18em] text-muted-foreground uppercase">
             <span aria-hidden className="text-subtle-foreground">[ </span>
-            One harness for every agent and model
+            Harness Factory
             <span aria-hidden className="text-subtle-foreground"> ]</span>
           </p>
         </Reveal>
@@ -32,15 +32,15 @@ export function Hero() {
             id="hero-title"
             className="mt-7 text-[2.75rem] leading-[1.02] font-semibold tracking-[-0.045em] text-balance sm:text-6xl md:text-[4.5rem]"
           >
-            Opus-level results from a suite of cheaper models.
+            Describe the work. Get a tested harness.
           </h1>
         </Reveal>
 
         <Reveal delay={0.12}>
           <p className="mx-auto mt-6 max-w-[34rem] text-[17px] leading-relaxed text-pretty text-muted-foreground">
-            HarnessKit gives every agent in your project the context it needs, checks each result
-            against real evidence, and learns from your project&apos;s record when a cheap model is enough
-            and when to bring in a stronger one. Claude Code, Codex, scripts and CI share one engine.
+            HarnessKit builds reusable harnesses for workflows like code review, research, and refund
+            requests, each with its own context, tools, and checks. Its model ladder uses past runs to
+            choose a starting model for each task and brings in a stronger one when the evidence calls for it.
           </p>
         </Reveal>
 

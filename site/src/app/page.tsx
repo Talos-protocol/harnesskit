@@ -10,13 +10,14 @@ import { Results } from "@/components/sections/results";
 import { SiteShell } from "@/components/site/site-shell";
 import { site } from "@/lib/site";
 
-const TITLE = "HarnessKit — Opus-level results from a suite of cheaper models";
+const TITLE = "HarnessKit — Build tested agent harnesses";
+const DESCRIPTION = "Build tested agent harnesses for your workflows. HarnessKit uses past runs to choose a model for each task and calls in a stronger one when needed.";
 
 export const metadata: Metadata = {
   title: { absolute: TITLE },
-  description: site.description,
+  description: DESCRIPTION,
   alternates: { canonical: "/" },
-  openGraph: { title: TITLE, description: site.description, url: "/", siteName: site.name, type: "website" },
+  openGraph: { title: TITLE, description: DESCRIPTION, url: "/", siteName: site.name, type: "website" },
 };
 
 export default function Home() {
