@@ -342,6 +342,9 @@ The full plan, with each phase's gate: [doc 29](docs/design/29-roadmap.md).
 
 ## Development
 
+Want to contribute? See the [contribution guidelines](CONTRIBUTING.md) and
+[maintainer guidelines](MAINTAINERS.md) for development, review, and release practices.
+
 Requires Rust 1.89+, Node with pnpm, and Python 3.11+ with uv.
 
 ```bash
