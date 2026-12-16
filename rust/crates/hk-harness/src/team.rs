@@ -283,6 +283,90 @@ pub struct TaskReport {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub detail: String,
     pub branch: String,
+    /// On the model ladder: the model whose result was kept, and what the task cost.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub final_model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cost_usd: Option<f64>,
+}
+
+/// The team's progress, a line per event on stderr (stdout stays the JSON report).
+struct Progress {
+    started: std::time::Instant,
+    color: bool,
+}
+
+impl Progress {
+    fn new() -> Self {
+        use std::io::IsTerminal;
+        Progress {
+            started: std::time::Instant::now(),
+            color: std::io::stderr().is_terminal() && std::env::var_os("NO_COLOR").is_none(),
+        }
+    }
+
+    fn paint(&self, code: &str, text: &str) -> String {
+        if self.color {
+            format!("\x1b[{code}m{text}\x1b[0m")
+        } else {
+            text.to_string()
+        }
+    }
+
+    /// One line: the time since the start, a mark, and what happened.
+    /// A task's session ended: what it produced, on which model, for how much.
+    fn task_done(&self, r: &TaskReport) {
+        let how = [
+            r.support.clone(),
+            r.final_model.clone(),
+            r.cost_usd.map(|c| format!("${c:.2}")),
+        ]
+        .into_iter()
+        .flatten()
+        .collect::<Vec<_>>()
+        .join(" · ");
+        if r.status == "ready" {
+            self.say(
+                "●",
+                "36",
+                &format!("{} finished ({how}), waiting to merge", r.id),
+            );
+        } else {
+            self.say(
+                "✗",
+                "1;31",
+                &format!(
+                    "{} {}: {}",
+                    r.id,
+                    r.status.replace('_', " "),
+                    first_line(&r.detail, 110)
+                ),
+            );
+        }
+    }
+
+    fn say(&self, mark: &str, code: &str, text: &str) {
+        let s = self.started.elapsed().as_secs();
+        let clock = format!("{:>2}:{:02}", s / 60, s % 60);
+        eprintln!(
+            "{}  {} {text}",
+            self.paint("2", &clock),
+            self.paint(code, mark)
+        );
+    }
+}
+
+fn first_line(s: &str, max: usize) -> String {
+    let l = s
+        .lines()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or("")
+        .trim();
+    if l.chars().count() > max {
+        format!("{}…", l.chars().take(max).collect::<String>())
+    } else {
+        l.to_string()
+    }
 }
 
 fn git(root: &Path, args: &[&str]) -> Result<String, String> {
@@ -406,6 +490,12 @@ pub fn run_team(o: TeamOptions) -> Result<Value, String> {
     git(&root, &["rev-parse", "--is-inside-work-tree"])
         .map_err(|_| "a team needs a git repository".to_string())?;
     let cfg = Config::load(&root)?;
+    let say = Progress::new();
+    if o.plan.is_none() {
+        if let Some(g) = &o.goal {
+            say.say("◆", "1;35", &format!("planning: {}", first_line(g, 90)));
+        }
+    }
     let plan = match (&o.plan, &o.goal) {
         (Some(p), _) => {
             let problems = validate(p);
@@ -432,6 +522,40 @@ pub fn run_team(o: TeamOptions) -> Result<Value, String> {
     )
     .map_err(|e| e.to_string())?;
     let order = waves(&plan).ok_or("the plan's dependencies form a cycle")?;
+    say.say(
+        "◆",
+        "1;35",
+        &format!(
+            "plan: {} task{} in {} wave{}, up to {} at once",
+            plan.tasks.len(),
+            if plan.tasks.len() == 1 { "" } else { "s" },
+            order.len(),
+            if order.len() == 1 { "" } else { "s" },
+            o.parallel.max(1)
+        ),
+    );
+    for (n, wave) in order.iter().enumerate() {
+        for id in wave {
+            if let Some(t) = plan.tasks.iter().find(|t| &t.id == id) {
+                let what = if t.title.is_empty() {
+                    first_line(&t.task, 60)
+                } else {
+                    t.title.clone()
+                };
+                let files = if t.files.is_empty() {
+                    String::new()
+                } else {
+                    format!("  [{}]", t.files.join(", "))
+                };
+                eprintln!(
+                    "         wave {}  {}  {what}{}",
+                    n + 1,
+                    say.paint("1", &format!("{id:<12}")),
+                    say.paint("2", &files)
+                );
+            }
+        }
+    }
     if o.dry_run {
         return Ok(json!({ "team": team_id, "plan": plan, "waves": order, "dry_run": true }));
     }
@@ -462,6 +586,24 @@ pub fn run_team(o: TeamOptions) -> Result<Value, String> {
         }
         None => BTreeSet::new(),
     };
+    match &check {
+        Some(c) if failing.is_empty() => {
+            say.say("◆", "1;35", &format!("check after every merge: `{c}`"))
+        }
+        Some(c) => say.say(
+            "◆",
+            "1;35",
+            &format!(
+                "check after every merge: `{c}` ({} test(s) fail before the team starts)",
+                failing.len()
+            ),
+        ),
+        None => say.say(
+            "◆",
+            "1;35",
+            "no check found: merges are only checked for conflicts",
+        ),
+    }
     let by_id: BTreeMap<String, Task> = plan
         .tasks
         .iter()
@@ -491,8 +633,11 @@ pub fn run_team(o: TeamOptions) -> Result<Value, String> {
                         outside_files: vec![],
                         detail: format!("{bad} did not merge"),
                         branch: String::new(),
+                        final_model: None,
+                        cost_usd: None,
                     },
                 );
+                say.say("○", "33", &format!("{id} skipped: {bad} did not merge"));
             } else {
                 runnable.push(t.clone());
             }
@@ -507,8 +652,25 @@ pub fn run_team(o: TeamOptions) -> Result<Value, String> {
                             (root.clone(), base.clone(), team_id.clone(), plan.clone());
                         let o = &o;
                         let board_dir = cfg.memory_dir(&root);
+                        let say = &say;
                         s.spawn(move || {
-                            run_task(&root, &team_id, t, &plan, &base, o, &board_dir, false)
+                            say.say(
+                                "▶",
+                                "1;36",
+                                &format!(
+                                    "{} started{}",
+                                    t.id,
+                                    if t.title.is_empty() {
+                                        String::new()
+                                    } else {
+                                        format!(": {}", t.title)
+                                    }
+                                ),
+                            );
+                            let r =
+                                run_task(&root, &team_id, t, &plan, &base, o, &board_dir, false);
+                            say.task_done(&r);
+                            r
                         })
                     })
                     .collect();
@@ -524,6 +686,8 @@ pub fn run_team(o: TeamOptions) -> Result<Value, String> {
                             outside_files: vec![],
                             detail: "the task's thread failed".into(),
                             branch: String::new(),
+                            final_model: None,
+                            cost_usd: None,
                         })
                     })
                     .collect()
@@ -547,10 +711,37 @@ pub fn run_team(o: TeamOptions) -> Result<Value, String> {
                             &cfg.memory_dir(&root),
                             true,
                         );
+                        say.task_done(&again);
                         if again.status == "ready" {
                             merge(&root, &mut again, check.as_deref(), &mut failing);
                         }
                         r = again;
+                    }
+                    if r.status == "merged" {
+                        say.say(
+                            "✓",
+                            "1;32",
+                            &format!(
+                                "{} merged{}",
+                                r.id,
+                                if check.is_some() {
+                                    ", the check passes"
+                                } else {
+                                    ""
+                                }
+                            ),
+                        );
+                    } else {
+                        say.say(
+                            "✗",
+                            "1;31",
+                            &format!(
+                                "{} not merged ({}): {}",
+                                r.id,
+                                r.status,
+                                first_line(&r.detail, 110)
+                            ),
+                        );
                     }
                 }
                 let _ = board.release(&format!("team:{team_id}/{}", r.id), None);
@@ -600,6 +791,8 @@ fn run_task(
         outside_files: vec![],
         detail: String::new(),
         branch: branch.clone(),
+        final_model: None,
+        cost_usd: None,
     };
     let wt = root.join(".harness/worktrees").join(team_id).join(format!(
         "{}{}",
@@ -659,6 +852,8 @@ fn run_task(
         Ok(r) => {
             rep.support = r["support"].as_str().map(String::from);
             rep.run_id = r["run_id"].as_str().map(String::from);
+            rep.final_model = r["ladder"]["final_model"].as_str().map(String::from);
+            rep.cost_usd = r["ladder"]["cost_usd"].as_f64();
             // A result the ladder accepted (a reviewer approved what no test proves) counts too.
             let ok = matches!(rep.support.as_deref(), Some("verified") | Some("partial"))
                 || r["accepted"] == true;
