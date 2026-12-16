@@ -312,6 +312,9 @@ struct RunArgs {
     no_retry: bool,
     #[arg(long)]
     out: Option<PathBuf>,
+    /// Write a new directory containing result.json, report.md and README.md.
+    #[arg(long)]
+    report_dir: Option<PathBuf>,
     #[arg(long)]
     trace: bool,
 }
@@ -660,6 +663,12 @@ fn run_cmd(root: &Path, a: RunArgs) -> Result<ExitCode, String> {
             return Err("give the task with --task, --task-file or --issue".into())
         }
     };
+    if let Some(dir) = &a.report_dir {
+        if a.harness.as_deref() == Some("team") {
+            return Err("--report-dir is not supported for team runs".into());
+        }
+        crate::report::prepare(dir, a.out.as_deref())?;
+    }
     if let Some(agent) = a.agent.clone() {
         return ladder_cmd(root, &workspace, task, &agent, &a);
     }
@@ -715,6 +724,9 @@ fn run_cmd(root: &Path, a: RunArgs) -> Result<ExitCode, String> {
     }
     let out = execute(spec, None, None)?;
     let text = serde_json::to_string_pretty(&out).unwrap_or_default();
+    if let Some(dir) = &a.report_dir {
+        crate::report::write(dir, &out, &text, &task)?;
+    }
     if let Some(p) = &a.out {
         fs::write(p, format!("{text}\n")).map_err(|e| format!("--out {}: {e}", p.display()))?;
     }
@@ -1036,6 +1048,9 @@ fn ladder_cmd(
     o.id = a.run_id.clone();
     let r = crate::ladder::climb(&o)?;
     let text = serde_json::to_string_pretty(&r).unwrap_or_default();
+    if let Some(dir) = &a.report_dir {
+        crate::report::write(dir, &r, &text, &o.task)?;
+    }
     if let Some(p) = &a.out {
         fs::write(p, format!("{text}\n")).map_err(|e| format!("--out {}: {e}", p.display()))?;
     }

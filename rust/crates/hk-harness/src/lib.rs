@@ -24,6 +24,7 @@ pub mod lessons;
 pub mod mcp;
 pub mod policy;
 pub mod presets;
+mod report;
 pub mod sandbox;
 pub mod server;
 pub mod session;
