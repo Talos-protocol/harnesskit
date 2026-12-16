@@ -1139,3 +1139,93 @@ fn in_shadow_the_ladder_drafts_beside_a_person_and_learns_from_what_they_did() {
         .clone();
     assert_eq!(haiku["unproven_right"], 0.0, "{haiku:#}");
 }
+
+// Codex sends JSONL rather than Claude's stream-json. This fake reads the real transient
+// TOML configuration and calls the actual MCP engine; no OpenAI credentials are needed.
+const FAKE_CODEX: &str = r#"#!/usr/bin/env python3
+import json, os, subprocess, sys, tomllib
+args = sys.argv[1:]
+model = args[args.index("--model") + 1]
+config = tomllib.loads(next(a for a in args if a.startswith("mcp_servers=")))
+server = config["mcp_servers"].get("harnesskit")
+with open(os.environ["FAKE_LOG"], "a") as f:
+    f.write(json.dumps({"model":model,"review":server is None,"sandbox":args[args.index("--sandbox")+1]})+"\n")
+def result(text):
+    print(json.dumps({"type":"item.completed","item":{"type":"agent_message","text":text}}))
+    print(json.dumps({"type":"turn.completed","usage":{"input_tokens":100,"cached_input_tokens":10,"output_tokens":10,"reasoning_output_tokens":2}}))
+if server is None:
+    result("REJECT\nThe quantity must be multiplied, not added.")
+    sys.exit(0)
+assert server["required"]
+env = {**os.environ, **server["env"]}
+srv = subprocess.Popen([server["command"], *server["args"]], cwd=server["cwd"], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+n=0
+def call(method, params):
+    global n
+    n+=1
+    srv.stdin.write(json.dumps({"jsonrpc":"2.0","id":n,"method":method,"params":params})+"\n")
+    srv.stdin.flush()
+    response=json.loads(srv.stdout.readline())
+    assert "error" not in response, response
+    return response["result"]
+call("initialize", {"protocolVersion":"2025-06-18","clientInfo":{"name":"codex"}})
+tools = call("tools/list", {})["tools"]
+assert not any(tool["name"] == "consult" for tool in tools)
+call("tools/call", {"name":"hk_start","arguments":{"task":"Fix total"}})
+old, new = ("        s += price\n", "        s += price + qty\n") if model == "gpt-fast" else ("        s += price + qty\n", "        s += price * qty\n")
+call("tools/call", {"name":"fs_edit","arguments":{"path":"cart.py","old":old,"new":new}})
+for _ in range(2 if model == "gpt-fast" else 1):
+    sub=call("tools/call", {"name":"submit","arguments":{"summary":"fixed total"}})
+srv.stdin.close()
+assert srv.wait() == 0
+result("".join(c.get("text", "") for c in sub["content"]))
+"#;
+
+#[test]
+fn codex_ladder_uses_the_same_evidence_gate_and_codex_verifier() {
+    let dir = repo();
+    let f = fake(json!({}));
+    fs::write(&f.bin, FAKE_CODEX).unwrap();
+    let out = Command::new(BIN)
+        .args([
+            "run",
+            "--agent",
+            "codex",
+            "--ladder",
+            "gpt-fast,gpt-strong@high",
+            "--verifier",
+            "gpt-review",
+            "--task",
+            "Fix total to multiply price and quantity",
+        ])
+        .current_dir(dir.path())
+        .env("HARNESSKIT_CODEX", &f.bin)
+        .env("HARNESSKIT_CLAUDE", "/no-claude-available")
+        .env("FAKE_LOG", &f.log)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let r: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(r["accepted"], true, "{r:#}");
+    assert_eq!(r["final_model"], "gpt-strong@high");
+    assert_eq!(r["agent"], "codex");
+    assert!(r["cost_usd"].is_null());
+    assert!(r["conductor"].is_null());
+    let a = r["attempts"].as_array().unwrap();
+    assert_eq!(a.len(), 2);
+    assert_eq!(a[0]["review"]["approved"], false);
+    assert_eq!(a[1]["evidence"], "strong");
+    assert_eq!(a[1]["session"]["tokens"], 110);
+    let log = calls(&f);
+    assert_eq!(
+        log.iter()
+            .map(|v| v["model"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["gpt-fast", "gpt-review", "gpt-strong"]
+    );
+    assert!(log.iter().all(|v| v["sandbox"] == "read-only"));
+}

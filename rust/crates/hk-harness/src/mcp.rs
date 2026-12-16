@@ -538,7 +538,8 @@ pub fn serve(o: McpOptions, input: impl BufRead, mut output: impl Write) -> Resu
     } else {
         None
     };
-    let consult = (a.config.models.consults > 0
+    let consult = (std::env::var("HK_LADDER_AGENT").as_deref() != Ok("codex")
+        && a.config.models.consults > 0
         && (!a.config.models.ladder.is_empty() || !a.config.models.consult.is_empty()))
     .then(|| ConsultCtx {
         root: o.root.clone(),

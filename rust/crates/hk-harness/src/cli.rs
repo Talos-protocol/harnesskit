@@ -276,11 +276,11 @@ struct RunArgs {
     /// Run without the project's hooks and policy.
     #[arg(long)]
     no_hooks: bool,
-    /// Run an agent instead of the engine's own loop: `claude-code` climbs the model ladder
+    /// Run an agent instead of the engine's own loop: `claude-code` or `codex` climbs the model ladder
     /// (cheapest model first; the task moves up only when the evidence says so).
     #[arg(long)]
     agent: Option<String>,
-    /// The ladder, cheapest first (default: [models] ladder), e.g. haiku,sonnet,opus or haiku,haiku@high,opus.
+    /// The ladder, cheapest first (required for Codex; otherwise [models] ladder).
     #[arg(long)]
     ladder: Option<String>,
     /// Reviews results no test proves before they are accepted (default: [models] verifier; `none` for none).
@@ -996,25 +996,39 @@ fn ladder_cmd(
     agent: &str,
     a: &RunArgs,
 ) -> Result<ExitCode, String> {
-    if !matches!(agent, "claude-code" | "claude") {
-        return Err(format!(
-            "--agent {agent}: the model ladder drives claude-code"
-        ));
+    use crate::ladder::AgentBackend;
+    let backend = match agent {
+        "claude-code" | "claude" => AgentBackend::ClaudeCode,
+        "codex" => AgentBackend::Codex,
+        _ => return Err(format!("--agent {agent}: use claude-code or codex")),
+    };
+    let is_codex = backend == AgentBackend::Codex;
+    if is_codex && a.ladder.is_none() {
+        return Err("--agent codex requires --ladder with Codex model IDs, cheapest first".into());
     }
+    let parse = if is_codex {
+        crate::codex::parse_tier
+    } else {
+        crate::ladder::Tier::parse
+    };
     let (cfg, _) = project_config(root, None)?;
     let mut o = crate::ladder::LadderOptions::from_config(workspace, &cfg, task)?;
+    o.agent = backend;
     o.harness = a.harness.clone();
     if let Some(l) = &a.ladder {
-        o.ladder = l
-            .split(',')
-            .map(crate::ladder::Tier::parse)
-            .collect::<Result<Vec<_>, _>>()?;
+        o.ladder = l.split(',').map(parse).collect::<Result<Vec<_>, _>>()?;
+    }
+    if is_codex {
+        // Never silently use the Claude verifier or pricing-based learning for Codex.
+        o.verifier = None;
+        o.route = false;
+        o.learn = false;
     }
     if let Some(v) = &a.verifier {
         o.verifier = if v == "none" || v.is_empty() {
             None
         } else {
-            Some(crate::ladder::Tier::parse(v)?)
+            Some(parse(v)?)
         };
     }
     if let Some(h) = &a.handoff {
@@ -1061,7 +1075,7 @@ fn ladder_cmd(
         .flatten()
         .map(|x| {
             format!(
-                "{} ({}, ${:.4})",
+                "{} ({}, {})",
                 x["model"].as_str().unwrap_or(""),
                 x["decision"]
                     .as_str()
@@ -1069,19 +1083,27 @@ fn ladder_cmd(
                     .split(':')
                     .next()
                     .unwrap_or(""),
-                x["session"]["cost_usd"].as_f64().unwrap_or(0.0)
+                if is_codex {
+                    "cost unreported".into()
+                } else {
+                    format!("${:.4}", x["session"]["cost_usd"].as_f64().unwrap_or(0.0))
+                }
             )
         })
         .collect();
     eprintln!(
-        "harnesskit: {} · {} · ${:.4}",
+        "harnesskit: {} · {} · {}",
         steps.join(" → "),
         if r["accepted"] == true {
             "accepted"
         } else {
             "not accepted"
         },
-        r["cost_usd"].as_f64().unwrap_or(0.0)
+        if is_codex {
+            "cost unreported (Codex reports tokens)".into()
+        } else {
+            format!("${:.4}", r["cost_usd"].as_f64().unwrap_or(0.0))
+        }
     );
     Ok(ExitCode::SUCCESS)
 }
