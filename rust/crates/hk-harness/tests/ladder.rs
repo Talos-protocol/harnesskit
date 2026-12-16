@@ -160,6 +160,57 @@ const RIGHT: [&str; 3] = [
 ];
 
 #[test]
+fn ladder_report_bundle_preserves_json_and_does_not_overwrite() {
+    let dir = repo();
+    let f = fake(json!({
+        "work": {"haiku": {"edits": [RIGHT], "summary": "multiply", "cost": 0.01}},
+        "review": {}
+    }));
+    let bundle = dir.path().join("report");
+    let bundle_str = bundle.to_str().unwrap();
+    let r = climb(dir.path(), &f, &["--report-dir", bundle_str]);
+    assert_eq!(r["accepted"], true);
+    assert_eq!(
+        serde_json::from_str::<Value>(&fs::read_to_string(bundle.join("result.json")).unwrap())
+            .unwrap(),
+        r
+    );
+    let report = fs::read_to_string(bundle.join("report.md")).unwrap();
+    assert!(report.contains("| Accepted | true |"));
+    assert!(report.contains("## Ladder attempts"));
+    assert!(fs::read_to_string(bundle.join("README.md"))
+        .unwrap()
+        .contains("[result.json](result.json)"));
+    let previous = calls(&f).len();
+    let second = Command::new(BIN)
+        .args([
+            "run",
+            "--agent",
+            "claude-code",
+            "--task",
+            "again",
+            "--report-dir",
+            bundle_str,
+        ])
+        .current_dir(dir.path())
+        .env("HARNESSKIT_CLAUDE", &f.bin)
+        .env("FAKE_PLAN", &f.plan)
+        .env("FAKE_LOG", &f.log)
+        .output()
+        .unwrap();
+    assert!(!second.status.success());
+    assert_eq!(
+        calls(&f).len(),
+        previous,
+        "must reject existing bundle before launching a model"
+    );
+    assert_eq!(
+        fs::read_to_string(bundle.join("report.md")).unwrap(),
+        report
+    );
+}
+
+#[test]
 fn a_wrong_cheap_attempt_is_caught_and_a_stronger_model_finishes_with_a_handoff() {
     let dir = repo();
     let f = fake(json!({

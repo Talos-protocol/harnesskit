@@ -139,6 +139,21 @@ harnesskit.toml            one config: default harness, models, skills, policy, 
 
 </details>
 
+### Save a human-readable run report
+
+Add `--report-dir` to an embedded or agent-ladder run to save a shareable Markdown
+summary alongside the unchanged machine-readable result.
+
+```bash
+npx harnesskit run --agent claude-code --task "Review the checkout flow" --report-dir ./checkout-report
+```
+
+The bundle contains `report.md` (outcome, evidence, attempts, usage and result),
+`result.json` (the same JSON printed to stdout), and `README.md` (an artifact
+guide). The report directory must be new; existing artifacts are never
+overwritten. `--out` still writes JSON separately. Reports contain task and
+result content: review them for sensitive information before sharing.
+
 **Without an agent app:**
 
 ```bash
