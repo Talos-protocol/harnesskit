@@ -160,6 +160,32 @@ npx harnesskit runs            # recorded runs; `runs replay <id>` re-runs one w
 npx harnesskit memory review   # notes agents proposed, for a person to accept or reject
 ```
 
+### Run the ladder with Codex
+
+Install a recent [Codex CLI](https://learn.chatgpt.com/docs/cli/reference) and
+sign in with `codex login`. Select model IDs available to your account, cheapest first:
+
+```bash
+harnesskit run --agent codex --ladder gpt-5.4-mini,gpt-5.4 --verifier gpt-5.4 --task "Review the checkout flow"
+```
+
+Each tier is a fresh `codex exec --json` session connected to the same HarnessKit
+MCP engine, so its submission still goes through the harness evidence gate.
+Use `@low`, `@medium`, `@high` or another supported reasoning effort in a tier.
+Without `--verifier` the regular evidence-only ladder rules apply. The default
+harness-only mode uses a read-only Codex sandbox, disables the native shell and
+web search, and lets the harness govern its own tools. Codex user configuration
+is not loaded for these isolated sessions; authentication and system policies
+still apply. `[models] tier_tools = "all"` permits workspace-write native tools.
+
+Codex reports token usage but not dollar spend: total cost is unknown, and
+cost-based conductor learning, route persistence, lessons and Claude-backed
+consults are disabled for this backend. Teams, builder and interactive model
+escalation still use their existing Claude Code implementation. Set
+`HARNESSKIT_CODEX` to a custom CLI path, and optionally
+`HARNESSKIT_CODEX_ENV=INPUT_FILE,PROJECT_SETTING` to pass named environment
+variables to the per-run MCP server.
+
 ## How it works
 
 ```mermaid

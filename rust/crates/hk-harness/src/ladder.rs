@@ -84,6 +84,9 @@ impl Tier {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Session {
     pub cost_usd: f64,
+    /// Whether the host reported a dollar cost (Codex CLI reports tokens, not USD).
+    #[serde(default)]
+    pub cost_reported: bool,
     /// Cost by model, as Claude Code reports it (`modelUsage`).
     pub by_model: BTreeMap<String, f64>,
     pub turns: u64,
@@ -168,9 +171,18 @@ pub fn run_claude(r: &ClaudeRun) -> Session {
         ]);
     }
     args.extend(r.extra.iter().cloned());
+    run_process(r, &args, parse_stream, false)
+}
+
+pub(crate) fn run_process(
+    r: &ClaudeRun,
+    args: &[String],
+    parse: fn(&str) -> Session,
+    check_status: bool,
+) -> Session {
     let started = Instant::now();
     let child = Command::new(r.bin)
-        .args(&args)
+        .args(args)
         .current_dir(r.root)
         .env("HK_ESCALATED", "1")
         .envs(r.env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
@@ -201,9 +213,13 @@ pub fn run_claude(r: &ClaudeRun) -> Session {
         s
     });
     let mut timed_out = false;
+    let mut success = false;
     loop {
         match child.try_wait() {
-            Ok(Some(_)) => break,
+            Ok(Some(status)) => {
+                success = status.success();
+                break;
+            }
             Ok(None) if started.elapsed() > r.timeout => {
                 let _ = child.kill();
                 let _ = child.wait();
@@ -222,7 +238,17 @@ pub fn run_claude(r: &ClaudeRun) -> Session {
         }
         let _ = fs::write(p, &stdout);
     }
-    let mut s = parse_stream(&stdout);
+    let mut s = parse(&stdout);
+    if check_status && !success {
+        s.is_error = true;
+        if s.final_text.is_empty() {
+            s.final_text = if stderr.trim().is_empty() {
+                "agent process failed".into()
+            } else {
+                clip(stderr.trim(), 2_000)
+            };
+        }
+    }
     s.wall_s = (started.elapsed().as_millis() as f64 / 100.0).round() / 10.0;
     if timed_out {
         s.is_error = true;
@@ -251,6 +277,7 @@ pub fn parse_stream(stdout: &str) -> Session {
             continue;
         }
         s.is_error = e["is_error"].as_bool().unwrap_or(false);
+        s.cost_reported = e["total_cost_usd"].is_number();
         s.cost_usd = e["total_cost_usd"].as_f64().unwrap_or(0.0);
         s.turns = e["num_turns"].as_u64().unwrap_or(0);
         s.final_text = e["result"].as_str().unwrap_or("").to_string();
@@ -431,22 +458,50 @@ pub fn review(
     log: Option<PathBuf>,
     timeout: Duration,
 ) -> Review {
+    review_with(
+        AgentBackend::ClaudeCode,
+        bin,
+        root,
+        verifier,
+        task,
+        result,
+        diff,
+        log,
+        timeout,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn review_with(
+    agent: AgentBackend,
+    bin: &str,
+    root: &Path,
+    verifier: &Tier,
+    task: &str,
+    result: &str,
+    diff: &str,
+    log: Option<PathBuf>,
+    timeout: Duration,
+) -> Review {
     let prompt = REVIEW
         .replace("{task}", task.trim())
         .replace("{result}", &clip(result, 4_000))
         .replace("{material}", &review_material(root, diff));
-    let s = run_claude(&ClaudeRun {
-        bin,
-        root,
-        tier: verifier,
-        prompt,
-        mcp: None,
-        lean_system: Some(REVIEWER.into()),
-        extra: vec![],
-        timeout,
-        log,
-        env: vec![],
-    });
+    let s = agent.run(
+        &ClaudeRun {
+            bin,
+            root,
+            tier: verifier,
+            prompt,
+            mcp: None,
+            lean_system: Some(REVIEWER.into()),
+            extra: vec![],
+            timeout,
+            log,
+            env: vec![],
+        },
+        true,
+    );
     let text = s.final_text.trim();
     let first = text
         .lines()
@@ -667,6 +722,8 @@ pub fn route(board: &Board, harness: &str, task: &str, tiers: usize) -> Option<(
 // The loop
 
 pub struct LadderOptions {
+    pub agent: AgentBackend,
+    pub codex: String,
     pub root: PathBuf,
     pub task: String,
     /// The harness each tier's engine serves (default: the project's).
@@ -715,7 +772,29 @@ pub struct LadderOptions {
     pub shadow: bool,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgentBackend {
+    ClaudeCode,
+    Codex,
+}
+
+impl AgentBackend {
+    fn run(self, r: &ClaudeRun, harness_only: bool) -> Session {
+        match self {
+            Self::ClaudeCode => run_claude(r),
+            Self::Codex => crate::codex::run(r, harness_only),
+        }
+    }
+}
+
 impl LadderOptions {
+    fn bin(&self) -> &str {
+        match self.agent {
+            AgentBackend::ClaudeCode => &self.claude,
+            AgentBackend::Codex => &self.codex,
+        }
+    }
+
     pub fn from_config(root: &Path, cfg: &Config, task: String) -> Result<LadderOptions, String> {
         let ladder = cfg
             .models
@@ -732,6 +811,11 @@ impl LadderOptions {
             Some(Tier::parse(&cfg.models.verifier)?)
         };
         Ok(LadderOptions {
+            agent: AgentBackend::ClaudeCode,
+            codex: std::env::var("HARNESSKIT_CODEX")
+                .ok()
+                .filter(|c| !c.is_empty())
+                .unwrap_or_else(|| "codex".into()),
             root: root.to_path_buf(),
             task,
             harness: None,
@@ -1119,12 +1203,16 @@ pub fn climb(o: &LadderOptions) -> Result<Value, String> {
         .or(cfg.harness.default.clone())
         .unwrap_or_else(|| "solve".into());
     let n = o.ladder.len();
-    let board = if cfg.memory.mode != "off" {
+    if n == 0 {
+        return Err("the model ladder is empty".into());
+    }
+    let is_codex = o.agent == AgentBackend::Codex;
+    let board = if !is_codex && cfg.memory.mode != "off" {
         Board::open(&cfg.memory_dir(&project)).ok()
     } else {
         None
     };
-    let mut mem = if o.lessons && cfg.memory.mode != "off" {
+    let mut mem = if !is_codex && o.lessons && cfg.memory.mode != "off" {
         hk_memory::Memory::open(
             &project,
             hk_memory::MemoryConfig {
@@ -1200,7 +1288,9 @@ pub fn climb(o: &LadderOptions) -> Result<Value, String> {
     let mut changes: Vec<Option<std::collections::BTreeSet<String>>> = Vec::new();
     let mut retried: std::collections::BTreeSet<usize> = Default::default();
     let mut retry_pending = false;
-    let tier_extra = if o.harness_tools_only {
+    let tier_extra = if is_codex {
+        vec![]
+    } else if o.harness_tools_only {
         with_disallowed(&o.extra, &OUTSIDE_TOOLS)
     } else {
         o.extra.clone()
@@ -1241,47 +1331,54 @@ pub fn climb(o: &LadderOptions) -> Result<Value, String> {
         let task_file = dir.join(format!("{run_id}.task.txt"));
         let _ = fs::write(&task_file, &o.task);
         let run_once = |rid: &str, tier_: &Tier, prompt: &str| {
-            run_claude(&ClaudeRun {
-                bin: &o.claude,
-                root: &root,
-                tier: tier_,
-                prompt: prompt.to_string(),
-                mcp: Some(
-                    engine_prefix
+            o.agent.run(
+                &ClaudeRun {
+                    bin: o.bin(),
+                    root: &root,
+                    tier: tier_,
+                    prompt: prompt.to_string(),
+                    mcp: Some(
+                        engine_prefix
+                            .iter()
+                            .cloned()
+                            .chain([
+                                "mcp".to_string(),
+                                "--harness".into(),
+                                harness.clone(),
+                                "--root".into(),
+                                root.to_string_lossy().to_string(),
+                                "--run-id".into(),
+                                rid.to_string(),
+                                "--model".into(),
+                                format!(
+                                    "{}:{}",
+                                    if is_codex { "openai" } else { "anthropic" },
+                                    tier_.model
+                                ),
+                                "--task-file".into(),
+                                task_file.to_string_lossy().to_string(),
+                            ])
+                            .collect(),
+                    ),
+                    lean_system: None,
+                    extra: tier_extra.clone(),
+                    timeout: o.timeout,
+                    log: Some(dir.join(format!("{rid}.events.jsonl"))),
+                    env: env
                         .iter()
                         .cloned()
-                        .chain([
-                            "mcp".to_string(),
-                            "--harness".into(),
-                            harness.clone(),
-                            "--root".into(),
-                            root.to_string_lossy().to_string(),
-                            "--run-id".into(),
-                            rid.to_string(),
-                            "--model".into(),
-                            format!("anthropic:{}", t.model),
-                            "--task-file".into(),
-                            task_file.to_string_lossy().to_string(),
-                        ])
+                        .chain([("ENABLE_TOOL_SEARCH".to_string(), "false".to_string())])
+                        .chain(drafting.then(|| ("HK_DEFER_LAND".to_string(), "1".to_string())))
+                        .chain([(
+                            "HK_COST_FILE".to_string(),
+                            dir.join(format!("{rid}.costs.jsonl"))
+                                .to_string_lossy()
+                                .to_string(),
+                        )])
                         .collect(),
-                ),
-                lean_system: None,
-                extra: tier_extra.clone(),
-                timeout: o.timeout,
-                log: Some(dir.join(format!("{rid}.events.jsonl"))),
-                env: env
-                    .iter()
-                    .cloned()
-                    .chain([("ENABLE_TOOL_SEARCH".to_string(), "false".to_string())])
-                    .chain(drafting.then(|| ("HK_DEFER_LAND".to_string(), "1".to_string())))
-                    .chain([(
-                        "HK_COST_FILE".to_string(),
-                        dir.join(format!("{rid}.costs.jsonl"))
-                            .to_string_lossy()
-                            .to_string(),
-                    )])
-                    .collect(),
-            })
+                },
+                o.harness_tools_only,
+            )
         };
         // A usage limit is not a verdict on the model: wait and run the tier again.
         let run_tier = |rid: &str, tier_: &Tier, prompt: &str| {
@@ -1369,8 +1466,9 @@ pub fn climb(o: &LadderOptions) -> Result<Value, String> {
             _ => "it ended without a result the harness could check".to_string(),
         };
         let run_review = |v: &Tier| {
-            review(
-                &o.claude,
+            review_with(
+                o.agent,
+                o.bin(),
                 &root,
                 v,
                 &o.task,
@@ -1593,8 +1691,8 @@ pub fn climb(o: &LadderOptions) -> Result<Value, String> {
                     ),
                     None => {
                         let top = o.ladder.last().cloned().unwrap_or_else(|| t.clone());
-                        let s = run_claude(&ClaudeRun {
-                            bin: &o.claude,
+                        let s = o.agent.run(&ClaudeRun {
+                            bin: o.bin(),
                             root: &root,
                             tier: &top,
                             prompt: format!(
@@ -1609,7 +1707,7 @@ pub fn climb(o: &LadderOptions) -> Result<Value, String> {
                             timeout: Duration::from_secs(600),
                             log: Some(dir.join(format!("{run_id}.advice.events.jsonl"))),
                             env: vec![],
-                        });
+                        }, true);
                         let text = s.final_text.trim().to_string();
                         att.consults.push(Consult {
                             model: top.label(),
@@ -1749,7 +1847,7 @@ pub fn climb(o: &LadderOptions) -> Result<Value, String> {
         }
         _ => None,
     };
-    let record = json!({
+    let mut record = json!({
         "ladder": id, "harness": harness, "tiers": o.ladder.iter().map(Tier::label).collect::<Vec<_>>(), "verifier": o.verifier.as_ref().map(Tier::label),
         "routed": routed, "accepted": accepted_tier.is_some(), "final_tier": final_attempt.tier, "final_model": final_attempt.model,
         "final_run": final_attempt.run_id, "support": final_attempt.support, "cost_usd": (cost * 1e6).round() / 1e6, "by_model": by_model,
@@ -1761,6 +1859,11 @@ pub fn climb(o: &LadderOptions) -> Result<Value, String> {
         "labels": exps.iter().map(|e| json!({ "model": e.model, "label": e.label, "source": e.label_source })).collect::<Vec<_>>(),
         "attempts": attempts,
     });
+    if is_codex {
+        record["agent"] = json!("codex");
+        record["cost_usd"] = Value::Null;
+        record["cost_reported"] = json!(false);
+    }
     fs::write(
         dir.join("ladder.json"),
         format!(

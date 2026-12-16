@@ -7,6 +7,7 @@
 pub mod board;
 pub mod builder;
 pub mod cli;
+mod codex;
 pub mod conductor;
 pub mod config;
 pub mod corpus;
